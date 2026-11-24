@@ -5,6 +5,8 @@
 # uso (na raiz do repo):
 #   infra/local/subir-tudo.sh            # banco, Keycloak, API e site
 #   infra/local/subir-tudo.sh --emulador # idem + emulador engenheiro_api36 (sem janela) e adb reverse 8180/8081
+#   infra/local/subir-tudo.sh --tudo     # idem + emulador COM janela, os 4 apps (debug) compilados e instalados,
+#                                        # app Retirada aberto e o site no navegador. --sem-build reaproveita os APKs.
 #   infra/local/subir-tudo.sh --parar    # para API, site e emulador (os containers continuam; docker compose stop para eles)
 #
 # Requisitos fora do repo: ~/.config/engenheiro/kc-admin (senha do admin do Keycloak local).
@@ -16,6 +18,9 @@ LOGS=~/.local/state/engenheiro
 mkdir -p "$LOGS"
 ADB=~/Android/Sdk/platform-tools/adb
 EMU=~/Android/Sdk/emulator/emulator
+FLUTTER=${FLUTTER:-$HOME/development/flutter/bin/flutter}
+MODO=${1:-}
+SEM_BUILD=""; [[ " $* " == *" --sem-build "* ]] && SEM_BUILD=1
 
 pid_na_porta() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2; }
 espera() { # espera <descrição> <comando> <segundos>
@@ -23,7 +28,7 @@ espera() { # espera <descrição> <comando> <segundos>
   echo "  ✗ $1 não respondeu em $3 s (veja $LOGS)"; return 1
 }
 
-if [[ "${1:-}" == "--parar" ]]; then
+if [[ "$MODO" == "--parar" ]]; then
   for p in 8081 4200; do pid=$(pid_na_porta $p); [[ -n "$pid" ]] && kill "$pid" && echo "parado :$p (pid $pid)"; done
   "$ADB" devices 2>/dev/null </dev/null | grep -q emulator- && "$ADB" emu kill >/dev/null 2>&1 </dev/null && echo "emulador desligado"
   exit 0
@@ -72,9 +77,10 @@ fi
 
 echo "4/4 Emulador Android"
 "$ADB" start-server >/dev/null 2>&1 </dev/null || true
-if [[ "${1:-}" == "--emulador" ]]; then
+if [[ "$MODO" == "--emulador" || "$MODO" == "--tudo" ]]; then
   if ! "$ADB" devices 2>/dev/null | grep -q "emulator-.*device$"; then
-    nohup "$EMU" -avd engenheiro_api36 -no-window -no-audio -no-snapshot-save -gpu swiftshader_indirect -memory 3072 \
+    JANELA=(-no-window); [[ "$MODO" == "--tudo" ]] && JANELA=()   # --tudo: com janela, para usar os apps
+    nohup "$EMU" -avd engenheiro_api36 "${JANELA[@]}" -no-audio -no-snapshot-save -gpu swiftshader_indirect -memory 3072 \
       >"$LOGS/emulador.log" 2>&1 </dev/null &
     disown
     espera "emulador ligado" "[ \"\$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]" 240
@@ -83,12 +89,36 @@ if [[ "${1:-}" == "--emulador" ]]; then
   fi
   "$ADB" reverse tcp:8180 tcp:8180 >/dev/null && "$ADB" reverse tcp:8081 tcp:8081 >/dev/null && echo "  ✓ adb reverse 8180/8081"
 else
-  echo "  (pulado; use --emulador para os apps)"
+  echo "  (pulado; use --emulador ou --tudo para os apps)"
+fi
+
+if [[ "$MODO" == "--tudo" ]]; then
+  echo "5/5 Apps (debug, falam com a pilha local pelo adb reverse)"
+  for par in mobile-owner:gestao mobile-counter:retirada mobile-delivery:entregas mobile-accountant:contabil; do
+    app=${par%%:*}; pkg=br.com.engenheiro.${par##*:}
+    apk="apps/$app/build/app/outputs/flutter-apk/app-debug.apk"
+    if [[ -z "$SEM_BUILD" || ! -f "$apk" ]]; then
+      echo "  … compilando $app (log em $LOGS/build-$app.log)"
+      (cd "apps/$app" && "$FLUTTER" build apk --debug >"$LOGS/build-$app.log" 2>&1 \
+        && (cd android && ./gradlew --stop >/dev/null 2>&1 || true)) \
+        || { echo "  ✗ $app não compilou (veja $LOGS/build-$app.log)"; continue; }   # libera a RAM entre um e outro
+    fi
+    # APK de release (outra assinatura) instalado antes impede o debug: desinstala e instala de novo.
+    if "$ADB" install -r "$apk" >/dev/null 2>&1 </dev/null \
+       || { "$ADB" uninstall "$pkg" >/dev/null 2>&1 </dev/null; "$ADB" install "$apk" >/dev/null 2>&1 </dev/null; }; then
+      echo "  ✓ $pkg instalado"
+    else
+      echo "  ✗ $pkg não instalou"
+    fi
+  done
+  "$ADB" shell monkey -p br.com.engenheiro.retirada -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 </dev/null \
+    && echo "  ✓ app Retirada aberto no emulador"
+  command -v xdg-open >/dev/null && xdg-open http://localhost:4200 >/dev/null 2>&1 </dev/null &
 fi
 
 cat <<EOF
 
-Pronto. Site: http://localhost:4200 · API: http://localhost:8081 · Keycloak: http://localhost:8180
+Pronto. Site: http://localhost:4200 (entre pelo site com o usuário patrao) · API: http://localhost:8081 · Keycloak: http://localhost:8180
 Testes: (cd services/api && ./mvnw verify) · (cd apps/web-admin && npx -y npm@11.21.1 test)
         (cd apps/web-admin && ENGENHEIRO_SENHA_LOCAL="\$(cat ~/.config/engenheiro/senha-local)" npx playwright test)
 Se o container do Keycloak tiver sido recriado (senhas perdidas):
