@@ -324,3 +324,6 @@ a.kpi:hover, a.kpi:focus-visible { border-color: var(--eng-cyan); }
 .sector-card > p a { display: inline-flex; align-items: center; gap: 8px; }
 .sector-card > p .badge { margin: 0; }
 .picker-search { width: 100%; margin-bottom: 6px; min-height: 40px; }
+/* IA da gestão: conversa (ADR-034) */
+.chat-log { display: grid; gap: 12px; margin-bottom: 16px; }
+.chat-question { margin: 0 0 8px; }

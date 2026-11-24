@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,9 +17,29 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/ai")
 public class AiController {
     private final AiService ai;
+    private final AiSettingsService settings;
 
-    public AiController(AiService ai) {
+    public AiController(AiService ai, AiSettingsService settings) {
         this.ai = ai;
+        this.settings = settings;
+    }
+
+    /** ADR-034: provedor, chave (só os 4 últimos caracteres) e orçamento — só administrador. */
+    @GetMapping("/settings")
+    public ResponseEntity<AiSettingsService.SettingsView> settings(Actor actor) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.get(actor, ai.envBudget()));
+    }
+
+    @PutMapping("/settings")
+    public ResponseEntity<AiSettingsService.SettingsView> save(Actor actor, @RequestBody AiSettingsService.SaveCommand body) {
+        settings.save(actor, body);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.get(actor, ai.envBudget()));
+    }
+
+    @PostMapping("/settings/key-removal")
+    public ResponseEntity<AiSettingsService.SettingsView> removeKey(Actor actor) {
+        settings.removeKey(actor);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.get(actor, ai.envBudget()));
     }
 
     @GetMapping("/status")

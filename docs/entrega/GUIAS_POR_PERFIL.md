@@ -36,6 +36,10 @@ celular do dono.
    estoque, caixas e livro). "Tudo confere" é o esperado; uma divergência mostra onde olhar.
 6. App Patrão: **Início** (o mesmo resultado), **Central** (os três setores) e **Relatórios → Conferência do mês com a
    operação**.
+7. **Inteligência → IA da gestão** (app Patrão: **IA**): pergunte do seu jeito ("qual o lucro deste mês?", "o que está
+   esperando aprovação?", "como faço para dar desconto?"). Sem chave de IA, responde o **assistente interno** (sem
+   custo). Para ligar a IA: **Configurar IA** → provedor, chave e orçamento mensal → **Testar e salvar**. A chave é
+   conferida com o provedor antes de salvar e nunca aparece de novo (só os 4 últimos caracteres).
 
 **Quando algo dá errado:**
 - *Funcionário saiu ou perdeu o celular:* **Equipe → Pessoas** → bloquear. A próxima ação dele já é recusada.

@@ -60,6 +60,8 @@ public class AiService {
     private final AuditService audit;
     private final AiTools tools;
     private final ObjectProvider<LlmProvider> providers;
+    private final AiSettingsService settings;
+    private final InternalAssistant internal;
     private final TransactionTemplate tx;
     private final JsonMapper json;
     private final Clock clock;
@@ -72,7 +74,8 @@ public class AiService {
     private final BigDecimal priceCacheRead;
 
     public AiService(JdbcClient jdbc, AuthorizationService authz, AuditService audit, AiTools tools,
-                     ObjectProvider<LlmProvider> providers, TransactionTemplate tx, JsonMapper json, Clock clock,
+                     ObjectProvider<LlmProvider> providers, AiSettingsService settings, InternalAssistant internal,
+                     TransactionTemplate tx, JsonMapper json, Clock clock,
                      @Value("${engenheiro.ia.orcamento-mensal-usd:0}") BigDecimal budgetUsd,
                      @Value("${engenheiro.ia.reserva-por-pergunta-usd:0.50}") BigDecimal reserveUsd,
                      @Value("${engenheiro.ia.limite-diario-por-usuario:30}") int dailyLimit,
@@ -85,6 +88,8 @@ public class AiService {
         this.audit = audit;
         this.tools = tools;
         this.providers = providers;
+        this.settings = settings;
+        this.internal = internal;
         this.tx = tx;
         this.json = json;
         this.clock = clock;
@@ -108,10 +113,12 @@ public class AiService {
 
     public record Status(String state, String message, String provider, String model, String budget_usd,
                          String spent_usd, String reserved_usd, String remaining_usd, int daily_limit, long used_today,
-                         List<String> tools) {
+                         List<String> tools, String answers_with, boolean can_configure) {
     }
 
-    public record AskCommand(String question, LocalDate from, LocalDate to) {
+    /** mode: ausente/"ia" = só IA externa (recusa se indisponível); "auto" = IA externa se pronta, senão o
+     *  assistente interno; "interno" = sempre o assistente interno (ADR-034). */
+    public record AskCommand(String question, LocalDate from, LocalDate to, String mode) {
     }
 
     public record ToolUse(String name, String label, Map<String, Object> input, boolean ok, String error) {
@@ -129,8 +136,14 @@ public class AiService {
 
     // ---------------- estado ----------------
 
-    LlmProvider provider() {
-        return providers.orderedStream().filter(LlmProvider::configured).findFirst().orElse(null);
+    /** Provedor e orçamento efetivos da organização: chave cadastrada no sistema vence a do servidor. */
+    AiSettingsService.Effective effective(UUID org) {
+        return settings.effective(org, budgetUsd);
+    }
+
+    /** Orçamento do servidor (fallback quando o dono não definiu no sistema). */
+    public BigDecimal envBudget() {
+        return budgetUsd;
     }
 
     private OffsetDateTime monthStart() {
@@ -148,30 +161,33 @@ public class AiService {
     private Spend spend(UUID org) {
         return jdbc.sql("""
                         SELECT coalesce(sum(cost_usd), 0) AS spent, coalesce(sum(reserved_usd), 0) AS reserved
-                          FROM ai_questions WHERE organization_id = :o AND created_at >= :m
+                          FROM ai_questions WHERE organization_id = :o AND created_at >= :m AND provider <> 'interno'
                         """).param("o", org).param("m", monthStart()).query(Spend.class).single();
     }
 
     private long usedToday(Actor actor) {
-        return jdbc.sql("SELECT count(*) FROM ai_questions WHERE organization_id = :o AND user_id = :u AND created_at >= :d")
+        return jdbc.sql("SELECT count(*) FROM ai_questions WHERE organization_id = :o AND user_id = :u AND created_at >= :d"
+                        + " AND provider <> 'interno'")
                 .param("o", actor.organizationId()).param("u", actor.userId()).param("d", dayStart())
                 .query(Long.class).single();
     }
 
     public Status status(Actor actor) {
         authz.require(actor, "ai", "view");
-        LlmProvider p = provider();
+        AiSettingsService.Effective eff = effective(actor.organizationId());
+        LlmProvider p = eff.provider();
+        BigDecimal budgetUsd = eff.budget();
         Spend s = spend(actor.organizationId());
         BigDecimal remaining = budgetUsd.subtract(s.spent()).subtract(s.reserved()).max(BigDecimal.ZERO);
         String state;
         String message;
         if (p == null) {
             state = "NOT_CONFIGURED";
-            message = "INTEGRAÇÃO NÃO CONFIGURADA: nenhuma chave de provedor de IA no servidor (D13). Nenhuma pergunta "
-                    + "é enviada e nenhuma resposta é simulada.";
+            message = "IA externa NÃO CONFIGURADA: nenhuma chave de provedor. Nada é enviado para fora; as perguntas são "
+                    + "respondidas pelo assistente interno do sistema.";
         } else if (budgetUsd.signum() <= 0) {
             state = "BUDGET_NOT_SET";
-            message = "Provedor configurado, mas o orçamento mensal da IA é zero: defina ENGENHEIRO_IA_ORCAMENTO_USD.";
+            message = "Chave configurada, mas o orçamento mensal da IA é zero: defina o orçamento em Configurar IA.";
         } else if (remaining.compareTo(reserveUsd) < 0) {
             state = "BUDGET_EXHAUSTED";
             message = "Orçamento mensal da IA esgotado. Volta no próximo mês ou com um orçamento maior.";
@@ -181,7 +197,8 @@ public class AiService {
         }
         return new Status(state, message, p == null ? null : p.name(), p == null ? null : p.model(),
                 money(budgetUsd), money(s.spent()), money(s.reserved()), money(remaining), dailyLimit, usedToday(actor),
-                tools.specs().stream().map(LlmProvider.ToolSpec::name).toList());
+                tools.specs().stream().map(LlmProvider.ToolSpec::name).toList(),
+                "CONFIGURED".equals(state) ? "IA_EXTERNA" : "ASSISTENTE_INTERNO", actor.admin());
     }
 
     // ---------------- pergunta ----------------
@@ -193,7 +210,17 @@ public class AiService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Escreva a pergunta (até 2.000 caracteres).");
         }
         AiTools.Period period = period(cmd.from(), cmd.to());
-        LlmProvider p = provider();
+        String mode = cmd.mode() == null ? "ia" : cmd.mode();
+        if (!List.of("ia", "auto", "interno").contains(mode)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Modo inválido: use ia, auto ou interno.");
+        }
+        AiSettingsService.Effective eff = effective(actor.organizationId());
+        LlmProvider p = eff.provider();
+        BigDecimal budgetUsd = eff.budget();
+        if (mode.equals("interno") || mode.equals("auto") && !externalReady(actor, p, budgetUsd)) {
+            return askInternal(actor, q, period, mode.equals("auto") ? p == null ? "IA externa não configurada"
+                    : "IA externa indisponível agora (orçamento ou limite diário)" : null);
+        }
         if (p == null) {
             throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
                     "IA NÃO CONFIGURADA: o servidor não tem chave de provedor. Nada foi enviado.");
@@ -315,6 +342,49 @@ public class AiService {
         changes.put("cost_usd", cost.toPlainString());
         audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER", actor.clientId(),
                 "ai.ask", "ai_question", id.toString(), "FAILED".equals(state) ? "FAILURE" : "SUCCESS", error, changes, "api"));
+        return get(actor, id);
+    }
+
+    private boolean externalReady(Actor actor, LlmProvider p, BigDecimal budget) {
+        if (p == null || budget.signum() <= 0 || usedToday(actor) >= dailyLimit) {
+            return false;
+        }
+        Spend s = spend(actor.organizationId());
+        return s.spent().add(s.reserved()).add(reserveUsd).compareTo(budget) <= 0;
+    }
+
+    /** Assistente interno: mesma trilha (pergunta, ferramentas, fontes, limitações), custo zero, nada sai do servidor. */
+    private QuestionView askInternal(Actor actor, String q, AiTools.Period period, String why) {
+        UUID id = Ids.newId();
+        long started = System.nanoTime();
+        OffsetDateTime cutoff = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
+        InternalAssistant.Reply r = internal.answer(actor, q, period);
+        period = internal.period(InternalAssistant.norm(q), period); // o período que a resposta de fato usou
+        List<String> lim = new ArrayList<>();
+        if (why != null) {
+            lim.add(why + ": respondido pelo assistente interno do sistema.");
+        }
+        lim.addAll(r.limitations());
+        int latency = (int) Math.min(Integer.MAX_VALUE, (System.nanoTime() - started) / 1_000_000);
+        jdbc.sql("""
+                        INSERT INTO ai_questions (id, organization_id, user_id, client_id, question, period_from, period_to,
+                                                  state, provider, model, reserved_usd, cutoff_at, answer, limitations,
+                                                  tools, sources, cost_usd, latency_ms, finished_at)
+                        VALUES (:id, :o, :u, :c, :q, :f, :t, 'ANSWERED', :p, :m, 0, :cut, :a, CAST(:l AS jsonb),
+                                CAST(:tl AS jsonb), CAST(:src AS jsonb), 0, :lat, now())
+                        """).param("id", id).param("o", actor.organizationId()).param("u", actor.userId())
+                .param("c", actor.clientId()).param("q", q).param("f", period.from()).param("t", period.to())
+                .param("p", InternalAssistant.PROVIDER).param("m", InternalAssistant.MODEL).param("cut", cutoff)
+                .param("a", r.answer()).param("l", json.writeValueAsString(lim))
+                .param("tl", json.writeValueAsString(r.tools())).param("src", json.writeValueAsString(r.sources()))
+                .param("lat", latency).update();
+        Map<String, Object> changes = new HashMap<>();
+        changes.put("state", "ANSWERED");
+        changes.put("tools", r.tools().stream().map(ToolUse::name).toList());
+        changes.put("model", InternalAssistant.MODEL);
+        changes.put("cost_usd", "0");
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER", actor.clientId(),
+                "ai.ask", "ai_question", id.toString(), "SUCCESS", null, changes, "api"));
         return get(actor, id);
     }
 

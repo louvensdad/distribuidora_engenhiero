@@ -55,6 +55,9 @@ engenheiro:
   # F15 (ADR-029): IA da gestão. Sem ANTHROPIC_API_KEY = NÃO CONFIGURADA (nada é enviado, nada é simulado).
   # Orçamento padrão ZERO: a IA recusa perguntas até o responsável definir ENGENHEIRO_IA_ORCAMENTO_USD.
   ia:
+    # ADR-034: segredo que cifra a chave cadastrada pelo dono no sistema. Padrão: o pepper dos logs (obrigatório em
+    # homologação/produção). Sem segredo, o cadastro pelo sistema fica indisponível e vale só o ambiente.
+    segredo-cifra: ${ENGENHEIRO_IA_SEGREDO:${ENGENHEIRO_LOG_PEPPER:}}
     provedor: ${ENGENHEIRO_IA_PROVEDOR:anthropic}
     modelo: ${ENGENHEIRO_IA_MODELO:claude-opus-5-5}
     esforco: ${ENGENHEIRO_IA_ESFORCO:medium}

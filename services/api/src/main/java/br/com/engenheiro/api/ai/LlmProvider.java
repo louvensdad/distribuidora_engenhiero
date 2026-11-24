@@ -22,6 +22,18 @@ public interface LlmProvider {
 
     Conversation start(String system, List<ToolSpec> tools, String userMessage);
 
+    /** Cópia deste adaptador com a chave cadastrada pelo dono no sistema (ADR-034), mesma configuração do resto. */
+    default LlmProvider withKey(String apiKey) {
+        throw new UnsupportedOperationException("Provedor sem cadastro de chave pelo sistema: " + name());
+    }
+
+    /** Confere a chave com o provedor sem gastar (lista de modelos), antes de salvar. */
+    default KeyCheck checkKey(String apiKey) {
+        return KeyCheck.UNAVAILABLE;
+    }
+
+    enum KeyCheck { OK, REJECTED, UNAVAILABLE }
+
     /** Ferramenta oferecida ao modelo: nome, descrição e JSON Schema de entrada (sem organização/usuário). */
     record ToolSpec(String name, String description, Map<String, Object> inputSchema) {
     }

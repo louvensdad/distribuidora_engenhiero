@@ -10152,6 +10152,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "answers_with": {
+            "type": "string",
+            "enum": [
+              "IA_EXTERNA",
+              "ASSISTENTE_INTERNO"
+            ]
+          },
+          "can_configure": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10190,6 +10200,15 @@
             ],
             "format": "date",
             "description": "Último dia, inclusive (padrão: fim do mês)"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ia",
+              "auto",
+              "interno"
+            ],
+            "description": "Ausente/ia: só IA externa (503/429 se indisponível); auto: IA externa se pronta, senão o assistente interno; interno: sempre o assistente interno (ADR-034)"
           }
         },
         "required": [
@@ -10611,6 +10630,89 @@
           "watermark": {
             "type": "string",
             "description": "Opaca; muda quando há mutação confirmada na empresa"
+          }
+        }
+      },
+      "AiSettings": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key_set": {
+            "type": "boolean"
+          },
+          "key_hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Só os 4 últimos caracteres; a chave nunca é devolvida"
+          },
+          "key_source": {
+            "type": "string",
+            "enum": [
+              "SISTEMA",
+              "SERVIDOR",
+              "NENHUMA"
+            ]
+          },
+          "budget_usd": {
+            "type": "string"
+          },
+          "budget_source": {
+            "type": "string",
+            "enum": [
+              "SISTEMA",
+              "SERVIDOR"
+            ]
+          },
+          "can_store": {
+            "type": "boolean"
+          },
+          "updated_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AiSettingsInput": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "api_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nova chave (testada com o provedor antes de salvar); ausente mantém a atual"
+          },
+          "budget_usd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Orçamento mensal em US$ (0 a 100000); ausente usa o do servidor"
           }
         }
       }
@@ -21970,6 +22072,95 @@
             }
           },
           "401": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/settings": {
+      "get": {
+        "summary": "Configuração da IA (provedor, chave mascarada, orçamento) — só administrador (ADR-034)",
+        "x-capability": "administrador",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "summary": "Salva provedor e orçamento; chave nova é testada com o provedor, cifrada e nunca devolvida",
+        "x-capability": "administrador",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/settings/key-removal": {
+      "post": {
+        "summary": "Apaga a chave cadastrada no sistema (volta à do servidor ou ao assistente interno)",
+        "x-capability": "administrador",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
             "$ref": "#/components/responses/Problem"
           }
         }

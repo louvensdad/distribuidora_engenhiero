@@ -6,6 +6,17 @@ Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
 Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (chamada real com DeepSeek provada na homologação — ADR-032; orçamento de produção: responsável) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
 
+## IA: chave pelo sistema e assistente interno (24/11/2026, ADR-034)
+
+Pedido do responsável: colocar a chave da IA pela própria gestão e, sem chave, ter um chat interno que entenda e ajude.
+- **Configurar IA** (só o dono, site e app Patrão): provedor, chave e orçamento; chave testada com o provedor antes de
+  salvar, cifrada (AES-256-GCM, segredo fora do banco), só os 4 últimos caracteres na tela; V18 `ai_settings`.
+- **Assistente interno**: sem IA externa, entende assunto e período da pergunta e responde com as mesmas 7 ferramentas
+  + aprovações, com a permissão de quem pergunta, e "como faço…" com os passos das telas; custo zero; identificado como
+  assistente interno (não como IA). Tela em forma de conversa com sugestões; `mode: auto|interno|ia`.
+Validação: `AiSettingsAndAssistantIntegrationTest` 3, `AiIntegrationTest` 7 (inalterados), `AiPage.test.tsx` 4,
+`ai_test.dart` 5 — `docs/evidence/F17-ia-chave-assistente.txt`.
+
 ## Verificação de completude (24/11/2026, ADR-033)
 
 Pedido do responsável: conferir se toda a implementação está completa. Pipeline (16 portões) PASS no commit `d0bcf77`

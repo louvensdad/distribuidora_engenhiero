@@ -68,14 +68,16 @@ describe("site do patrão", () => {
     expect(calls.some((c) => c.url.startsWith("/api/v1/audit-events"))).toBe(false);
   });
 
-  it("IA sem provedor mostra NÃO CONFIGURADA, sem formulário nem números inventados (AI-05)", async () => {
+  it("IA sem provedor: externa NÃO CONFIGURADA, assistente interno à disposição, sem números inventados (AI-05, ADR-034)", async () => {
     const calls = mockFetch({ "GET /bff/session": session, "GET /api/v1/me/capabilities": { body: me({ capabilities: caps("ai.view") }) },
       "GET /api/v1/ai/status": { body: { state: "NOT_CONFIGURED", message: "INTEGRAÇÃO NÃO CONFIGURADA: nenhuma chave.", provider: null,
-        model: null, budget_usd: "0.00", spent_usd: "0.00", reserved_usd: "0.00", remaining_usd: "0.00", daily_limit: 30, used_today: 0, tools: [] } },
+        model: null, budget_usd: "0.00", spent_usd: "0.00", reserved_usd: "0.00", remaining_usd: "0.00", daily_limit: 30, used_today: 0, tools: [],
+        answers_with: "ASSISTENTE_INTERNO", can_configure: false } },
       "GET /api/v1/ai/questions": { body: { items: [] } } });
     renderAt("/intelligence");
     expect(await screen.findAllByText(/INTEGRAÇÃO NÃO CONFIGURADA/)).not.toHaveLength(0);
-    expect(screen.queryByRole("button", { name: "Perguntar" })).not.toBeInTheDocument();
+    expect(screen.getByText("Assistente interno ativo (sem IA externa)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Perguntar" })).toBeDisabled(); // só envia com pergunta escrita
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
     expect(calls.some((c) => (c.init.method ?? "GET") === "POST")).toBe(false);
   });

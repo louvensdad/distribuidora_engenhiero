@@ -24,7 +24,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "engenheiro.security.oidc.audience=" + TestJwt.AUDIENCE,
         "engenheiro.storage.local-dir=${java.io.tmpdir}/engenheiro-teste-objetos",
         // IA: nunca usa uma chave real do ambiente de quem roda os testes; o provedor dos testes é o de teste.
-        "engenheiro.ia.provedor=teste", "engenheiro.ia.anthropic.api-key="})
+        "engenheiro.ia.provedor=teste", "engenheiro.ia.anthropic.api-key=",
+        "engenheiro.ia.segredo-cifra=segredo-de-cifra-dos-testes-com-mais-de-32-caracteres"})
 @Import(IntegrationTest.Config.class)
 public @interface IntegrationTest {
 

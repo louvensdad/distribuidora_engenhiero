@@ -33,6 +33,7 @@ public class TestLlmProvider implements LlmProvider {
         LOG.clear();
         hold = null;
         started = null;
+        lastKeyUsed = null;
     }
 
     /** O que o modelo recebeu até aqui: regras, catálogo, pergunta e os resultados de cada rodada de ferramentas. */
@@ -72,6 +73,39 @@ public class TestLlmProvider implements LlmProvider {
     @Override
     public boolean configured() {
         return enabled;
+    }
+
+    /** Chaves que o "provedor" de teste aceita / às quais não responde (ADR-034). */
+    public static final String VALID_KEY = "chave-de-teste-valida-0001-ABCD";
+    public static final String DOWN_KEY = "chave-de-teste-fora-do-ar-0002-WXYZ";
+    public static volatile String lastKeyUsed;
+
+    @Override
+    public KeyCheck checkKey(String key) {
+        return VALID_KEY.equals(key) ? KeyCheck.OK : DOWN_KEY.equals(key) ? KeyCheck.UNAVAILABLE : KeyCheck.REJECTED;
+    }
+
+    @Override
+    public LlmProvider withKey(String key) {
+        TestLlmProvider self = this;
+        return new LlmProvider() {
+            public String name() {
+                return "teste";
+            }
+
+            public String model() {
+                return "modelo-de-teste";
+            }
+
+            public boolean configured() {
+                return true;
+            }
+
+            public Conversation start(String system, List<ToolSpec> tools, String userMessage) {
+                lastKeyUsed = key;
+                return self.start(system, tools, userMessage);
+            }
+        };
     }
 
     @Override

@@ -9,9 +9,10 @@ import 'kit.dart';
 import 'operation.dart' show OwnerStockScreen, OwnerVehicleScreen;
 import 'reports.dart' show CategoriesScreen, GoalsAdminScreen;
 
-/// F15 — IA da gestão no app Patrão: a mesma do site (mesmo endpoint, mesmas regras). A chave fica só no servidor;
-/// sem provedor a tela diz NÃO CONFIGURADA e não oferece pergunta. Cada resposta mostra período, horário de corte,
-/// consultas feitas, limitações, fontes (abrem a tela do app) e custo.
+/// F15/ADR-034 — IA da gestão no app Patrão, em forma de conversa: a mesma do site (mesmo endpoint, mesmas regras).
+/// Com chave de IA ativa responde a IA externa; sem ela, o assistente interno do sistema (mesmas consultas e
+/// permissões, sem custo). O dono configura provedor, chave e orçamento em "Configurar IA"; a chave vai só no envio
+/// e nunca volta para o app (só os 4 últimos caracteres).
 class OwnerAiScreen extends StatefulWidget {
   const OwnerAiScreen({super.key});
   @override
@@ -25,14 +26,20 @@ const aiStateLabels = {
   'REFUSED': 'Recusada pelo provedor',
   'LIMIT_REACHED': 'Etapas demais',
 };
+const aiProviderLabels = {'deepseek': 'DeepSeek', 'anthropic': 'Claude (Anthropic)', 'teste': 'Teste'};
+const aiSuggestions = [
+  'Qual foi o lucro deste mês?', 'O que está esperando aprovação?', 'Quanto tem em estoque hoje?',
+  'Gastos por categoria do mês passado', 'Como faço para dar desconto?',
+];
 
 class _OwnerAiScreenState extends State<OwnerAiScreen> {
   J? _status;
   List<J> _history = const [];
+  final List<J> _chat = [];
   ApiException? _error;
-  J? _current;
   bool _busy = false;
   bool _started = false;
+  bool _internalOnly = false;
   final _question = TextEditingController();
   late DateTime _from;
   late DateTime _to; // inclusivo
@@ -77,9 +84,9 @@ class _OwnerAiScreenState extends State<OwnerAiScreen> {
     if (q.isEmpty) return;
     setState(() => _busy = true);
     final r = await runCommand(context, (api) => api.sendJson('POST', '/api/v1/ai/questions',
-        {'question': q, 'from': isoDate(_from), 'to': isoDate(_to)}));
+        {'question': q, 'from': isoDate(_from), 'to': isoDate(_to), 'mode': _internalOnly ? 'interno' : 'auto'}));
     if (!mounted) return;
-    setState(() { _busy = false; if (r != null) { _current = r; _question.clear(); } });
+    setState(() { _busy = false; if (r != null) { _chat.add(r); _question.clear(); } });
     if (r != null) _load();
   }
 
@@ -98,42 +105,158 @@ class _OwnerAiScreenState extends State<OwnerAiScreen> {
     }
     final s = _status;
     if (s == null) return const LoadingState();
-    final state = str(s['state']);
-    final active = state == 'CONFIGURED';
+    final external = str(s['answers_with']) == 'IA_EXTERNA';
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
         Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(state == 'NOT_CONFIGURED' ? 'INTEGRAÇÃO NÃO CONFIGURADA' : active ? 'IA ativa' : 'IA bloqueada',
-              style: TextStyle(fontWeight: FontWeight.w700, color: active ? EngColors.green : EngColors.warning)),
+          Text(external ? 'IA ativa — ${aiProviderLabels[s['provider']] ?? s['provider']}' : 'Assistente interno ativo (sem IA externa)',
+              style: TextStyle(fontWeight: FontWeight.w700, color: external ? EngColors.green : EngColors.warning)),
           const SizedBox(height: 4),
           Text(str(s['message'])),
-          const SizedBox(height: 4),
-          Text('${s['model'] == null ? '' : 'Modelo ${s['model']} · '}Orçamento US\$ ${s['budget_usd']} · gasto US\$ ${s['spent_usd']}'
-              ' · perguntas hoje ${s['used_today']} de ${s['daily_limit']}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          if (s['provider'] != null) ...[
+            const SizedBox(height: 4),
+            Text('${s['model'] == null ? '' : 'Modelo ${s['model']} · '}Orçamento US\$ ${s['budget_usd']} · gasto US\$ ${s['spent_usd']}'
+                ' · perguntas à IA hoje ${s['used_today']} de ${s['daily_limit']}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          ],
+          if (s['can_configure'] == true)
+            Align(alignment: Alignment.centerRight, child: TextButton(
+                onPressed: () async {
+                  await pushScreen(context, 'Configurar IA', const AiSettingsScreen());
+                  _load();
+                },
+                child: const Text('Configurar IA'))),
         ]))),
         const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
             'Só consulta, com os números do sistema e o que você pode ver. Não paga, não emite nota, não altera estoque nem acessos.',
             style: TextStyle(color: EngColors.muted))),
-        if (active) ...[
-          TextField(controller: _question, minLines: 2, maxLines: 5, maxLength: 2000, onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Pergunta', hintText: 'Ex.: Quanto gastei com combustível este mês?')),
-          Row(children: [
-            Expanded(child: Text('Período: ${brDate(isoDate(_from))} a ${brDate(isoDate(_to))}')),
-            TextButton(onPressed: _pickPeriod, child: const Text('Mudar período')),
+        for (final q in _chat) AiAnswerCard(q: q),
+        if (_chat.isEmpty)
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final x in aiSuggestions)
+              ActionChip(label: Text(x), onPressed: () => setState(() => _question.text = x)),
           ]),
-          FilledButton(onPressed: _busy || _question.text.trim().isEmpty ? null : _ask,
-              child: Text(_busy ? 'Consultando…' : 'Perguntar')),
-        ],
-        if (_current != null) AiAnswerCard(q: _current!),
+        TextField(controller: _question, minLines: 1, maxLines: 5, maxLength: 2000, onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Pergunta', hintText: 'Ex.: Quanto gastei com combustível este mês?')),
+        Row(children: [
+          Expanded(child: Text('Período padrão: ${brDate(isoDate(_from))} a ${brDate(isoDate(_to))}',
+              style: const TextStyle(color: EngColors.muted, fontSize: 12))),
+          TextButton(onPressed: _pickPeriod, child: const Text('Mudar')),
+        ]),
+        if (external)
+          SwitchListTile(contentPadding: EdgeInsets.zero, value: _internalOnly, onChanged: (v) => setState(() => _internalOnly = v),
+              title: const Text('Usar só o assistente interno (sem custo)')),
+        FilledButton(onPressed: _busy || _question.text.trim().isEmpty ? null : _ask,
+            child: Text(_busy ? 'Consultando…' : 'Perguntar')),
         const SectionTitle('Minhas perguntas'),
         if (_history.isEmpty) const Text('Nenhuma pergunta ainda.', style: TextStyle(color: EngColors.muted)),
         for (final q in _history)
           RowCard(title: str(q['question']),
-              subtitle: '${brDateTime(q['created_at'])} · ${labelOfState(q['state'])} · ${brDate(q['from'])} a ${brDate(q['to'])}',
-              onTap: () => setState(() => _current = q)),
+              subtitle: '${brDateTime(q['created_at'])} · ${labelOfState(q['state'])} · '
+                  '${q['provider'] == 'interno' ? 'assistente interno' : 'IA'}',
+              onTap: () => setState(() { if (!_chat.any((x) => x['id'] == q['id'])) _chat.add(q); })),
       ]),
     );
+  }
+}
+
+/// ADR-034 — só o dono: provedor, chave (testada antes de salvar, nunca mostrada de volta) e orçamento mensal.
+class AiSettingsScreen extends StatefulWidget {
+  const AiSettingsScreen({super.key});
+  @override
+  State<AiSettingsScreen> createState() => _AiSettingsScreenState();
+}
+
+class _AiSettingsScreenState extends State<AiSettingsScreen> {
+  J? _s;
+  ApiException? _error;
+  String? _provider;
+  bool _busy = false;
+  String? _saved;
+  final _key = TextEditingController();
+  final _budget = TextEditingController();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_s == null && _error == null) _load();
+  }
+
+  @override
+  void dispose() {
+    _key.dispose();
+    _budget.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await EngScope.of(context).api.getJson('/api/v1/ai/settings');
+      if (mounted) {
+        setState(() {
+          _s = s;
+          _provider ??= str(s['provider']);
+          if (_budget.text.isEmpty) _budget.text = str(s['budget_usd']);
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _run(Future<J> Function(ApiClient api) fn, String ok) async {
+    setState(() { _busy = true; _saved = null; });
+    final r = await runCommand(context, fn);
+    if (!mounted) return;
+    setState(() { _busy = false; if (r != null) { _s = r; _saved = ok; _key.clear(); } });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
+      return _error!.isForbidden
+          ? const ForbiddenStateView()
+          : ErrorStateView(message: _error!.message, requestId: _error!.requestId, onRetry: _load);
+    }
+    final s = _s;
+    if (s == null) return const LoadingState();
+    final keySet = s['key_set'] == true;
+    final canStore = s['can_store'] == true;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Text(keySet ? 'Chave atual: •••• ${s['key_hint']} (cadastrada no sistema)'
+          : s['key_source'] == 'SERVIDOR' ? 'Chave atual: a do servidor' : 'Nenhuma chave: quem responde é o assistente interno.'),
+      const SizedBox(height: 4),
+      const Text('A chave é testada com o provedor antes de salvar, fica cifrada no servidor e nunca aparece de novo.',
+          style: TextStyle(color: EngColors.muted, fontSize: 12)),
+      if (!canStore)
+        const Text('Este servidor não tem o segredo de cifra: cadastro de chave pelo sistema indisponível.',
+            style: TextStyle(color: EngColors.warning)),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        initialValue: _provider,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Provedor'),
+        items: [for (final p in (s['providers'] as List? ?? const [])) DropdownMenuItem(value: '$p', child: Text(aiProviderLabels[p] ?? '$p'))],
+        onChanged: (v) => setState(() => _provider = v),
+      ),
+      TextField(controller: _key, obscureText: true, enableSuggestions: false, autocorrect: false, enabled: canStore,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: keySet ? 'Nova chave (em branco mantém a atual)' : 'Chave do provedor')),
+      TextField(controller: _budget, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Orçamento mensal (US\$)', helperText: 'Zero desliga a IA externa; o assistente interno continua.')),
+      const SizedBox(height: 12),
+      if (_saved != null) Semantics(liveRegion: true, child: Text(_saved!, style: const TextStyle(color: EngColors.green))),
+      FilledButton(
+        onPressed: _busy ? null : () => _run((api) => api.sendJson('PUT', '/api/v1/ai/settings', {
+          'provider': _provider, 'api_key': _key.text.trim().isEmpty ? null : _key.text.trim(),
+          'budget_usd': _budget.text.trim().replaceAll(',', '.'),
+        }), _key.text.trim().isEmpty ? 'Configuração salva.' : 'Chave conferida com o provedor e salva.'),
+        child: Text(_busy ? 'Conferindo…' : _key.text.trim().isEmpty ? 'Salvar' : 'Testar e salvar'),
+      ),
+      if (keySet)
+        OutlinedButton(onPressed: _busy ? null : () => _run((api) => api.sendJson('POST', '/api/v1/ai/settings/key-removal', null),
+            'Chave apagada.'), child: const Text('Apagar chave')),
+    ]);
   }
 }
 
@@ -163,7 +286,7 @@ class AiAnswerCard extends StatelessWidget {
     final lim = [for (final l in (q['limitations'] as List?) ?? const []) '$l'];
     final sources = items(q, 'sources');
     return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(str(q['question']), style: const TextStyle(color: EngColors.muted)),
+      Text('Você: ${str(q['question'])}', style: const TextStyle(color: EngColors.muted)),
       StateChip(str(q['state']) == 'ANSWERED' ? 'CONFIRMED' : 'ERROR', {
         'CONFIRMED': labelOfState(q['state']), 'ERROR': labelOfState(q['state'])}),
       const SizedBox(height: 6),
@@ -174,7 +297,9 @@ class AiAnswerCard extends StatelessWidget {
       KV('Dados até', brDateTime(q['cutoff_at'])),
       KV('Consultas', tools.isEmpty ? 'nenhuma' : [for (final t in tools)
         '${t['label']}${t['ok'] == true ? '' : t['error'] == 'SEM_PERMISSAO' ? ' (sem permissão)' : ' (${t['error']})'}'].join(' · ')),
-      KV('Modelo e custo', '${q['model'] ?? '—'} · US\$ ${q['cost_usd']}'),
+      q['provider'] == 'interno'
+          ? const KV('Quem respondeu', 'Assistente interno · sem custo')
+          : KV('Modelo e custo', '${q['model'] ?? '—'} · US\$ ${q['cost_usd']}'),
       if (lim.isNotEmpty) ...[
         const SectionTitle('O que faltou ou ficou de fora'),
         for (final l in lim) Text('• $l'),

@@ -10,7 +10,8 @@ import 'patrao_test.dart' show loginOwner, scrollTo;
 
 /// F15 — IA no app Patrão: mesma API do site; NÃO CONFIGURADA sem provedor; resposta com período, consultas,
 /// limitações, fontes e custo; a chave nunca está no app (só fala com /api/v1/ai).
-Map<String, dynamic> status(String state, String message) => {
+Map<String, dynamic> status(String state, String message, {bool canConfigure = false}) => {
+  'answers_with': state == 'CONFIGURED' ? 'IA_EXTERNA' : 'ASSISTENTE_INTERNO', 'can_configure': canConfigure,
   'state': state, 'message': message, 'provider': state == 'NOT_CONFIGURED' ? null : 'anthropic',
   'model': state == 'NOT_CONFIGURED' ? null : 'claude-opus-5-5', 'budget_usd': '20.00', 'spent_usd': '0.10',
   'reserved_usd': '0.00', 'remaining_usd': '19.90', 'daily_limit': 30, 'used_today': 1, 'tools': ['consultar_resumo'],
@@ -30,18 +31,59 @@ final answered = {
 };
 
 void main() {
-  testWidgets('sem provedor: NÃO CONFIGURADA, sem campo de pergunta e nenhum envio', (tester) async {
+  testWidgets('sem IA externa: assistente interno responde (modo auto), sem custo, e só fala com /api/v1/ai', (tester) async {
     final sent = <http.Request>[];
+    Map<String, dynamic>? body;
     await loginOwner(tester, (_) => const OwnerAiScreen(), ['ai.view'], (r) async {
       sent.add(r);
-      if (r.url.path == '/api/v1/ai/status') return j(200, status('NOT_CONFIGURED', 'INTEGRAÇÃO NÃO CONFIGURADA: nenhuma chave.'));
-      if (r.url.path == '/api/v1/ai/questions') return j(200, {'items': []});
+      if (r.url.path == '/api/v1/ai/status') return j(200, status('NOT_CONFIGURED', 'IA externa NÃO CONFIGURADA.'));
+      if (r.url.path == '/api/v1/ai/questions' && r.method == 'GET') return j(200, {'items': []});
+      if (r.url.path == '/api/v1/ai/questions' && r.method == 'POST') {
+        body = jsonDecode(r.body) as Map<String, dynamic>;
+        return j(201, {...answered, 'question': 'O que está esperando aprovação?', 'provider': 'interno',
+          'model': 'assistente-interno-v1', 'answer': 'Nada esperando a sua decisão agora.', 'cost_usd': '0.000000',
+          'limitations': [], 'tools': [], 'sources': []});
+      }
       return j(404, {'status': 404, 'code': 'NOT_FOUND'});
     });
-    expect(find.text('INTEGRAÇÃO NÃO CONFIGURADA'), findsOneWidget);
-    expect(find.text('Perguntar'), findsNothing);
-    expect(sent.where((r) => r.method == 'POST'), isEmpty);
+    expect(find.text('Assistente interno ativo (sem IA externa)'), findsOneWidget);
+    expect(find.text('Configurar IA'), findsNothing); // só o dono
+    await tester.tap(find.text('O que está esperando aprovação?')); // sugestão
+    await tester.pump();
+    await scrollTo(tester, find.text('Perguntar'));
+    await tester.tap(find.text('Perguntar'));
+    await tester.pumpAndSettle();
+    expect(body, {'question': 'O que está esperando aprovação?', 'from': body!['from'], 'to': body!['to'], 'mode': 'auto'});
+    expect(find.text('Nada esperando a sua decisão agora.'), findsOneWidget);
+    expect(find.text('Assistente interno · sem custo'), findsOneWidget);
     expect(sent.every((r) => r.url.path.startsWith('/api/v1/ai/')), isTrue);
+  });
+
+  testWidgets('dono configura a IA no app: chave só no envio, volta mascarada', (tester) async {
+    Map<String, dynamic>? put;
+    final settings = {'provider': 'deepseek', 'providers': ['deepseek', 'anthropic'], 'key_set': false, 'key_hint': null,
+      'key_source': 'NENHUMA', 'budget_usd': '0.00', 'budget_source': 'SERVIDOR', 'can_store': true,
+      'updated_by_name': null, 'updated_at': null};
+    await loginOwner(tester, (_) => const OwnerAiScreen(), ['ai.view'], (r) async {
+      if (r.url.path == '/api/v1/ai/status') return j(200, status('NOT_CONFIGURED', 'IA externa NÃO CONFIGURADA.', canConfigure: true));
+      if (r.url.path == '/api/v1/ai/questions') return j(200, {'items': []});
+      if (r.url.path == '/api/v1/ai/settings' && r.method == 'GET') return j(200, settings);
+      if (r.url.path == '/api/v1/ai/settings' && r.method == 'PUT') {
+        put = jsonDecode(r.body) as Map<String, dynamic>;
+        return j(200, {...settings, 'key_set': true, 'key_hint': '7f3a', 'key_source': 'SISTEMA', 'budget_usd': '10.00'});
+      }
+      return j(404, {'status': 404, 'code': 'NOT_FOUND'});
+    });
+    await tester.tap(find.text('Configurar IA'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Chave do provedor'), 'sk-teste-0123456789abcdef7f3a');
+    await tester.enterText(find.widgetWithText(TextField, 'Orçamento mensal (US\$)'), '10,00');
+    await tester.pump();
+    await tester.tap(find.text('Testar e salvar'));
+    await tester.pumpAndSettle();
+    expect(put, {'provider': 'deepseek', 'api_key': 'sk-teste-0123456789abcdef7f3a', 'budget_usd': '10.00'});
+    expect(find.text('Chave atual: •••• 7f3a (cadastrada no sistema)'), findsOneWidget);
+    expect(find.text('sk-teste-0123456789abcdef7f3a'), findsNothing);
   });
 
   testWidgets('pergunta com período e mostra resposta, consultas, limitação, fonte e custo', (tester) async {
@@ -55,13 +97,15 @@ void main() {
       }
       return j(404, {'status': 404, 'code': 'NOT_FOUND'});
     });
-    expect(find.text('IA ativa'), findsOneWidget);
+    expect(find.text('IA ativa — Claude (Anthropic)'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Pergunta'), 'Quanto gastei de combustível?');
     await tester.pump();
+    await scrollTo(tester, find.text('Perguntar'));
     await tester.tap(find.text('Perguntar'));
     await tester.pumpAndSettle();
     expect(body!['question'], 'Quanto gastei de combustível?');
     expect(body!['from'], matches(RegExp(r'^\d{4}-\d{2}-01$')));
+    expect(body!['mode'], 'auto');
     expect(find.text('Combustível do FIC1A23: R\$ 120,00.'), findsOneWidget);
     await scrollTo(tester, find.text('Veículo FIC1A23'));
     expect(find.textContaining('pendências do contador (sem permissão)'), findsOneWidget);

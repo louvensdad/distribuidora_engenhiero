@@ -12,5 +12,8 @@ server:
 engenheiro:
   storage:
     local-dir: ${ENGENHEIRO_STORAGE_DIR:${user.home}/.local/share/engenheiro/objetos}
+  ia:
+    # Só para a máquina de desenvolvimento (a guarda de produção recusa o perfil local).
+    segredo-cifra: ${ENGENHEIRO_IA_SEGREDO:local-desenvolvimento-nao-usar-em-producao-000000}
   seed-local:
     enabled: true

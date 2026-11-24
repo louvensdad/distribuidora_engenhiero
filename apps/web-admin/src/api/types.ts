@@ -632,6 +632,11 @@ export type AiState = "NOT_CONFIGURED" | "BUDGET_NOT_SET" | "BUDGET_EXHAUSTED" |
 export interface AiStatus {
   state: AiState; message: string; provider: string | null; model: string | null; budget_usd: string; spent_usd: string;
   reserved_usd: string; remaining_usd: string; daily_limit: number; used_today: number; tools: string[];
+  answers_with: "IA_EXTERNA" | "ASSISTENTE_INTERNO"; can_configure: boolean;
+}
+export interface AiSettings {
+  provider: string; providers: string[]; key_set: boolean; key_hint: string | null; key_source: "SISTEMA" | "SERVIDOR" | "NENHUMA";
+  budget_usd: string; budget_source: "SISTEMA" | "SERVIDOR"; can_store: boolean; updated_by_name: string | null; updated_at: string | null;
 }
 export interface AiSource { tool: string; label: string; href: string }
 export interface AiToolUse { name: string; label: string; input: Record<string, string>; ok: boolean; error: string | null }

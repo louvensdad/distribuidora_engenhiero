@@ -62,6 +62,30 @@ public class AnthropicLlmProvider implements LlmProvider {
         return active && !apiKey.isEmpty();
     }
 
+    @Override
+    public LlmProvider withKey(String key) {
+        return new AnthropicLlmProvider(key, model, effort, "anthropic", baseUrl);
+    }
+
+    @Override
+    public KeyCheck checkKey(String key) {
+        String base = baseUrl.isEmpty() ? "https://api.anthropic.com" : baseUrl.replaceAll("/+$", "");
+        try {
+            var r = java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build().send(
+                    java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/v1/models"))
+                            .timeout(Duration.ofSeconds(15)).header("x-api-key", key)
+                            .header("anthropic-version", "2023-06-01").GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.discarding());
+            return r.statusCode() == 200 ? KeyCheck.OK
+                    : r.statusCode() == 401 || r.statusCode() == 403 ? KeyCheck.REJECTED : KeyCheck.UNAVAILABLE;
+        } catch (java.io.IOException e) {
+            return KeyCheck.UNAVAILABLE;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return KeyCheck.UNAVAILABLE;
+        }
+    }
+
     private AnthropicClient client() {
         AnthropicClient c = client;
         if (c == null) {

@@ -53,6 +53,27 @@ public class DeepSeekLlmProvider implements LlmProvider {
     }
 
     @Override
+    public LlmProvider withKey(String key) {
+        return new DeepSeekLlmProvider(key, model, "deepseek", baseUrl, maxTokens);
+    }
+
+    @Override
+    public KeyCheck checkKey(String key) {
+        try {
+            HttpResponse<Void> r = http.send(HttpRequest.newBuilder(URI.create(baseUrl + "/models"))
+                    .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + key).GET().build(),
+                    HttpResponse.BodyHandlers.discarding());
+            return r.statusCode() == 200 ? KeyCheck.OK
+                    : r.statusCode() == 401 || r.statusCode() == 403 ? KeyCheck.REJECTED : KeyCheck.UNAVAILABLE;
+        } catch (java.io.IOException e) {
+            return KeyCheck.UNAVAILABLE;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return KeyCheck.UNAVAILABLE;
+        }
+    }
+
+    @Override
     public String model() {
         return model;
     }

@@ -1,0 +1,29 @@
+F17 — Chave da IA pelo sistema e assistente interno (24/11/2026, ADR-034)
+
+1) Testes
+   API — AiSettingsAndAssistantIntegrationTest 3/3:
+   - chave só do dono (balconista 403); chave recusada pelo provedor 422 e provedor fora do ar 503, nada gravado;
+     provedor inexistente e orçamento negativo 422; chave aceita: key_hint "ABCD", resposta sem a chave, banco só com
+     texto cifrado, auditoria sem a chave; com a chave do sistema a IA externa responde e o provedor recebe exatamente
+     a chave cadastrada; só orçamento mantém a chave; apagar a chave volta a NOT_CONFIGURED.
+   - assistente interno (modo auto, sem IA externa): lucro do mês com "Lucro: R$ 0,00", ferramenta consultar_resumo,
+     fonte /reports, limitação "IA externa não configurada", custo 0, nenhuma chamada ao provedor; despesas por
+     categoria, aprovações, "como faço para dar desconto" e estoque respondidos; "bom dia" → "Não entendi" + o que sabe;
+     balconista com ai.view mas sem relatório: "não tem permissão", sem o lucro; modo estrito continua 503.
+   - modo interno com IA configurada: 3 perguntas internas não gastam a cota de 1 pergunta da IA externa.
+   AiIntegrationTest 7/7 (comportamento anterior inalterado no modo estrito).
+   Site — AiPage.test.tsx 4/4 (assistente interno via sugestão, modo auto, sem custo; dono configura: chave em campo
+   de senha, só no envio, limpa após salvar); App.test.tsx AI-05 atualizado.
+   App — ai_test.dart 5/5 (assistente interno pelo app Patrão; configuração no app com chave mascarada).
+
+2) Na pilha local, app Patrão debug no emulador (patrao), sem chave de IA:
+   - "Qual foi o lucro deste mês?" → assistente interno: vendas R$ 3.382,50, CMV R$ 1.353,00, despesas R$ 14.391,05,
+     perdas R$ 763,31, lucro -R$ 13.124,86 (margem -388,02%), 46 pedidos, caixa R$ 11.079,20 — os mesmos números da
+     tela Início do app; fonte "Relatório 01/11/2026 a 30/11/2026"; "Assistente interno · sem custo".
+   - "quanto tem em estoque e perdas da semana?" → saldo por unidade e "Nenhuma perda registrada de 18/11/2026 a
+     24/11/2026" (entendeu "semana"); fonte "Estoque".
+   Ajustes feitos depois dessa sessão: unidade com o rótulo das telas ("dúzias", não "duzia") e o período gravado é o
+   que a resposta usou (antes mostrava o período padrão da tela).
+
+3) infra/ci/verificar.sh --sem-imagens: RESULTADO PASS (16 portões); API 209 testes / 0 falha.
+   Não implantado na homologação nesta fatia.
