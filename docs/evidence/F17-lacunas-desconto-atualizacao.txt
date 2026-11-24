@@ -49,3 +49,15 @@ Verificação de completude e fechamento de lacunas (24/11/2026, ADR-033)
    RESULTADO: PASS
    API 206 testes / 0 falha / 0 pulado; site 76/76 (18 arquivos); mobile-core 57/57; analyze sem problemas.
    Imagens Docker (construir.sh + Trivy de imagem) não rodadas nesta verificação.
+
+5) Homologação (24/11/2026): commit e9673a4 implantado — infra/operacao/construir.sh + implantar.sh
+   implantação ae3bdcabd618 → e9673a4a96b4; backup pré-migração cifrado (3,0M, 3.4 s); schema 17;
+   prontidão e fumaça PASS (18 s).
+   Medição do atraso — python3 -I infra/homologacao/medir_atualizacao.py 20 (balconista no client do app Retirada
+   cadastra cliente fictício em momentos aleatórios; coordenador no client do app Entregas consulta a marca a cada 3 s
+   e recarrega a tela):
+   amostras 20/20 · intervalo de consulta 3 s
+   atraso mín 0.13 s · mediana 1.61 s · p95 2.51 s · máx 2.89 s
+   RESULTADO: PASS (p95 ≤ 5 s)
+   Condições: homologação local (mesma máquina, borda TLS, 1 instância da API), rede local; em produção somar a
+   latência da internet do aparelho.

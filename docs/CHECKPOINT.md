@@ -19,9 +19,8 @@ antes e depois; 99/99 requisitos no mapa; sem stub no código. Duas lacunas reai
 - Mapa de requisitos: 8 linhas desatualizadas corrigidas com a evidência existente (PROD-03, SEC-01, SEC-04, SEC-07,
   SEC-08, UX-03, OPS-05, AI-01); ORD-06 e SEC-05 atualizadas.
 Validação: API 206/0, site 76/76, mobile-core 57/57 — `docs/evidence/F17-lacunas-desconto-atualizacao.txt`.
-Limites: latência da atualização não medida na homologação (código ainda não implantado lá); imagens Docker não
-reconstruídas nesta verificação. Próximo passo técnico: implantar na homologação (`construir.sh` + `implantar.sh`),
-medir p95 da atualização e repetir a fumaça.
+Homologação: `e9673a4` implantado (backup antes, schema 17, fumaça PASS); atraso da atualização medido com os clients
+dos apps: mediana 1,61 s, **p95 2,51 s** (alvo 5 s) — `infra/homologacao/medir_atualizacao.py`.
 
 ## F17 — Aceite, piloto e operação assistida (19/11/2026, ADR-031)
 
