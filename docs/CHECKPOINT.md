@@ -16,6 +16,8 @@ Pedido do responsável: colocar a chave da IA pela própria gestão e, sem chave
   assistente interno (não como IA). Tela em forma de conversa com sugestões; `mode: auto|interno|ia`.
 Validação: `AiSettingsAndAssistantIntegrationTest` 3, `AiIntegrationTest` 7 (inalterados), `AiPage.test.tsx` 4,
 `ai_test.dart` 5 — `docs/evidence/F17-ia-chave-assistente.txt`.
+Homologação: `683adb8` implantado (backup, fumaça PASS, schema 18); assistente interno conferido como patrão; a
+chave DeepSeek do ambiente segue como reserva até o dono cadastrar a sua.
 
 ## Verificação de completude (24/11/2026, ADR-033)
 

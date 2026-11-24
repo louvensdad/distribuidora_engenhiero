@@ -27,3 +27,16 @@ F17 — Chave da IA pelo sistema e assistente interno (24/11/2026, ADR-034)
 
 3) infra/ci/verificar.sh --sem-imagens: RESULTADO PASS (16 portões); API 209 testes / 0 falha.
    Não implantado na homologação nesta fatia.
+
+== Homologação (24/11/2026) ==
+$ infra/operacao/construir.sh 683adb8 && infra/operacao/implantar.sh 683adb8
+implantação e9673a4a96b4 → 683adb8aa77a
+  pré-migração: backup .../backups/engenheiro-20261124T144932Z (3,0M, 2.6 s) — cifrado; senha fora do destino
+  ✓ 683adb8aa77a no ar: prontidão e fumaça PASS (16 s); schema 18
+
+Conferência como patrão (login OIDC/PKCE/TOTP pela borda TLS):
+status: CONFIGURED deepseek · responde com: IA_EXTERNA · configurar: True
+config: key_set=False, key_source=SERVIDOR (chave do ambiente segue como reserva), can_store=True
+[201] "Qual foi o lucro deste mês?" (modo interno) -> provedor interno, custo 0.000000
+  Vendas R$ 15.000,00 · CMV R$ 5.625,00 · Despesas R$ 6.400,00 · Lucro R$ 2.975,00 (margem 19,83%) · 10 pedidos · 750 dúzias
+[201] "como faço para dar desconto num pedido?" (modo interno) -> provedor interno, custo 0.000000 (passo a passo)
