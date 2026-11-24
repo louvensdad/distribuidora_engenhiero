@@ -27,9 +27,10 @@ const aiStateLabels = {
   'LIMIT_REACHED': 'Etapas demais',
 };
 const aiProviderLabels = {'deepseek': 'DeepSeek', 'anthropic': 'Claude (Anthropic)', 'teste': 'Teste'};
+/// Sugestões do desenho (patrao-ia) primeiro; todas entendidas pelo assistente interno (InternalAssistant da API).
 const aiSuggestions = [
-  'Qual foi o lucro deste mês?', 'O que está esperando aprovação?', 'Quanto tem em estoque hoje?',
-  'Gastos por categoria do mês passado', 'Como faço para dar desconto?',
+  'Qual foi o resultado do mês?', 'Quais foram os maiores gastos do mês?', 'O que está esperando aprovação?',
+  'Quanto tem em estoque hoje?', 'Como faço para dar desconto?',
 ];
 
 class _OwnerAiScreenState extends State<OwnerAiScreen> {
@@ -109,35 +110,46 @@ class _OwnerAiScreenState extends State<OwnerAiScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
-        Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(external ? 'IA ativa — ${aiProviderLabels[s['provider']] ?? s['provider']}' : 'Assistente interno ativo (sem IA externa)',
-              style: TextStyle(fontWeight: FontWeight.w700, color: external ? EngColors.green : EngColors.warning)),
-          const SizedBox(height: 4),
-          Text(str(s['message'])),
-          if (s['provider'] != null) ...[
-            const SizedBox(height: 4),
-            Text('${s['model'] == null ? '' : 'Modelo ${s['model']} · '}Orçamento US\$ ${s['budget_usd']} · gasto US\$ ${s['spent_usd']}'
-                ' · perguntas à IA hoje ${s['used_today']} de ${s['daily_limit']}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
-          ],
+        EngHeroCard(
+          eyebrow: external ? 'ENGENHEIRO IA · ${(aiProviderLabels[s['provider']] ?? str(s['provider'])).toUpperCase()}' : 'ENGENHEIRO · ASSISTENTE INTERNO',
+          label: 'Pergunte com suas palavras',
+          value: 'Clareza para cuidar do seu negócio.',
+          wrapValue: true,
+          footer: '${brDate(isoDate(_from))} a ${brDate(isoDate(_to))} · ${external ? 'IA ativa' : 'sem IA externa, sem custo'}',
+        ),
+        Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(external ? 'IA ativa — ${aiProviderLabels[s['provider']] ?? s['provider']}' : 'Assistente interno ativo (sem IA externa)',
+                style: TextStyle(fontWeight: FontWeight.w700, color: external ? EngColors.green : EngColors.warning)),
+            Text(str(s['message']), style: const TextStyle(color: EngColors.muted, fontSize: 13)),
+          ])),
           if (s['can_configure'] == true)
-            Align(alignment: Alignment.centerRight, child: TextButton(
+            TextButton(
                 onPressed: () async {
                   await pushScreen(context, 'Configurar IA', const AiSettingsScreen());
                   _load();
                 },
-                child: const Text('Configurar IA'))),
-        ]))),
+                child: const Text('Configurar IA')),
+        ])),
+        if (s['provider'] != null)
+          Text('${s['model'] == null ? '' : 'Modelo ${s['model']} · '}Orçamento US\$ ${s['budget_usd']} · gasto US\$ ${s['spent_usd']}'
+              ' · perguntas à IA hoje ${s['used_today']} de ${s['daily_limit']}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
         const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(
-            'Só consulta, com os números do sistema e o que você pode ver. Não paga, não emite nota, não altera estoque nem acessos.',
+            'Só consulta, com o que você pode ver. Não paga, não emite nota, não altera estoque nem acessos.',
             style: TextStyle(color: EngColors.muted))),
         for (final q in _chat) AiAnswerCard(q: q),
-        if (_chat.isEmpty)
+        if (_chat.isEmpty) ...[
+          const SectionTitle('O que vamos consultar?'),
+          for (final x in aiSuggestions.take(3))
+            EngNavCard(title: x, subtitle: 'Ver resposta e origem dos dados', onTap: () => setState(() => _question.text = x)),
           Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final x in aiSuggestions)
+            for (final x in aiSuggestions.skip(3))
               ActionChip(label: Text(x), onPressed: () => setState(() => _question.text = x)),
           ]),
+          const SizedBox(height: 8),
+        ],
         TextField(controller: _question, minLines: 1, maxLines: 5, maxLength: 2000, onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Pergunta', hintText: 'Ex.: Quanto gastei com combustível este mês?')),
+            decoration: const InputDecoration(labelText: 'Sua pergunta', hintText: 'Digite ou escolha uma sugestão')),
         Row(children: [
           Expanded(child: Text('Período padrão: ${brDate(isoDate(_from))} a ${brDate(isoDate(_to))}',
               style: const TextStyle(color: EngColors.muted, fontSize: 12))),
@@ -147,7 +159,7 @@ class _OwnerAiScreenState extends State<OwnerAiScreen> {
           SwitchListTile(contentPadding: EdgeInsets.zero, value: _internalOnly, onChanged: (v) => setState(() => _internalOnly = v),
               title: const Text('Usar só o assistente interno (sem custo)')),
         FilledButton(onPressed: _busy || _question.text.trim().isEmpty ? null : _ask,
-            child: Text(_busy ? 'Consultando…' : 'Perguntar')),
+            child: Text(_busy ? 'Consultando…' : 'Enviar pergunta')),
         const SectionTitle('Minhas perguntas'),
         if (_history.isEmpty) const Text('Nenhuma pergunta ainda.', style: TextStyle(color: EngColors.muted)),
         for (final q in _history)

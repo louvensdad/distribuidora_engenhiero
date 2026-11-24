@@ -17,8 +17,10 @@ Future<void> loginOwner(
   List<String> caps,
   Future<http.Response> Function(http.Request) server, {
   bool admin = true,
+  List<Destination>? destinations,
+  Size size = const Size(360, 800),
 }) async {
-  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final session = SessionController(
@@ -46,7 +48,7 @@ Future<void> loginOwner(
         audienceDescription: 'Patrão',
         apiBaseUrl: Uri.parse('http://api.teste.invalid'),
         issuer: 'http://idp.teste.invalid/realms/engenheiro',
-        destinations: [
+        destinations: destinations ?? [
           Destination(id: 'x', label: 'Tela', icon: 'home', builder: screen),
         ],
       ),
@@ -668,7 +670,7 @@ void main() {
         },
         admin: false,
       );
-      expect(find.text('1 aprovação(ões) esperando você'), findsOneWidget);
+      expect(find.text('1 aprovação espera por você'), findsOneWidget);
       expect(find.text('R\$ 40.000,00'), findsOneWidget);
       expect(find.text('R\$ 15.000,00'), findsOneWidget);
       expect(find.text('R\$ 500,00'), findsOneWidget);

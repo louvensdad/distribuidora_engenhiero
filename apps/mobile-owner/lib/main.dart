@@ -32,34 +32,52 @@ const sectorShortcuts = <String, List<(String, Widget)>>{
 
 void main() => runApp(EngenheiroApp(config: config));
 
-/// P12 — todos os módulos do site no celular. Cada item aparece só com a permissão correspondente.
+/// P12 — Mais (redesign v2, desenho patrao-mais): busca e todos os módulos do site no celular, além de Minha conta.
+/// Cada item aparece só com a permissão correspondente (o servidor confere de novo em cada tela).
 class ModulesScreen extends StatelessWidget {
   const ModulesScreen({super.key});
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    Widget item(String icon, String title, String sub, Widget screen) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Card(child: ListTile(
-            minVerticalPadding: 14,
-            leading: EngIcon(icon, color: EngColors.cyan),
-            title: Text(title),
-            subtitle: Text(sub),
-            trailing: const EngIcon('arrow', size: 18, color: EngColors.muted),
-            onTap: () => pushScreen(context, title, screen),
-          )),
-        );
+    Widget item(String icon, String title, String sub, Widget screen) =>
+        EngNavCard(icon: icon, title: title, subtitle: sub, onTap: () => pushScreen(context, title, screen));
     return ListView(padding: const EdgeInsets.all(16), children: [
-      item('search', 'Buscar registro', 'Pedido, viagem, placa, cliente, fornecedor ou produto', const OwnerSearchScreen()),
+      Semantics(
+        button: true,
+        label: 'Buscar registro ou função',
+        excludeSemantics: true,
+        child: Material(
+          color: EngColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+              side: const BorderSide(color: EngColors.border)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => pushScreen(context, 'Buscar registro', const OwnerSearchScreen()),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              child: Row(children: [
+                EngIcon('search', color: EngColors.muted),
+                SizedBox(width: 12),
+                Expanded(child: Text('Buscar pedido, viagem, placa, cliente…', style: TextStyle(color: EngColors.muted, fontSize: 16))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
       item('order', 'Vendas e operação', 'Pedidos, clientes, fornecedores, produtos, estoque, frota e viagens', const OperationHubScreen()),
       item('wallet', 'Financeiro', 'Contas, despesas, pagar e receber, fechamento, Open Finance', const FinanceHubScreen()),
       if (me.can('taxes.view') || me.can('payroll.view') || me.can('invoices.view') || me.can('documents.view'))
-        item('tax', 'Contabilidade e documentos', 'Guias, folha, notas fiscais e documentos privados', const AccountingHubScreen()),
+        item('tax', 'Contabilidade', 'Guias, folha, notas fiscais e documentos privados', const AccountingHubScreen()),
       item('users', 'Equipe e acessos', 'Pessoas, permissões, funcionários, cargos, folgas e unidades', const TeamHubScreen()),
       if (me.can('audit.view'))
-        item('history', 'Histórico completo', 'Cada movimento com autor, app e o que mudou', const HistoryScreen()),
+        item('history', 'Histórico', 'Cada movimento com autor, app e o que mudou', const HistoryScreen()),
       if (me.can('own_cash.view')) item('cash', 'Meu caixa', 'Fundo, recebimentos em dinheiro e fechamento', const CashScreen()),
-      item('shield', 'Aprovações', 'Tudo que espera a sua decisão', const ApprovalsScreen()),
+      item('approve', 'Aprovações', 'Tudo que espera a sua decisão', const ApprovalsScreen()),
+      EngNavCard(icon: 'shield', title: 'Minha conta', subtitle: '${me.displayName} · sair, unidade e o que você pode fazer',
+          onTap: () => pushRaw(context, const AccountScreen())),
+      const SizedBox(height: 8),
+      FilledButton(onPressed: () => pushScreen(context, 'Buscar registro', const OwnerSearchScreen()), child: const Text('Buscar registro')),
     ]);
   }
 }

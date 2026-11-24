@@ -30,7 +30,31 @@ $A shell input tap 540 1438; sleep 9                      # "Entrar com seguran�
 tocar username; sleep 1; $A shell input text "$2"; sleep 1
 tocar password; sleep 1; $A shell input text "$(cat ~/.config/engenheiro/senha-local)"; sleep 1
 $A shell input keyevent 4; sleep 1                        # fecha o teclado antes de achar o botão
-tocar kc-login; sleep 15
+tocar kc-login; sleep 8
+# Segunda etapa (patrão): código TOTP do segredo LOCAL salvo pelo Playwright (apps/web-admin/e2e/.auth/totp-<usuario>.txt),
+# sem repetir a janela já usada (.last compartilhado com o Playwright). O código só passa pelo adb.
+if [ -n "$(centro otp)" ]; then
+  SEG=apps/web-admin/e2e/.auth/totp-$2.txt
+  [ -f "$SEG" ] || { echo "pede código e não há segredo local em $SEG"; exit 1; }
+  COD=$(python3 -I - "$SEG" "apps/web-admin/e2e/.auth/totp-$2.last" <<'PY'
+import hmac, hashlib, struct, sys, time
+seg, last = sys.argv[1], sys.argv[2]
+try: ult = int(open(last).read().strip())
+except Exception: ult = -1
+c = int(time.time() // 30)
+if c <= ult:
+    time.sleep((ult + 1) * 30 - time.time() + 0.5); c = int(time.time() // 30)
+open(last, "w").write(str(c))
+h = hmac.new(open(seg, encoding="utf-8").read().encode(), struct.pack(">Q", c), hashlib.sha1).digest()
+o = h[-1] & 15
+print(str((struct.unpack(">I", h[o:o + 4])[0] & 0x7fffffff) % 1000000).zfill(6))
+PY
+)
+  tocar otp; sleep 1; $A shell input text "$COD"; sleep 1
+  $A shell input keyevent 4; sleep 1
+  tocar kc-login
+fi
+sleep 12
 $A shell dumpsys activity activities | grep -m1 topResumedActivity
 # Só guarda a captura se o login passou: app em primeiro plano E fora da tela de entrada.
 if $A shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q "$1/" \

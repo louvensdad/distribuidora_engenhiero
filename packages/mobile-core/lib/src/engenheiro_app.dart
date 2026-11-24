@@ -164,7 +164,14 @@ class _AppShellState extends State<AppShell> {
     final index = _index.clamp(0, visible.length - 1);
     final current = visible[index];
     final wide = MediaQuery.sizeOf(context).width >= 840;
-    final body = KeyedSubtree(key: ValueKey(current.id), child: current.builder(context));
+    final body = EngTabs(
+      ids: [for (final d in visible) d.id],
+      go: (id) {
+        final i = visible.indexWhere((d) => d.id == id);
+        if (i >= 0) setState(() => _index = i);
+      },
+      child: KeyedSubtree(key: ValueKey(current.id), child: Builder(builder: current.builder)),
+    );
 
     final appBar = AppBar(
       title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -254,4 +261,25 @@ class AccountScreen extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Troca de aba de dentro de uma tela (ex.: "Ver relatórios" no Início abre a aba Relatórios, sem empilhar outra cópia).
+/// Só conhece as abas que a pessoa vê; fora do app com abas (testes, telas empilhadas) [maybeOf] é nulo.
+class EngTabs extends InheritedWidget {
+  const EngTabs({super.key, required this.ids, required this.go, required super.child});
+  final List<String> ids;
+  final void Function(String id) go;
+
+  static EngTabs? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<EngTabs>();
+
+  /// Abre a aba `id` se ela existir para esta pessoa; devolve se abriu.
+  static bool open(BuildContext context, String id) {
+    final t = maybeOf(context);
+    if (t == null || !t.ids.contains(id)) return false;
+    t.go(id);
+    return true;
+  }
+
+  @override
+  bool updateShouldNotify(EngTabs old) => old.ids.join() != ids.join();
 }

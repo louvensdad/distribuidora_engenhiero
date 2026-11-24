@@ -53,18 +53,15 @@ Future<void> openOrigin(BuildContext context, String? type, String? id) async {
 }
 
 const _sectors = [
-  ('COUNTER', 'Retirada, balcão e fornecedores', 'box', 'engenheiro-retirada'),
-  (
-    'DELIVERY',
-    'Entregas, motoristas e veículos',
-    'truck',
-    'engenheiro-entregas',
-  ),
-  ('ACCOUNTING', 'Contabilidade e documentos', 'tax', 'engenheiro-contabil'),
+  ('COUNTER', 'Retirada e fornecedores', 'BALCÃO', 'Pedidos, caixa, estoque e recebimentos'),
+  ('DELIVERY', 'Entregas e frota', 'ENTREGAS', 'Viagens, prestação de contas e veículos'),
+  ('ACCOUNTING', 'Contabilidade', 'CONTÁBIL', 'Guias, folha, notas fiscais e documentos'),
 ];
 
-/// P03 — central dos três setores: o que espera decisão e os últimos movimentos com autor e app, cada um abrindo a
-/// origem. O dono age com a própria conta (a ação fica em nome dele, pelo app Patrão).
+String _pendingText(int n) => switch (n) { 0 => 'Nada esperando sua decisão', 1 => '1 esperando sua decisão', _ => '$n esperando sua decisão' };
+
+/// P03 — central dos três setores (redesign v2, desenho patrao-central): um cartão por setor com o que espera decisão,
+/// o último movimento real e os atalhos; o detalhe abre ao tocar. O dono age com a própria conta (fica em nome dele).
 class OwnerCentralScreen extends StatelessWidget {
   const OwnerCentralScreen({super.key, this.enter = const {}});
 
@@ -76,143 +73,105 @@ class OwnerCentralScreen extends StatelessWidget {
     return JsonView(
       live: true,
       load: (api) async {
-        final ap = await api.getJson('/api/v1/approvals');
-        final out = <String, dynamic>{'approvals': ap};
+        final out = <String, dynamic>{'approvals': await api.getJson('/api/v1/approvals')};
         if (me.can('audit.view')) {
           for (final s in _sectors) {
-            out[s.$1] = await api.getJson('/api/v1/audit-events', {
-              'sector': s.$1,
-              'limit': '6',
-              'result': 'SUCCESS',
-            });
+            out[s.$1] = await api.getJson('/api/v1/audit-events', {'sector': s.$1, 'limit': '1', 'result': 'SUCCESS'});
           }
         }
         return out;
       },
       builder: (context, d, reload) {
-        final counts = {
-          for (final s in items(d['approvals'] as J, 'sectors'))
-            str(s['sector']): s['pending'] as int? ?? 0,
-        };
+        final counts = {for (final s in items(d['approvals'] as J, 'sectors')) str(s['sector']): s['pending'] as int? ?? 0};
         final pending = items(d['approvals'] as J).length;
         return [
-          const Text(
-            'Você acompanha e age em cada setor com a sua própria conta: o que fizer aqui fica registrado em seu nome.',
-            style: TextStyle(color: EngColors.muted),
+          const Text('O que você fizer nos setores fica registrado em seu nome.', style: TextStyle(color: EngColors.muted)),
+          const SizedBox(height: 12),
+          EngNoticeCard(
+            attention: pending > 0,
+            title: pending == 0 ? 'Nada esperando sua decisão' : '$pending ${pending == 1 ? 'aprovação' : 'aprovações'} de todos os setores',
+            message: 'Aprovar não paga: pagamento é outra etapa.',
+            onTap: () async {
+              await pushScreen(context, 'Aprovações', const ApprovalsScreen());
+              reload();
+            },
           ),
-          Card(
-            child: ListTile(
-              leading: EngIcon(
-                'shield',
-                color: pending > 0 ? EngColors.warning : EngColors.green,
-              ),
-              title: Text(
-                pending == 0
-                    ? 'Nada esperando sua decisão'
-                    : '$pending aprovação(ões) esperando você',
-              ),
-              subtitle: const Text('Todas as pendências, de todos os setores'),
-              onTap: () async {
-                await pushScreen(
-                  context,
-                  'Aprovações',
-                  const ApprovalsScreen(),
-                );
-                reload();
-              },
-            ),
-          ),
+          const SizedBox(height: 12),
           for (final s in _sectors)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        EngIcon(s.$3, color: EngColors.cyan),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            s.$2,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    if ((counts[s.$1] ?? 0) > 0)
-                      TextButton(
-                        onPressed: () async {
-                          await pushScreen(
-                            context,
-                            'Aprovações',
-                            const ApprovalsScreen(),
-                          );
-                          reload();
-                        },
-                        child: Text('${counts[s.$1]} esperando sua decisão'),
-                      )
-                    else
-                      const Text(
-                        'Nada esperando sua decisão',
-                        style: TextStyle(color: EngColors.muted),
-                      ),
-                    if (d[s.$1] != null) ...[
-                      for (final e in items(d[s.$1] as J))
-                        InkWell(
-                          onTap: () => openOrigin(
-                            context,
-                            strOrNull(e['entity_type']),
-                            strOrNull(e['entity_id']),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Text(
-                              '${brDateTime(e['occurred_at'])} · ${e['actor_name'] ?? 'Sistema'} ${labelOf(auditActionLabels, str(e['action']))}'
-                              '${e['client_id'] == null ? '' : ' · ${labelOf(clientLabels, str(e['client_id']))}'}',
-                            ),
-                          ),
-                        ),
-                      if (items(d[s.$1] as J).isEmpty)
-                        const Text(
-                          'Sem movimentos ainda.',
-                          style: TextStyle(color: EngColors.muted),
-                        ),
-                      TextButton(
-                        onPressed: () => pushScreen(
-                          context,
-                          'Histórico: ${labelOf(sectorNames, s.$1)}',
-                          HistoryScreen(sector: s.$1),
-                        ),
-                        child: const Text(
-                          'Histórico do setor (filtrar pessoa)',
-                        ),
-                      ),
-                    ] else
-                      const Text(
-                        'Histórico de movimentos exige a permissão de histórico.',
-                        style: TextStyle(color: EngColors.muted),
-                      ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (label, screen)
-                            in enter[s.$1] ?? const <(String, Widget)>[])
-                          OutlinedButton(
-                            onPressed: () => pushScreen(context, label, screen),
-                            child: Text(label),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+            Builder(builder: (context) {
+              final last = d[s.$1] == null ? null : items(d[s.$1] as J).firstOrNull;
+              final shortcuts = enter[s.$1] ?? const <(String, Widget)>[];
+              return EngNavCard(
+                pill: s.$3,
+                title: s.$2,
+                subtitle: '${_pendingText(counts[s.$1] ?? 0)} · ${shortcuts.isEmpty ? s.$4 : shortcuts.map((x) => x.$1).join(' · ')}',
+                detail: last == null
+                    ? (d[s.$1] == null ? null : 'Sem movimentos ainda.')
+                    : 'Último: ${brDateTime(last['occurred_at'])} · ${last['actor_name'] ?? 'Sistema'} ${labelOf(auditActionLabels, str(last['action']))}',
+                onTap: () async {
+                  await pushScreen(context, s.$2, OwnerSectorScreen(sector: s.$1, enter: shortcuts));
+                  reload();
+                },
+              );
+            }),
+        ];
+      },
+    );
+  }
+}
+
+/// Detalhe de um setor a partir da Central: decisões pendentes, últimos movimentos (cada um abre a origem), histórico
+/// do setor e as telas para agir nele.
+class OwnerSectorScreen extends StatelessWidget {
+  const OwnerSectorScreen({super.key, required this.sector, this.enter = const []});
+  final String sector;
+  final List<(String, Widget)> enter;
+  @override
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    return JsonView(
+      live: true,
+      load: (api) async => {
+        'approvals': await api.getJson('/api/v1/approvals'),
+        if (me.can('audit.view')) 'events': await api.getJson('/api/v1/audit-events', {'sector': sector, 'limit': '8', 'result': 'SUCCESS'}),
+      },
+      builder: (context, d, reload) {
+        final n = {for (final s in items(d['approvals'] as J, 'sectors')) str(s['sector']): s['pending'] as int? ?? 0}[sector] ?? 0;
+        return [
+          if (enter.isNotEmpty) ...[
+            FilledButton(onPressed: () => pushScreen(context, enter.first.$1, enter.first.$2), child: Text('Abrir ${enter.first.$1.toLowerCase()}')),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (label, screen) in enter.skip(1)) OutlinedButton(onPressed: () => pushScreen(context, label, screen), child: Text(label)),
+            ]),
+            const SizedBox(height: 12),
+          ],
+          EngNoticeCard(
+            attention: n > 0,
+            title: _pendingText(n),
+            message: 'Pendências deste setor',
+            onTap: n == 0 ? null : () async {
+              await pushScreen(context, 'Aprovações', const ApprovalsScreen());
+              reload();
+            },
+          ),
+          const SectionTitle('Últimos movimentos'),
+          if (d['events'] == null)
+            const Text('Histórico de movimentos exige a permissão de histórico.', style: TextStyle(color: EngColors.muted))
+          else ...[
+            if (items(d['events'] as J).isEmpty) const Text('Sem movimentos ainda.', style: TextStyle(color: EngColors.muted)),
+            for (final e in items(d['events'] as J))
+              RowCard(
+                title: '${e['actor_name'] ?? 'Sistema'} ${labelOf(auditActionLabels, str(e['action']))}',
+                subtitle: '${brDateTime(e['occurred_at'])}${e['client_id'] == null ? '' : ' · ${labelOf(clientLabels, str(e['client_id']))}'}',
+                onTap: () => openOrigin(context, strOrNull(e['entity_type']), strOrNull(e['entity_id'])),
               ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => pushScreen(context, 'Histórico: ${labelOf(sectorNames, sector)}', HistoryScreen(sector: sector)),
+              child: const Text('Histórico do setor (filtrar pessoa)'),
             ),
+          ],
         ];
       },
     );

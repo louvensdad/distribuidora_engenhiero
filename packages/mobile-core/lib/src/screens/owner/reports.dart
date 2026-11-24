@@ -2,27 +2,133 @@ import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../labels.dart';
 import '../../scope.dart';
-import '../reports_screens.dart' show ReportsScreen;
+import '../../engenheiro_app.dart' show EngTabs;
+import '../reports_screens.dart' show Columns3DChart, ReportsScreen;
 import 'central.dart';
 import 'kit.dart';
 
-/// Relatórios do dono além do resultado (F09): origem de cada total, exportação, categorias, ranking e metas editáveis.
+/// Aba Relatórios do dono (redesign v2, desenho patrao-relatorios): resultado do mês em destaque, fechamento em colunas
+/// 3D com opção 2D e a tabela com os mesmos valores (prontos do servidor; nada recalculado aqui), despesas por categoria,
+/// metas, exportação e os demais relatórios (origem dos totais, conferência, ranking).
 class OwnerReportsHub extends StatelessWidget {
   const OwnerReportsHub({super.key});
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    Widget item(String icon, String title, String sub, Widget screen) => Card(child: ListTile(
-        leading: EngIcon(icon, color: EngColors.cyan), title: Text(title), subtitle: Text(sub),
-        onTap: () => pushScreen(context, title, screen)));
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      item('report', 'Resultado e gráfico 3D', 'Dia, semana ou mês; comparação e quantidade', const ReportsScreen()),
-      item('search', 'De onde vem cada total', 'Abrir os lançamentos e o registro de origem', const TotalsOriginScreen()),
-      item('shield', 'Conferência do mês com a operação', 'Entregas, estoque, caixas e livro × relatório', const PilotReconciliationScreen()),
-      item('wallet', 'Despesas por categoria', 'Categorias e subcategorias do mês', const CategoriesScreen()),
-      item('users', 'Ranking de clientes', 'Receita, quantidade, margem, prazo', const CustomerRankingScreen()),
-      if (me.can('goals.view')) item('home', 'Metas', 'Criar, editar, ativar e cancelar', const GoalsAdminScreen()),
-    ]);
+    final today = todayIso();
+    return JsonView(live: true, load: (api) => api.getJson('/api/v1/reports/overview', {'period': 'MONTH', 'date': today}),
+        builder: (context, r, reload) {
+      final res = (r['result'] as J?) ?? const <String, dynamic>{};
+      final hidden = (r['hidden'] as List? ?? const []).cast<String>();
+      String? money(String k) => hidden.contains(k) ? 'oculto' : (res[k] == null ? null : formatMoney(strOrNull(res[k])));
+      final profit = hidden.contains('profit') ? null : strOrNull(res['profit']);
+      final chart = [for (final c in (r['chart'] as List? ?? const [])) c as J];
+      final canExport = me.can('reports.export') || me.can('reports.print');
+      Widget line(String label, String? value, {bool strong = false, Color? color}) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              Expanded(child: Text(label, style: TextStyle(color: strong ? EngColors.text : EngColors.muted,
+                  fontWeight: strong ? FontWeight.w700 : FontWeight.w400))),
+              Text(value ?? 'a consultar', style: TextStyle(fontWeight: FontWeight.w700, color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+            ]),
+          );
+      return [
+        EngHeroCard(
+          eyebrow: 'RESULTADO DO MÊS',
+          label: str(r['label']),
+          value: money('profit'),
+          footer: profit == null ? 'Por competência' : '${profit.startsWith('-') ? 'Prejuízo' : 'Lucro'} · por competência (caixa não é lucro)',
+        ),
+        if (r['source'] == 'SNAPSHOT')
+          const Padding(padding: EdgeInsets.only(top: 8),
+              child: Text('Mês fechado: valores do retrato gravado no fechamento.', style: TextStyle(color: EngColors.violet))),
+        if (hidden.isNotEmpty)
+          const Padding(padding: EdgeInsets.only(top: 8),
+              child: Text('CMV, perdas e lucro ocultos pela sua permissão.', style: TextStyle(color: EngColors.warning))),
+        const SizedBox(height: 12),
+        if (chart.isNotEmpty) _ChartCard(columns: chart, label: str(r['label'])),
+        const SizedBox(height: 12),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Fechamento (tabela)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 4),
+          line('Receita líquida', money('net_revenue')),
+          if (res.containsKey('cogs') || hidden.contains('cogs')) line('CMV', money('cogs')),
+          line('Despesas', money('expenses_total')),
+          if (res.containsKey('losses') || hidden.contains('losses')) line('Perdas', money('losses')),
+          const Divider(),
+          line('Resultado', money('profit'), strong: true,
+              color: profit == null ? null : (profit.startsWith('-') ? EngColors.error : EngColors.green)),
+          if (r['formula'] != null) Text(str(r['formula']), style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+        ]))),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: () => pushScreen(context, 'Despesas por categoria', const CategoriesScreen()),
+            child: const Text('Despesas por categoria')),
+        const SizedBox(height: 8),
+        Row(children: [
+          if (me.can('goals.view'))
+            Expanded(child: OutlinedButton(onPressed: () => pushScreen(context, 'Metas', const GoalsAdminScreen()), child: const Text('Metas'))),
+          if (me.can('goals.view') && canExport) const SizedBox(width: 8),
+          if (canExport)
+            Expanded(child: OutlinedButton(onPressed: () => _export(context, today), child: const Text('Exportar'))),
+        ]),
+        const SectionTitle('Mais relatórios'),
+        EngNavCard(icon: 'report', title: 'Resultado detalhado', subtitle: 'Dia, semana ou mês; comparação e quantidade vendida',
+            onTap: () => pushScreen(context, 'Resultado', const ReportsScreen())),
+        EngNavCard(icon: 'search', title: 'De onde vem cada total', subtitle: 'Os lançamentos e o registro de origem',
+            onTap: () => pushScreen(context, 'De onde vem cada total', const TotalsOriginScreen())),
+        EngNavCard(icon: 'shield', title: 'Conferência do mês com a operação', subtitle: 'Entregas, estoque, caixas e livro × relatório',
+            onTap: () => pushScreen(context, 'Conferência do mês', const PilotReconciliationScreen())),
+        EngNavCard(icon: 'users', title: 'Ranking de clientes', subtitle: 'Receita, quantidade, margem e prazo',
+            onTap: () => pushScreen(context, 'Ranking de clientes', const CustomerRankingScreen())),
+      ];
+    });
+  }
+
+  /// Mesmos arquivos do site (`/reports/overview/export`), com o mesmo período e a mesma permissão no servidor.
+  Future<void> _export(BuildContext context, String today) async {
+    final me = EngScope.of(context).me;
+    final format = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Exportar o resultado do mês',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          if (me.can('reports.print')) ListTile(leading: const EngIcon('print'), title: const Text('PDF'), onTap: () => Navigator.pop(c, 'pdf')),
+          if (me.can('reports.export')) ...[
+            ListTile(leading: const EngIcon('export'), title: const Text('Planilha (XLSX)'), onTap: () => Navigator.pop(c, 'xlsx')),
+            ListTile(leading: const EngIcon('document'), title: const Text('CSV'), onTap: () => Navigator.pop(c, 'csv')),
+          ],
+        ])));
+    if (format == null || !context.mounted) return;
+    await downloadAndSave(context, '/api/v1/reports/overview/export',
+        query: {'format': format, 'period': 'MONTH', 'date': today}, fallbackName: 'resultado.$format');
+  }
+}
+
+/// Cartão do gráfico: colunas 3D (profundidade fixa, mesma escala) com troca para 2D; sem animação, já fica 2D.
+class _ChartCard extends StatefulWidget {
+  const _ChartCard({required this.columns, required this.label});
+  final List<J> columns;
+  final String label;
+  @override
+  State<_ChartCard> createState() => _ChartCardState();
+}
+
+class _ChartCardState extends State<_ChartCard> {
+  bool _flat = false;
+  @override
+  Widget build(BuildContext context) {
+    final noMotion = MediaQuery.of(context).disableAnimations;
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(_flat || noMotion ? 'Fechamento em 2D' : 'Fechamento em 3D',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+        const Text('2D', style: TextStyle(color: EngColors.muted)),
+        Switch(value: _flat || noMotion, onChanged: noMotion ? null : (v) => setState(() => _flat = v)),
+      ]),
+      Columns3DChart(columns: widget.columns, flat: _flat || noMotion),
+      Text('Valores em R\$ · ${widget.label} · altura proporcional ao valor, escala única.',
+          style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+    ])));
   }
 }
 
@@ -333,8 +439,9 @@ class _OwnerSearchScreenState extends State<OwnerSearchScreen> {
       ]);
 }
 
-/// P02 — Início do dono: resultado do mês (os mesmos números do site, prontos do servidor), aprovações pendentes e
-/// a meta ativa. Sem `reports.view` nada numérico aparece (nenhum número de exemplo).
+/// P02 — Início do dono (redesign v2, desenho patrao-inicio): vendas do mês em destaque com a meta ativa, despesas,
+/// resultado, CMV e perdas (prontos do servidor, objeto `result`), aprovações pendentes e os setores.
+/// Sem `reports.view` nada numérico aparece (nenhum número de exemplo); valor oculto pela permissão aparece "oculto".
 class OwnerHomeScreen extends StatelessWidget {
   const OwnerHomeScreen({super.key, required this.openApprovals});
   final VoidCallback openApprovals;
@@ -342,38 +449,79 @@ class OwnerHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
     final today = todayIso();
-    return JsonView(load: (api) async => {
+    return JsonView(live: true, load: (api) async => {
           'ap': await api.getJson('/api/v1/approvals'),
           if (me.can('reports.view')) 'r': await api.getJson('/api/v1/reports/overview', {'period': 'MONTH', 'date': today}),
           if (me.can('goals.view')) 'g': await api.getJson('/api/v1/goals', {'from': '${today.substring(0, 8)}01', 'to': _nextMonth(today)}),
         }, builder: (context, d, reload) {
-      final pending = items(d['ap'] as J).length;
+      final ap = d['ap'] as J;
+      final pending = items(ap).length;
+      final bySector = {for (final s in items(ap, 'sectors')) str(s['sector']): s['pending'] as int? ?? 0};
       final r = d['r'] as J?;
+      final res = (r?['result'] as J?) ?? const <String, dynamic>{};
+      final hidden = (r?['hidden'] as List? ?? const []).cast<String>();
+      String? money(String k) => hidden.contains(k) ? 'oculto' : (res[k] == null ? null : formatMoney(strOrNull(res[k])));
       final goals = d['g'] == null ? const <J>[] : items(d['g'] as J).where((g) => g['state'] == 'ACTIVE').toList();
+      final goal = goals.where((g) => g['metric'] == 'NET_REVENUE').firstOrNull ?? goals.firstOrNull;
+      final percent = double.tryParse(str((goal?['progress'] as J?)?['percent']));
+      final profit = strOrNull(res['profit']);
+      final ops = <(String, String, String, String)>[
+        ('COUNTER', 'Retirada e fornecedores', 'Pedidos, caixa e recebimentos', 'box'),
+        ('DELIVERY', 'Entregas e frota', 'Viagens, motoristas e veículos', 'truck'),
+        ('ACCOUNTING', 'Contabilidade', 'Guias, folha, notas e documentos', 'tax'),
+      ];
       return [
-        Text('Olá, ${me.displayName}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-        Text('${me.organizationName} · ${me.branchName}', style: const TextStyle(color: EngColors.muted)),
-        const SizedBox(height: 8),
-        Card(child: ListTile(
-          leading: EngIcon('shield', color: pending > 0 ? EngColors.warning : EngColors.green),
-          title: Text(pending == 0 ? 'Nada esperando sua decisão' : '$pending aprovação(ões) esperando você'),
-          subtitle: const Text('Aprovar não paga: pagamento é outra etapa.'),
-          onTap: openApprovals,
-        )),
         if (r != null) ...[
-          SectionTitle('Seu negócio · ${r['label']}'),
-          ...resultLines(r),
-          if ((r['hidden'] as List? ?? const []).isNotEmpty)
-            const Text('Alguns valores ocultos pela sua permissão.', style: TextStyle(color: EngColors.warning)),
+          EngHeroCard(
+            eyebrow: 'VENDAS · ${str(r['label']).toUpperCase()}',
+            label: 'Receita líquida do mês',
+            value: money('net_revenue'),
+            progress: percent == null ? null : percent / 100,
+            footer: goal == null
+                ? 'Sem meta ativa no mês'
+                : percent == null
+                    ? 'Meta: ${goal['title']} · sem dado de progresso'
+                    : '${formatDecimal(strOrNull((goal['progress'] as J)['percent']))}% de ${goal['metric'] == 'SOLD_QUANTITY' ? formatDecimal(strOrNull(goal['target'])) : formatMoney(strOrNull(goal['target']))} · ${goal['title']}',
+          ),
+          const SizedBox(height: 12),
+          EngStatGrid(children: [
+            EngStatTile(label: 'Despesas', value: money('expenses_total')),
+            EngStatTile(label: 'Resultado', value: money('profit'),
+                valueColor: profit == null ? null : (profit.startsWith('-') ? EngColors.error : EngColors.green)),
+            EngStatTile(label: 'CMV', value: money('cogs')),
+            EngStatTile(label: 'Perdas', value: money('losses')),
+          ]),
+          if (hidden.isNotEmpty)
+            const Padding(padding: EdgeInsets.only(top: 8),
+                child: Text('Alguns valores ocultos pela sua permissão.', style: TextStyle(color: EngColors.warning))),
         ] else
           const Text('Indicadores financeiros dependem da permissão de relatórios. Nenhum número de exemplo é exibido.',
               style: TextStyle(color: EngColors.muted)),
-        for (final g in goals)
-          KV('Meta: ${g['title']}', (g['progress'] as J?)?['percent'] == null ? 'sem dado'
-              : '${formatDecimal(strOrNull((g['progress'] as J)['percent']))}% de ${g['metric'] == 'SOLD_QUANTITY' ? formatDecimal(strOrNull(g['target'])) : formatMoney(strOrNull(g['target']))}'),
-        if (me.can('audit.view')) ...[
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: () => pushScreen(context, 'Histórico completo', const HistoryScreen()), child: const Text('Últimos movimentos')),
+        const SizedBox(height: 12),
+        EngNoticeCard(
+          attention: pending > 0,
+          title: switch (pending) { 0 => 'Nada esperando sua decisão', 1 => '1 aprovação espera por você', _ => '$pending aprovações esperam por você' },
+          message: 'Confira a origem e o impacto de cada uma. Aprovar não paga: pagamento é outra etapa.',
+          onTap: openApprovals,
+        ),
+        const SectionTitle('Acompanhe sua operação'),
+        for (final (sector, title, sub, icon) in ops)
+          EngNavCard(
+            icon: icon,
+            title: title,
+            subtitle: (bySector[sector] ?? 0) == 0 ? sub : '$sub · ${bySector[sector]} esperando decisão',
+            onTap: () {
+              if (!EngTabs.open(context, 'central')) pushScreen(context, 'Central', const OwnerCentralScreen());
+            },
+          ),
+        if (r != null) ...[
+          const SizedBox(height: 4),
+          FilledButton(
+            onPressed: () {
+              if (!EngTabs.open(context, 'relatorios')) pushScreen(context, 'Relatórios', const OwnerReportsHub());
+            },
+            child: const Text('Ver relatórios'),
+          ),
         ],
       ];
     });

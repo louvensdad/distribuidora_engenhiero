@@ -23,6 +23,9 @@ abstract final class EngColors {
 
   /// Fundo da aba ativa e de seleção.
   static const selected = Color(0xFFE6F0DF);
+
+  /// Fundo de aviso que pede atenção (aprovações pendentes); texto em `warning` ou `text`.
+  static const attention = Color(0xFFFDF1DE);
 }
 
 abstract final class EngSize {

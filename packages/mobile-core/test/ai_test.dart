@@ -48,10 +48,11 @@ void main() {
     });
     expect(find.text('Assistente interno ativo (sem IA externa)'), findsOneWidget);
     expect(find.text('Configurar IA'), findsNothing); // só o dono
+    await scrollTo(tester, find.text('O que está esperando aprovação?'));
     await tester.tap(find.text('O que está esperando aprovação?')); // sugestão
     await tester.pump();
-    await scrollTo(tester, find.text('Perguntar'));
-    await tester.tap(find.text('Perguntar'));
+    await scrollTo(tester, find.text('Enviar pergunta'));
+    await tester.tap(find.text('Enviar pergunta'));
     await tester.pumpAndSettle();
     expect(body, {'question': 'O que está esperando aprovação?', 'from': body!['from'], 'to': body!['to'], 'mode': 'auto'});
     expect(find.text('Nada esperando a sua decisão agora.'), findsOneWidget);
@@ -98,10 +99,11 @@ void main() {
       return j(404, {'status': 404, 'code': 'NOT_FOUND'});
     });
     expect(find.text('IA ativa — Claude (Anthropic)'), findsOneWidget);
-    await tester.enterText(find.widgetWithText(TextField, 'Pergunta'), 'Quanto gastei de combustível?');
+    await scrollTo(tester, find.widgetWithText(TextField, 'Sua pergunta'));
+    await tester.enterText(find.widgetWithText(TextField, 'Sua pergunta'), 'Quanto gastei de combustível?');
     await tester.pump();
-    await scrollTo(tester, find.text('Perguntar'));
-    await tester.tap(find.text('Perguntar'));
+    await scrollTo(tester, find.text('Enviar pergunta'));
+    await tester.tap(find.text('Enviar pergunta'));
     await tester.pumpAndSettle();
     expect(body!['question'], 'Quanto gastei de combustível?');
     expect(body!['from'], matches(RegExp(r'^\d{4}-\d{2}-01$')));
@@ -117,7 +119,7 @@ void main() {
   testWidgets('sem ai.view o servidor nega e a tela mostra sem permissão', (tester) async {
     await loginOwner(tester, (_) => const OwnerAiScreen(), ['reports.view'], admin: false, (r) async =>
         j(403, {'status': 403, 'code': 'FORBIDDEN', 'detail': 'Sem permissão'}));
-    expect(find.text('Perguntar'), findsNothing);
+    expect(find.text('Enviar pergunta'), findsNothing);
     expect(find.textContaining('permissão'), findsWidgets);
   });
 

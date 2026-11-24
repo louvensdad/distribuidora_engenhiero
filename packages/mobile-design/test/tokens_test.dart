@@ -22,7 +22,7 @@ void main() {
   };
   final fundos = {
     'background': EngColors.background, 'surface': EngColors.surface, 'surfaceRaised': EngColors.surfaceRaised,
-    'selected': EngColors.selected,
+    'selected': EngColors.selected, 'attention': EngColors.attention,
   };
   for (final t in textos.entries) {
     for (final f in fundos.entries) {

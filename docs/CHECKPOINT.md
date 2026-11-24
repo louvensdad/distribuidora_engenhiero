@@ -1,6 +1,6 @@
 # Checkpoint
 
-Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fase 1 do pacote concluída — ADR-036)
+Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 e 2 do pacote concluídas — ADR-036)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)
 Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
@@ -20,6 +20,11 @@ Validação: flutter test (design 40, core 58, apps 18), analyze limpo, Vitest 7
 (320/390/768/1440, axe AA, sem rolagem lateral, toque >= 48), suíte completa 240 + correção do employees.spec —
 `docs/evidence/REDESIGN-F1-tema.txt`, telas `docs/evidence/telas-web/F1R-*.png` e `telas-mobile/F1R-*.png`.
 Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homologação.
+- **Fase 2 (cinco abas do patrão):** Início, Central (com detalhe por setor), Relatórios (3D/2D, tabela, exportação
+  PDF/XLSX/CSV no app), IA e Mais refeitos pelos desenhos, só com dados do servidor; troca de aba por `EngTabs`.
+  Validação: flutter test 133 (9 novos em `patrao_abas_test.dart`, inclusive 320/390/768/1440 dp), analyze limpo,
+  telas no emulador — `docs/evidence/REDESIGN-F2-abas-patrao.txt`, `telas-mobile/F2-patrao-*.png`.
+  Próximo: Fase 3 (operação e financeiro do patrão).
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

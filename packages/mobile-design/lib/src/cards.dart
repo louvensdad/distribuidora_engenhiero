@@ -1,11 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+import 'eng_icon.dart';
 import 'tokens.dart';
 
 /// Cartão de destaque do redesign v2 (verde floresta, texto branco): o número principal da tela.
 /// Mostra só valores vindos do servidor; quando o valor é desconhecido, passe `value: null` e ele aparece como
 /// "a consultar", nunca como zero (REGRAS_E_VALIDACAO do pacote).
 class EngHeroCard extends StatelessWidget {
-  const EngHeroCard({super.key, required this.eyebrow, required this.label, required this.value, this.footer, this.progress});
+  const EngHeroCard({super.key, required this.eyebrow, required this.label, required this.value, this.footer, this.progress,
+      this.wrapValue = false});
+
+  /// Frase em vez de número: quebra em linhas (26 px) em vez de encolher numa linha só.
+  final bool wrapValue;
 
   /// Linha pequena em maiúsculas acima (ex.: "SEU NEGÓCIO • NOVEMBRO 2026").
   final String eyebrow;
@@ -35,13 +40,17 @@ class EngHeroCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(label, style: const TextStyle(color: EngColors.onPrimary, fontSize: 16)),
           const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value ?? 'A consultar',
-                style: const TextStyle(color: EngColors.onPrimary, fontSize: 32, fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()])),
-          ),
+          if (wrapValue)
+            Text(value ?? 'A consultar',
+                style: const TextStyle(color: EngColors.onPrimary, fontSize: 26, fontWeight: FontWeight.w700, height: 1.2))
+          else
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value ?? 'A consultar',
+                  style: const TextStyle(color: EngColors.onPrimary, fontSize: 32, fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+            ),
           if (progress != null) ...[
             const SizedBox(height: 14),
             ClipRRect(
@@ -77,4 +86,141 @@ class EngPill extends StatelessWidget {
         decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
         child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
       );
+}
+
+/// Número pequeno em cartão branco (ex.: Despesas, Resultado). `value` nulo = desconhecido: "A consultar", nunca zero.
+class EngStatTile extends StatelessWidget {
+  const EngStatTile({super.key, required this.label, required this.value, this.valueColor, this.valueKey});
+  final String label;
+  final String? value;
+  final Color? valueColor;
+
+  /// Chave do texto do valor, para testes.
+  final Key? valueKey;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: '$label: ${value ?? 'a consultar'}',
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: EngColors.surface,
+            borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+            border: Border.all(color: EngColors.border),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(color: EngColors.muted, fontSize: 13)),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value ?? 'A consultar', key: valueKey,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: value == null ? EngColors.muted : valueColor ?? EngColors.text,
+                      fontStyle: value == null ? FontStyle.italic : null, fontFeatures: const [FontFeature.tabularFigures()])),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Grade de [EngStatTile] em duas colunas (uma só abaixo de 300 dp de largura).
+class EngStatGrid extends StatelessWidget {
+  const EngStatGrid({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final cols = c.maxWidth < 300 ? 1 : (c.maxWidth >= 720 ? 4 : 2);
+        final w = (c.maxWidth - 12 * (cols - 1)) / cols;
+        return Wrap(spacing: 12, runSpacing: 12, children: [for (final x in children) SizedBox(width: w, child: x)]);
+      });
+}
+
+/// Cartão tocável que abre um módulo ou setor: selo opcional, título, subtítulo, linha de detalhe e seta.
+class EngNavCard extends StatelessWidget {
+  const EngNavCard({super.key, required this.title, this.subtitle, this.detail, this.pill, this.icon, required this.onTap});
+  final String title;
+  final String? subtitle;
+  final String? detail;
+  final String? pill;
+  final String? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Material(
+          color: EngColors.surface,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(EngSize.radiusPanel), side: const BorderSide(color: EngColors.border)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: EngSize.touchTarget),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+                child: Row(children: [
+                  if (icon != null) ...[EngIcon(icon!, color: EngColors.green), const SizedBox(width: 14)],
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (pill != null) ...[EngPill(pill!), const SizedBox(height: 10)],
+                      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: EngColors.text)),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 4),
+                        Text(subtitle!, style: const TextStyle(color: EngColors.muted, fontSize: 14)),
+                      ],
+                      if (detail != null) ...[
+                        const SizedBox(height: 8),
+                        Text(detail!, style: const TextStyle(color: EngColors.text, fontSize: 13)),
+                      ],
+                    ]),
+                  ),
+                  if (onTap != null) const EngIcon('arrow', size: 20, color: EngColors.green),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Aviso tocável em faixa clara (atenção quando `attention`, verde quando está tudo em dia). O texto diz o estado.
+class EngNoticeCard extends StatelessWidget {
+  const EngNoticeCard({super.key, required this.title, this.message, this.attention = false, this.onTap});
+  final String title;
+  final String? message;
+  final bool attention;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = attention ? EngColors.warning : EngColors.forest;
+    return Material(
+      color: attention ? EngColors.attention : EngColors.selected,
+      borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: EngSize.touchTarget),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              EngIcon(attention ? 'approve' : 'check', color: fg),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: attention ? EngColors.text : EngColors.forest)),
+                  if (message != null) ...[const SizedBox(height: 2), Text(message!, style: TextStyle(color: fg, fontSize: 13))],
+                ]),
+              ),
+              if (onTap != null) EngIcon('arrow', size: 18, color: fg),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -1,0 +1,29 @@
+Redesign v2 — Fase 2: cinco abas do patrão (Início, Central, Relatórios, IA, Mais) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: patrao-inicio/central/relatorios/ia/mais do pacote.
+
+Telas (dados só do servidor; desconhecido = "A consultar"; oculto pela permissão = "oculto"):
+- Início (OwnerHomeScreen): vendas do mês em destaque com a meta ativa (barra e %), Despesas, Resultado, CMV e Perdas;
+  aprovações pendentes; setores; "Ver relatórios" troca para a aba (EngTabs), sem empilhar tela.
+- Central (OwnerCentralScreen): um cartão por setor (selo, pendências reais, último movimento real, atalhos); o detalhe
+  (OwnerSectorScreen) traz ação principal "Abrir …", pendências, últimos movimentos com origem e histórico do setor.
+- Relatórios (OwnerReportsHub): resultado do mês, colunas 3D com troca para 2D (sem animação já fica 2D), tabela,
+  "Despesas por categoria", Metas, Exportar (PDF/XLSX/CSV no mesmo endpoint do site, só com reports.print/export) e os
+  relatórios que já existiam (resultado detalhado, origem dos totais, conferência, ranking).
+- IA (OwnerAiScreen): destaque com período e estado, sugestões do desenho (entendidas pelo assistente interno),
+  "Configurar IA" só para quem pode, estado discreto; nada mudou no endpoint nem nas regras.
+- Mais (ModulesScreen): busca, módulos, Histórico, Meu caixa, Aprovações e Minha conta.
+Componentes novos em mobile-design: EngStatTile, EngStatGrid, EngNavCard, EngNoticeCard, EngColors.attention.
+
+== flutter analyze (packages + 4 apps): No issues found!
+== flutter test: mobile-design 48/48 · mobile-core 67/67 (inclui patrao_abas_test.dart, 9 novos) · owner 3 · counter 6 ·
+   delivery 6 · accountant 3
+   patrao_abas_test: números dos prints (3382,50 − 1353,00 − 14391,05 − 763,31 = −13124,86) e meta 67,65% de 5.000,00;
+   44 aprovações; troca de aba; Central com contagem real e sem chamar auditoria sem permissão; Relatórios 3D→2D,
+   exportação CSV no endpoint do site; custo oculto = "oculto" e sem Exportar/Metas sem permissão; quatro abas sem
+   estouro de layout em 320, 390, 768 e 1440 dp.
+
+== Emulador (APK debug, pilha local, login do patrão com senha + TOTP pelo e2e_login_mobile.sh)
+docs/evidence/telas-mobile/F2-patrao-inicio.png, -central.png, -relatorios.png, -ia.png, -mais.png
+Os valores são os do banco local (registros de teste), não os dos prints — nada é fixado no app.
+
+Não executado: iOS; leitor de tela real (TalkBack); web (a barra lateral e as telas do site são a Fase 9).
