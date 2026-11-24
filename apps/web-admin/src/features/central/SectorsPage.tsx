@@ -14,7 +14,7 @@ import { useSession } from "../../session/SessionContext";
  */
 export function SectorsPage() {
   const { can } = useSession();
-  const [approvals] = useResource<ApprovalCenter>("/api/v1/approvals");
+  const [approvals] = useResource<ApprovalCenter>("/api/v1/approvals", { live: true });
   return (
     <section className="page" aria-labelledby="titulo-setores">
       <header className="page-head">
@@ -36,7 +36,7 @@ export function SectorsPage() {
 
 function SectorCard({ sector, pending }: { sector: (typeof CENTRAL_SECTORS)[number]; pending: number | null }) {
   const { can } = useSession();
-  const [audit, reload] = useResource<Page<AuditEvent>>(can("audit.view") ? `/api/v1/audit-events?sector=${sector.id}&limit=6&result=SUCCESS` : null);
+  const [audit, reload] = useResource<Page<AuditEvent>>(can("audit.view") ? `/api/v1/audit-events?sector=${sector.id}&limit=6&result=SUCCESS` : null, { live: true });
   return (
     <article className="card sector-card" aria-labelledby={`setor-${sector.id}`}>
       <h2 className="h3" id={`setor-${sector.id}`}><Icon name={sector.icon} size={20} /> {sector.label}</h2>

@@ -74,6 +74,7 @@ class OwnerCentralScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
     return JsonView(
+      live: true,
       load: (api) async {
         final ap = await api.getJson('/api/v1/approvals');
         final out = <String, dynamic>{'approvals': ap};

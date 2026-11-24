@@ -336,7 +336,8 @@ class DocumentInfo {
 // ---- F04: pedidos, pagamentos e caixa ----
 class OrderLineInfo {
   const OrderLineInfo({required this.lineNo, required this.productName, required this.unit, required this.quantity,
-      required this.unitPrice, required this.net, required this.fulfilled, required this.remaining});
+      required this.unitPrice, required this.net, required this.fulfilled, required this.remaining,
+      this.gross = '0.00', this.discount = '0.00', this.cancelled = '0'});
   final int lineNo;
   final String productName;
   final String unit;
@@ -345,6 +346,9 @@ class OrderLineInfo {
   final String net;
   final String fulfilled;
   final String remaining;
+  final String gross;
+  final String discount;
+  final String cancelled;
   factory OrderLineInfo.fromJson(Map<String, dynamic> j) => OrderLineInfo(
         lineNo: j['line_no'] as int,
         productName: j['product_name'] as String,
@@ -354,6 +358,9 @@ class OrderLineInfo {
         net: j['net'] as String,
         fulfilled: j['fulfilled_quantity'] as String,
         remaining: j['remaining_quantity'] as String,
+        gross: j['gross'] as String? ?? j['net'] as String,
+        discount: j['discount'] as String? ?? '0.00',
+        cancelled: j['cancelled_quantity'] as String? ?? '0',
       );
 }
 

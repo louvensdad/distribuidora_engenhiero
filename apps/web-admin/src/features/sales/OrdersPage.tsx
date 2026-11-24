@@ -11,7 +11,7 @@ import { ORDER_STATE, PAYMENT_STATE, TYPE } from "./orderLabels";
 export function OrdersPage() {
   const { can } = useSession();
   const [f, setF] = useUrlFilters(["type", "state", "q"] as const);
-  const list = usePaged<Order>(`/api/v1/orders?${qs({ limit: 50, type: f.type, state: f.state, q: f.q })}`);
+  const list = usePaged<Order>(`/api/v1/orders?${qs({ limit: 50, type: f.type, state: f.state, q: f.q })}`, { live: true });
   return (
     <section className="page" aria-labelledby="titulo-pedidos">
       <header className="page-head">

@@ -18,11 +18,11 @@ const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError({ stat
 export function TripDetailPage() {
   const { id } = useParams();
   const { can, me } = useSession();
-  const [res, reload] = useResource<Trip>(`/api/v1/trips/${id}`);
+  const [res, reload] = useResource<Trip>(`/api/v1/trips/${id}`, { live: true });
   const seesCost = !!me?.admin || can("expenses.view");
   const [costs, reloadCosts] = useResource<TripCosts>(seesCost ? `/api/v1/trips/${id}/costs` : null);
   const [exp, reloadExp] = useResource<{ items: VehicleExpense[] }>(can("fuel.view") || can("expenses.view") ? `/api/v1/vehicle-expenses?trip_id=${id}` : null);
-  const [hist, reloadHist] = useResource<{ items: EntityHistoryItem[] }>(`/api/v1/trips/${id}/history`);
+  const [hist, reloadHist] = useResource<{ items: EntityHistoryItem[] }>(`/api/v1/trips/${id}/history`, { live: true });
   const refresh = () => { reload(); reloadCosts(); reloadExp(); reloadHist(); };
   if (res.status === "loading") return <LoadingState />;
   if (res.status === "forbidden") return <ForbiddenState />;

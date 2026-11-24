@@ -309,9 +309,19 @@ public class OrderService {
      * Alçada de desconto (ADR-018): administrador sem limite; demais só com concessão `edit_draft` do tipo de pedido
      * que tenha valor máximo explícito. Concessão sem valor não autoriza desconto.
      */
-    private void requireDiscountWithinLimit(Actor actor, String resource, BigDecimal discount) {
+    void requireDiscountWithinLimit(Actor actor, String resource, BigDecimal discount) {
+        if (!withinDiscountLimit(actor, resource, discount)) {
+            audit.recordIndependently(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
+                    actor.clientId(), "access.denied", "order", null, "DENIED", "desconto acima da alçada",
+                    Map.of("capability", resource + ".edit_draft", "discount", discount.toPlainString()), "api"));
+            throw new ApiException(ErrorCode.FORBIDDEN, "Desconto acima da sua alçada. Peça a quem tem alçada.");
+        }
+    }
+
+    /** O desconto total cabe na alçada do ator (administrador sem limite; negação explícita vence). */
+    boolean withinDiscountLimit(Actor actor, String resource, BigDecimal discount) {
         if (discount.signum() == 0 || actor.admin()) {
-            return;
+            return true;
         }
         Decision d = authz.decide(actor, resource, "edit_draft"); // respeita negação explícita
         java.time.Instant now = java.time.Instant.now();
@@ -320,12 +330,7 @@ public class OrderService {
                         && g.matches(resource, "edit_draft") && g.isActiveAt(now) && g.maxAmount() != null)
                 .map(br.com.engenheiro.api.identityaccess.domain.Grant::maxAmount)
                 .max(BigDecimal::compareTo).orElse(null);
-        if (!d.allowed() || limit == null || discount.compareTo(limit) > 0) {
-            audit.recordIndependently(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
-                    actor.clientId(), "access.denied", "order", null, "DENIED", "desconto acima da alçada",
-                    Map.of("capability", resource + ".edit_draft", "discount", discount.toPlainString()), "api"));
-            throw new ApiException(ErrorCode.FORBIDDEN, "Desconto acima da sua alçada. Peça a quem tem alçada.");
-        }
+        return d.allowed() && limit != null && discount.compareTo(limit) <= 0;
     }
 
     // ---------------- pronto para retirada ----------------
@@ -874,6 +879,16 @@ public class OrderService {
                     List.of(new FieldError("reason", "Motivo obrigatório (até 500 caracteres)")));
         }
         return t;
+    }
+
+    /** Capacidade e escopo sobre o pedido, sem auditar negação (listas e central). */
+    boolean canOnRecord(Actor actor, UUID id, String action) {
+        Row o = find(id).orElse(null);
+        if (o == null || !o.organizationId().equals(actor.organizationId())) {
+            return false;
+        }
+        Decision d = authz.decide(actor, resource(o.type()), action);
+        return d.allowed() && br.com.engenheiro.api.identityaccess.domain.AccessPolicy.recordInScope(actor, d.scopes(), ref(o));
     }
 
     static RecordRef ref(Row o) {

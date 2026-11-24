@@ -12,6 +12,7 @@ import br.com.engenheiro.api.inventory.AdjustmentService;
 import br.com.engenheiro.api.inventory.LossService;
 import br.com.engenheiro.api.logistics.VehicleExpenseService;
 import br.com.engenheiro.api.orders.CashService;
+import br.com.engenheiro.api.orders.DiscountRequestService;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -52,11 +53,12 @@ public class ApprovalCenterService {
     private final VehicleExpenseService vehicleExpenses;
     private final CashService cash;
     private final PeriodService periods;
+    private final DiscountRequestService discounts;
 
     public ApprovalCenterService(JdbcClient jdbc, AuthorizationService authz, TaxObligationService taxes,
                                  PayrollService payroll, LossService losses, AdjustmentService adjustments,
                                  ExpenseService expenses, VehicleExpenseService vehicleExpenses, CashService cash,
-                                 PeriodService periods) {
+                                 PeriodService periods, DiscountRequestService discounts) {
         this.jdbc = jdbc;
         this.authz = authz;
         this.taxes = taxes;
@@ -67,6 +69,7 @@ public class ApprovalCenterService {
         this.vehicleExpenses = vehicleExpenses;
         this.cash = cash;
         this.periods = periods;
+        this.discounts = discounts;
     }
 
     private boolean can(Actor actor, String resource, String action) {
@@ -133,6 +136,15 @@ public class ApprovalCenterService {
                             "Esperado " + s.expected() + " · contado " + s.counted() + " · diferença " + s.difference(),
                             s.difference(), s.operator_name(), s.closed_at(), "/finance/my-cash", null));
                 }
+            }
+        }
+        if (can(actor, "orders.pickup", "edit_draft") || can(actor, "orders.delivery", "edit_draft")) {
+            for (var r : discounts.pendingFor(actor)) {
+                items.add(new Item("DISCOUNT", r.order_type().equals("DELIVERY") ? "DELIVERY" : "COUNTER", r.id(),
+                        "Desconto no pedido #" + r.order_number(), "De " + r.current_discount() + " para "
+                                + r.requested_total() + " · " + r.reason(), r.requested_total(), r.requested_by_name(),
+                        r.requested_at(), "/sales/orders/" + r.order_id(),
+                        r.can_decide() ? null : "Acima da sua alçada: outra pessoa precisa aprovar."));
             }
         }
         if (can(actor, "payments", "confirm")) {

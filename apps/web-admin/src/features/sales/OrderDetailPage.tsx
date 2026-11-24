@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
 import { AUDIT_ACTION_LABELS, CLIENT_LABELS } from "../../api/labels";
-import type { Order, OrderHistoryItem, Payment, PaymentMethod } from "../../api/types";
+import type { DiscountRequest, Order, OrderHistoryItem, Payment, PaymentMethod } from "../../api/types";
 import { useResource } from "../../api/useResource";
 import { formatDateTime, formatDecimal, formatMoney, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, Hidden, fieldError } from "../../components/Form";
@@ -19,10 +19,11 @@ const positive = (v: string) => !v.startsWith("-") && Number(v) > 0; // só para
 export function OrderDetailPage() {
   const { id } = useParams();
   const { can } = useSession();
-  const [res, reload] = useResource<Order>(`/api/v1/orders/${id}`);
-  const [pays, reloadPays] = useResource<{ items: Payment[] }>(can("payments.view") ? `/api/v1/orders/${id}/payments` : null);
-  const [hist, reloadHist] = useResource<{ items: OrderHistoryItem[] }>(`/api/v1/orders/${id}/history`);
-  const refresh = () => { reload(); reloadPays(); reloadHist(); };
+  const [res, reload] = useResource<Order>(`/api/v1/orders/${id}`, { live: true });
+  const [pays, reloadPays] = useResource<{ items: Payment[] }>(can("payments.view") ? `/api/v1/orders/${id}/payments` : null, { live: true });
+  const [hist, reloadHist] = useResource<{ items: OrderHistoryItem[] }>(`/api/v1/orders/${id}/history`, { live: true });
+  const [discs, reloadDiscs] = useResource<{ items: DiscountRequest[] }>(`/api/v1/orders/${id}/discount-requests`, { live: true });
+  const refresh = () => { reload(); reloadPays(); reloadHist(); reloadDiscs(); };
   const [lastPaid, setLastPaid] = useState<Payment[] | null>(null);
   if (res.status === "loading" && !lastPaid) return <LoadingState />;
   if (res.status === "forbidden") return <ForbiddenState />;
@@ -101,6 +102,7 @@ export function OrderDetailPage() {
         <PaymentForm order={o} onDone={(paid) => { setLastPaid(paid); refresh(); }} />
       )}
       {pays.status === "ready" && pays.data.items.length > 0 && <Payments items={pays.data.items} onChange={refresh} />}
+      <Discounts order={o} resource={r} items={discs.status === "ready" ? discs.data.items : []} onDone={refresh} />
       <Operations order={o} resource={r} onDone={refresh} />
 
       <section className="card" aria-labelledby="titulo-hist-pedido">
@@ -313,6 +315,91 @@ function Operations({ order, resource, onDone }: { order: Order; resource: strin
           <input id="op-cancel" value={reason} onChange={(e) => setReason(e.target.value)} />
           <button className="btn btn-primary" disabled={busy || !reason.trim()}>Confirmar cancelamento</button>
           <span className="muted small">Libera a reserva. Com entrega parcial, cancela só o que falta.</span>
+        </form>
+      )}
+      <FormError error={error} />
+    </section>
+  );
+}
+
+const DISCOUNT_STATE: Record<DiscountRequest["state"], string> = {
+  PENDING: "Aguardando aprovação", APPROVED: "Aprovado", REJECTED: "Recusado", WITHDRAWN: "Desistiu",
+};
+
+/** ORD-06 — desconto fora da alçada: pedir, aprovar ou recusar (outra pessoa com alçada) e desistir. */
+function Discounts({ order, resource, items, onDone }: { order: Order; resource: string; items: DiscountRequest[]; onDone: () => void }) {
+  const { can } = useSession();
+  const [asking, setAsking] = useState(false);
+  const [disc, setDisc] = useState<Record<number, string>>({});
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const pending = items.find((d) => d.state === "PENDING");
+  const editable = ["CONFIRMED", "READY"].includes(order.state) && order.paid_amount === "0.00" && order.pending_amount === "0.00"
+    && order.on_account === "0.00" && order.lines.every((l) => l.fulfilled_quantity === "0" && l.cancelled_quantity === "0");
+  const canAsk = editable && !pending && can(`${resource}.create`);
+  if (items.length === 0 && !canAsk) return null;
+  const run = async (path: string, body: unknown) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(path, body);
+      setAsking(false);
+      setDisc({});
+      setReason("");
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : new ApiError({ status: 0, code: "UNKNOWN" }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decide = (d: DiscountRequest, approve: boolean) => {
+    const note = window.prompt(approve ? "Observação (opcional)" : "Motivo da recusa");
+    if (note === null || (!approve && !note.trim())) return;
+    void run(`/api/v1/discount-requests/${d.id}/decision`, { approve, note: note.trim() || null });
+  };
+  const lineName = (n: number) => order.lines.find((l) => l.line_no === n)?.product_name ?? `Linha ${n}`;
+  return (
+    <section className="card" aria-labelledby="titulo-desconto">
+      <h2 id="titulo-desconto" className="h3">Desconto</h2>
+      <p className="muted">Desconto acima da sua alçada precisa ser aprovado por outra pessoa com alçada, antes de receber o pagamento.</p>
+      {items.length > 0 && (
+        <ul className="timeline">{items.map((d) => (
+          <li key={d.id}>
+            <strong>De {formatMoney(d.current_discount)} para {formatMoney(d.requested_total)}</strong>
+            <span className={"badge " + (d.state === "APPROVED" ? "badge-ok" : d.state === "PENDING" ? "badge-violet" : "badge-error")}>{DISCOUNT_STATE[d.state]}</span>
+            <span>{d.reason}</span>
+            <span className="muted small">{d.lines.map((l) => `${lineName(l.line_no)}: ${formatMoney(l.discount)}`).join(" · ")}</span>
+            <span className="muted small">pedido por {d.requested_by_name} · {formatDateTime(d.requested_at)}
+              {d.decided_by_name && ` · decidido por ${d.decided_by_name}`}{d.decision_note && ` (${d.decision_note})`}</span>
+            {d.can_decide && (<>
+              <button className="btn btn-small btn-primary" disabled={busy} onClick={() => decide(d, true)}>Aprovar desconto</button>
+              <button className="btn btn-small" disabled={busy} onClick={() => decide(d, false)}>Recusar</button>
+            </>)}
+            {d.state === "PENDING" && d.requested_by_me && (
+              <button className="btn btn-small btn-ghost" disabled={busy} onClick={() => void run(`/api/v1/discount-requests/${d.id}/withdrawal`, undefined)}>Desistir</button>
+            )}
+          </li>
+        ))}</ul>
+      )}
+      {canAsk && !asking && <button className="btn" onClick={() => setAsking(true)}>Pedir desconto</button>}
+      {asking && (
+        <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void run(`/api/v1/orders/${order.id}/discount-requests`, {
+          lines: Object.entries(disc).filter(([, v]) => v.trim()).map(([n, v]) => ({ line_no: Number(n), discount: toDecimal(v) })), reason }); }}>
+          {order.lines.map((l, i) => (
+            <Field key={l.line_no} id={`ds-${l.line_no}`} label={`${l.product_name} — valor ${formatMoney(l.gross)}, desconto atual ${formatMoney(l.discount)}`}
+              hint="Desconto final da linha (R$)" error={fieldError(error, `lines[${i}].discount`)}>
+              <input id={`ds-${l.line_no}`} className="money" inputMode="decimal" value={disc[l.line_no] ?? ""} onChange={(e) => setDisc({ ...disc, [l.line_no]: e.target.value })} />
+            </Field>
+          ))}
+          <div className="span-2"><Field id="ds-motivo" label="Motivo *" error={fieldError(error, "reason")}>
+            <input id="ds-motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field></div>
+          <div className="actions span-2">
+            <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>Voltar</button>
+            <button className="btn btn-primary" disabled={busy}>Enviar pedido de desconto</button>
+          </div>
         </form>
       )}
       <FormError error={error} />

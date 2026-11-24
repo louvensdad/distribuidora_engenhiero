@@ -305,6 +305,12 @@ export interface CashSession {
   justification: string | null; opened_at: string; closed_at: string | null; reviewed_by_name: string | null;
   reviewed_at: string | null; review_note: string | null; version: number;
 }
+export interface DiscountRequest {
+  id: string; order_id: string; order_number: number; order_type: "PICKUP" | "DELIVERY"; state: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+  current_discount: string; requested_total: string; lines: { line_no: number; discount: string }[]; reason: string;
+  requested_by_name: string; requested_at: string; decided_by_name: string | null; decided_at: string | null;
+  decision_note: string | null; can_decide: boolean; requested_by_me: boolean;
+}
 export interface OrderHistoryItem { occurred_at: string; action: string; actor_name: string | null; client_id: string | null; entity_type: string | null }
 
 // ---- F05: frota, viagens e entregas ----
@@ -533,7 +539,7 @@ export interface Goal {
 export type CentralSector = "COUNTER" | "DELIVERY" | "ACCOUNTING" | "FINANCE" | "TEAM";
 
 export interface ApprovalItem {
-  kind: "TAX" | "PAYROLL" | "LOSS" | "ADJUSTMENT" | "EXPENSE" | "VEHICLE_EXPENSE" | "CASH_SESSION" | "PAYMENT" | "PERIOD_REOPEN" | "ABSENCE";
+  kind: "TAX" | "PAYROLL" | "LOSS" | "ADJUSTMENT" | "EXPENSE" | "VEHICLE_EXPENSE" | "CASH_SESSION" | "PAYMENT" | "PERIOD_REOPEN" | "ABSENCE" | "DISCOUNT";
   sector: CentralSector;
   id: string | null;
   title: string;

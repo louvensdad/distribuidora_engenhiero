@@ -27,8 +27,8 @@ export const MOVEMENT_KIND: Record<StockMovement["kind"], string> = {
 /** W05 — Estoque, reservas e fornecedores. Totais e saldos vêm do servidor; custo só com acesso a custo. */
 export function StockPage() {
   const { can } = useSession();
-  const [summary, reloadSummary] = useResource<Summary>("/api/v1/inventory/balances/summary");
-  const [balances, reloadBalances] = useResource<Page<Balance>>("/api/v1/inventory/balances?limit=100");
+  const [summary, reloadSummary] = useResource<Summary>("/api/v1/inventory/balances/summary", { live: true });
+  const [balances, reloadBalances] = useResource<Page<Balance>>("/api/v1/inventory/balances?limit=100", { live: true });
   const [registering, setRegistering] = useState(false);
   const [openProduct, setOpenProduct] = useState<string | null>(null);
   const [lossesVersion, setLossesVersion] = useState(0);

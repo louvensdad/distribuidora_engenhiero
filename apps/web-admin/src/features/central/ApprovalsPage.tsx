@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "../../comp
 const KIND: Record<ApprovalItem["kind"], string> = {
   TAX: "Guia", PAYROLL: "Folha", LOSS: "Perda", ADJUSTMENT: "Ajuste de estoque", EXPENSE: "Despesa",
   VEHICLE_EXPENSE: "Gasto de veículo", CASH_SESSION: "Caixa", PAYMENT: "Pagamento", PERIOD_REOPEN: "Reabertura de mês",
-  ABSENCE: "Folga/férias",
+  ABSENCE: "Folga/férias", DISCOUNT: "Desconto",
 };
 
 /**
@@ -17,7 +17,7 @@ const KIND: Record<ApprovalItem["kind"], string> = {
  * que o ator pode decidir; a decisão acontece na tela do módulo (com alçada, versão e histórico de lá).
  */
 export function ApprovalsPage() {
-  const [res, reload] = useResource<ApprovalCenter>("/api/v1/approvals");
+  const [res, reload] = useResource<ApprovalCenter>("/api/v1/approvals", { live: true });
   return (
     <section className="page" aria-labelledby="titulo-aprovacoes">
       <header className="page-head">

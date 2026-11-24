@@ -1,10 +1,27 @@
 # Checkpoint
 
-Data/hora e fuso: 19/11/2026 America/Sao_Paulo (F17 em andamento — parte independente concluída)
+Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento — parte independente concluída; lacunas da verificação de 24/11 fechadas)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)
 Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
-Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (critérios provados com provedor de teste e adaptador contra API local; chamada real BLOCKED: `ANTHROPIC_API_KEY` e `ENGENHEIRO_IA_ORCAMENTO_USD`) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
+Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (chamada real com DeepSeek provada na homologação — ADR-032; orçamento de produção: responsável) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
+
+## Verificação de completude (24/11/2026, ADR-033)
+
+Pedido do responsável: conferir se toda a implementação está completa. Pipeline (16 portões) PASS no commit `d0bcf77`
+antes e depois; 99/99 requisitos no mapa; sem stub no código. Duas lacunas reais achadas e fechadas:
+- **Solicitação de desconto fora da alçada (ORD-06)**: pedir no site e no app Retirada (pedido sem pagamento nem
+  entrega); outra pessoa com alçada aprova/recusa no pedido do site ou pelo item `DISCOUNT` da central (site e app
+  Patrão); dentro da própria alçada aplica na hora. V17 `discount_requests`.
+- **Atualização automática**: `GET /api/v1/changes` (só a marca da última mutação, sem conteúdo) consultado a cada 3 s
+  com tela ao vivo aberta; a tela recarrega pelos endpoints de sempre. Site: pedidos, aprovações, setores, visão geral,
+  estoque, viagem. Apps: pedidos; Patrão: aprovações e central.
+- Mapa de requisitos: 8 linhas desatualizadas corrigidas com a evidência existente (PROD-03, SEC-01, SEC-04, SEC-07,
+  SEC-08, UX-03, OPS-05, AI-01); ORD-06 e SEC-05 atualizadas.
+Validação: API 206/0, site 76/76, mobile-core 57/57 — `docs/evidence/F17-lacunas-desconto-atualizacao.txt`.
+Limites: latência da atualização não medida na homologação (código ainda não implantado lá); imagens Docker não
+reconstruídas nesta verificação. Próximo passo técnico: implantar na homologação (`construir.sh` + `implantar.sh`),
+medir p95 da atualização e repetir a fumaça.
 
 ## F17 — Aceite, piloto e operação assistida (19/11/2026, ADR-031)
 

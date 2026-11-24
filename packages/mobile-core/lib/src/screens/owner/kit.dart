@@ -3,6 +3,7 @@ import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../labels.dart';
+import '../../live_changes.dart';
 import '../../scope.dart';
 import '../accounting_screens.dart' show accountingFileSaver;
 import '../reports_screens.dart' show isoDate, todaySaoPaulo;
@@ -105,8 +106,11 @@ Future<void> downloadAndSave(BuildContext context, String path, {Map<String, Str
 
 /// Carrega um JSON e monta uma lista rolável com "puxar para atualizar" e estados (carregando, erro, sem permissão).
 class JsonView extends StatefulWidget {
-  const JsonView({super.key, required this.load, required this.builder, this.padding = const EdgeInsets.all(16)});
+  const JsonView({super.key, required this.load, required this.builder, this.padding = const EdgeInsets.all(16),
+      this.live = false});
   final Future<J> Function(ApiClient api) load;
+  /// Recarrega em silêncio quando a empresa tem mudança confirmada (ADR-033).
+  final bool live;
   final List<Widget> Function(BuildContext context, J data, VoidCallback reload) builder;
   final EdgeInsets padding;
   @override
@@ -117,6 +121,7 @@ class _JsonViewState extends State<JsonView> {
   J? _data;
   ApiException? _error;
   bool _started = false;
+  VoidCallback? _unsubscribe;
 
   @override
   void didChangeDependencies() {
@@ -124,6 +129,23 @@ class _JsonViewState extends State<JsonView> {
     if (!_started) {
       _started = true;
       _load();
+      if (widget.live) _unsubscribe = LiveChanges.of(EngScope.of(context).api).subscribe(_silent);
+    }
+  }
+
+  @override
+  void dispose() {
+    _unsubscribe?.call();
+    super.dispose();
+  }
+
+  /// Troca os dados só quando a resposta nova chega; falha de rede mantém o que estava; acesso retirado some.
+  Future<void> _silent() async {
+    try {
+      final d = await widget.load(EngScope.of(context).api);
+      if (mounted) setState(() => _data = d);
+    } on ApiException catch (e) {
+      if (mounted && e.isForbidden) setState(() => _error = e);
     }
   }
 

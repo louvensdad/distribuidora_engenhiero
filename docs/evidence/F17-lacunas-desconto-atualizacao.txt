@@ -1,0 +1,51 @@
+Verificação de completude e fechamento de lacunas (24/11/2026, ADR-033)
+
+1) Verificação antes das mudanças — infra/ci/verificar.sh --sem-imagens no commit d0bcf77:
+   16 portões PASS; API 202 testes / 0 falha (o pipeline completo não tinha rodado depois de dd2bec9).
+   Cruzamento requisitos.json × MAPA_REQUISITOS.md: 99/99 presentes. Sem TODO/FIXME/stub no código.
+   Lacunas reais achadas: (a) desconto fora da alçada só era recusado — não havia solicitação (ORD-06, ADR-018 §2);
+   (b) nenhuma tela se atualizava sozinha: a outbox era gravada só pelo estoque e nada a publicava; sem SSE nem polling.
+   Linhas desatualizadas no mapa: PROD-03, SEC-01, SEC-04, SEC-07, SEC-08, UX-03, OPS-05, AI-01 (corrigidas com a
+   evidência que já existia; UX-05 e UAT-01..03 continuam PARTIAL).
+
+2) Solicitação de desconto (ORD-06):
+   DiscountRequestIntegrationTest 3/3 —
+   - fora da alçada fica PENDING; uma aberta por pedido (409); quem pediu não decide (403); balconista de escopo
+     próprio não vê (404); gerente com alçada 3,00 na filial vê na central (DISCOUNT, COUNTER) e aprova: pedido 15,00
+     → 12,50, linha líquida 12,50, versão sobe; decidir de novo = 409; histórico com request/approve/applied.
+   - acima da alçada do aprovador: aviso na central e 403 ao aprovar; recusa sem motivo 422; recusada não muda o
+     pedido; dentro da própria alçada aplica na hora.
+   - pagamento registrado (Pix pendente) depois do pedido de desconto: aprovação 409 e nada muda; desconto ≤ atual,
+     maior que o item ou sem motivo = 422; só quem pediu desiste (outro = 404).
+   Site: Orders.test.tsx (pedir com valores em decimal exato; aprovador vê "Aprovar"; recusa sem motivo não envia).
+   App: orders_test.dart (balcão pede no app Retirada; aguarda aprovação; "Pedir desconto" some; pode desistir).
+   App Patrão: decisão pelo item DISCOUNT da central (approvals.dart).
+
+3) Atualização automática (marca de alteração, polling 3 s):
+   ChangesIntegrationTest 1/1 — 401 sem token; marca muda após mutação; resposta sem nome/tipo do registro e
+   no-store; leitura e acesso negado não mexem na marca; outra empresa não vê a mudança.
+   Site: liveChanges.test.tsx (relógio real: marca igual não recarrega; marca nova troca o valor sem "carregando").
+   App: orders_test.dart (relógio simulado: pedido aberto passa de "Não pago" a pago sozinho quando a marca muda).
+   LIMITE: latência p95 não medida na homologação (código novo não implantado lá nesta fatia).
+
+4) Verificação depois das mudanças — infra/ci/verificar.sh --sem-imagens (árvore com alterações locais):
+   Verificação do commit d0bcf77f5fdc (com alterações locais)
+     ✓ pacote da especificação íntegro (0 s)
+     ✓ nenhum segredo no repositório (Trivy) (6 s)
+     ✓ dependências sem vulnerabilidade alta/crítica (Maven, npm, pub) (3 s)
+     ✓ npm audit (produção) (2 s)
+     ✓ API: testes (unitários + integração com PostgreSQL real) (42 s)
+     ✓ site: tipos (1 s)
+     ✓ site: testes (9 s)
+     ✓ site: build de produção (1 s)
+     ✓ apps: configuração iOS (identificador, login, câmera/fotos, ícones, iPad) (1 s)
+     ✓ apps: análise estática (7 s)
+     ✓ apps: testes packages/mobile-core (13 s)
+     ✓ apps: testes packages/mobile-api (2 s)
+     ✓ apps: testes apps/mobile-owner (3 s)
+     ✓ apps: testes apps/mobile-counter (5 s)
+     ✓ apps: testes apps/mobile-delivery (5 s)
+     ✓ apps: testes apps/mobile-accountant (3 s)
+   RESULTADO: PASS
+   API 206 testes / 0 falha / 0 pulado; site 76/76 (18 arquivos); mobile-core 57/57; analyze sem problemas.
+   Imagens Docker (construir.sh + Trivy de imagem) não rodadas nesta verificação.

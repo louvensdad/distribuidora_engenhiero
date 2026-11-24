@@ -46,4 +46,50 @@ describe("W04 pedido", () => {
     const etapas = screen.getByRole("region", { name: "Etapas" });
     expect(within(etapas).queryByRole("button", { name: "Cancelar pedido" })).not.toBeInTheDocument();
   });
+
+  it("desconto fora da alçada: balconista pede; quem tem alçada aprova na mesma tela", async () => {
+    const pending = { id: "d1", order_id: "o1", order_number: 1047, order_type: "PICKUP", state: "PENDING", current_discount: "0.00",
+      requested_total: "5.00", lines: [{ line_no: 1, discount: "5.00" }], reason: "Cliente fiel", requested_by_name: "Balcão",
+      requested_at: "2026-11-16T12:02:00Z", decided_by_name: null, decided_at: null, decision_note: null, can_decide: false, requested_by_me: true };
+    const calls = mockFetch({
+      "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ admin: false, capabilities: caps("orders.pickup.view", "orders.pickup.create"), fields: {} }) },
+      "GET /api/v1/orders/o1": { body: order },
+      "GET /api/v1/orders/o1/history": { body: { items: [] } },
+      "GET /api/v1/orders/o1/discount-requests": { body: { items: [] } },
+      "POST /api/v1/orders/o1/discount-requests": { status: 201, body: pending },
+    });
+    renderAt("/sales/orders/o1");
+    const box = await screen.findByRole("region", { name: "Desconto" });
+    await userEvent.click(within(box).getByRole("button", { name: "Pedir desconto" }));
+    await userEvent.type(within(box).getByLabelText(/Cana caiana/), "5,00");
+    await userEvent.type(within(box).getByLabelText("Motivo *"), "Cliente fiel");
+    await userEvent.click(within(box).getByRole("button", { name: "Enviar pedido de desconto" }));
+    const post = calls.find((c) => c.url === "/api/v1/orders/o1/discount-requests" && c.init.method === "POST")!;
+    expect(JSON.parse(String(post.init.body))).toEqual({ lines: [{ line_no: 1, discount: "5.00" }], reason: "Cliente fiel" });
+  });
+
+  it("aprovador vê o pedido pendente com Aprovar; recusa sem motivo não envia", async () => {
+    const pending = { id: "d1", order_id: "o1", order_number: 1047, order_type: "PICKUP", state: "PENDING", current_discount: "0.00",
+      requested_total: "5.00", lines: [{ line_no: 1, discount: "5.00" }], reason: "Cliente fiel", requested_by_name: "Balcão",
+      requested_at: "2026-11-16T12:02:00Z", decided_by_name: null, decided_at: null, decision_note: null, can_decide: true, requested_by_me: false };
+    const calls = mockFetch({
+      "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ admin: false, capabilities: caps("orders.pickup.view", "orders.pickup.edit_draft"), fields: {} }) },
+      "GET /api/v1/orders/o1": { body: order },
+      "GET /api/v1/orders/o1/history": { body: { items: [] } },
+      "GET /api/v1/orders/o1/discount-requests": { body: { items: [pending] } },
+      "POST /api/v1/discount-requests/d1/decision": { body: { ...pending, state: "APPROVED", can_decide: false, decided_by_name: "Gerente" } },
+    });
+    renderAt("/sales/orders/o1");
+    const box = await screen.findByRole("region", { name: "Desconto" });
+    expect(within(box).getByText("Aguardando aprovação")).toBeInTheDocument();
+    expect(within(box).queryByRole("button", { name: "Desistir" })).not.toBeInTheDocument();
+    vi.spyOn(window, "prompt").mockReturnValueOnce("").mockReturnValueOnce("Pode");
+    await userEvent.click(within(box).getByRole("button", { name: "Recusar" }));
+    expect(calls.some((c) => c.url.endsWith("/decision"))).toBe(false);
+    await userEvent.click(within(box).getByRole("button", { name: "Aprovar desconto" }));
+    const post = calls.find((c) => c.url === "/api/v1/discount-requests/d1/decision")!;
+    expect(JSON.parse(String(post.init.body))).toEqual({ approve: true, note: "Pode" });
+  });
 });

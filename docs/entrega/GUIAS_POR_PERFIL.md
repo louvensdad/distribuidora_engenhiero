@@ -28,7 +28,8 @@ celular do dono.
 
 **Roteiro do dia:**
 1. **Visão geral → Setores**: o que Retirada, Entregas e Contabilidade fizeram, com nome e app de cada um.
-2. **Visão geral → Aprovações**: guias, folha, despesas e perdas esperando decisão. **Aprovar não paga.**
+2. **Visão geral → Aprovações**: guias, folha, despesas, perdas e **pedidos de desconto** esperando decisão.
+   **Aprovar não paga.** Um desconto aprovado já muda o total do pedido antes de o cliente pagar.
 3. **Operação → Recebimentos**: confira o custo das entradas registradas pelo recebedor.
 4. **Financeiro → Guias**: pague a guia aprovada escolhendo a conta.
 5. **Financeiro → Resultado e fechamento**: o resultado do mês e a **Conferência do mês com a operação** (entregas,
@@ -52,6 +53,9 @@ celular do dono.
 **Roteiro do dia:**
 1. **Caixa → Abrir caixa** com o troco inicial contado.
 2. **Atendimento → Novo pedido**: cliente, produto e quantidade (o preço vem do sistema).
+   *Cliente pediu desconto maior do que você pode dar?* Abra o pedido **antes de receber** → **Pedir desconto**:
+   o desconto final de cada item e o motivo. Fica "Aguardando aprovação" até o dono (ou quem tem alçada) decidir;
+   a tela se atualiza sozinha. Dentro da sua alçada, vale na hora.
 3. **Registrar pagamento**: dinheiro (informe quanto o cliente entregou; o troco é calculado), Pix (anexar comprovante
    **não** confirma: quem confere confirma) ou cartão. Pode dividir entre meios; a soma tem de fechar.
 4. **Registrar retirada**: só depois de entregar a mercadoria. Entrega parcial é permitida; o resto fica pendente.

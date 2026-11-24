@@ -16,10 +16,10 @@ import { useSession } from "../../session/SessionContext";
 export function OverviewPage() {
   const { me, can } = useSession();
   const [users] = useResource<Page<UserView>>(can("users.view") ? "/api/v1/users" : null);
-  const [audit] = useResource<Page<AuditEvent>>(can("audit.view") ? "/api/v1/audit-events?limit=6" : null);
-  const [sum] = useResource<Report>(can("reports.view") ? "/api/v1/reports/overview?period=MONTH" : null);
+  const [audit] = useResource<Page<AuditEvent>>(can("audit.view") ? "/api/v1/audit-events?limit=6" : null, { live: true });
+  const [sum] = useResource<Report>(can("reports.view") ? "/api/v1/reports/overview?period=MONTH" : null, { live: true });
   const r = sum.status === "ready" ? sum.data.result : undefined;
-  const [ap] = useResource<ApprovalCenter>(APPROVERS.some(can) ? "/api/v1/approvals" : null);
+  const [ap] = useResource<ApprovalCenter>(APPROVERS.some(can) ? "/api/v1/approvals" : null, { live: true });
   // Cada total abre os registros que o compõem (drilldown do relatório canônico).
   const kpis: [string, string | null | undefined, string][] = [
     ["Vendas (receita líquida)", r?.net_revenue, "/reports?period=MONTH&abrir=gross_revenue"],

@@ -2,6 +2,7 @@ import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 import '../labels.dart';
+import '../live_changes.dart';
 import '../scope.dart';
 import 'reports_screens.dart' show isoDate, todaySaoPaulo;
 
@@ -48,11 +49,35 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _period = 'today';
   String _query = '';
   final _search = TextEditingController();
+  bool _extended = false; // carregou mais páginas: a lista para de se atualizar sozinha (não perde a rolagem)
+  VoidCallback? _unsubscribe;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_items == null && _error == null) _load();
+    _unsubscribe ??= LiveChanges.of(EngScope.of(context).api).subscribe(_silent);
+  }
+
+  @override
+  void dispose() {
+    _unsubscribe?.call();
+    super.dispose();
+  }
+
+  Future<void> _silent() async {
+    if (_extended || _loadingMore || _items == null) return;
+    try {
+      final p = await _fetch();
+      if (mounted && !_extended) {
+        setState(() {
+          _items = p.items;
+          _cursor = p.nextCursor;
+        });
+      }
+    } on ApiException {
+      // mantém a lista que já estava
+    }
   }
 
   ({String? from, String? to}) get _range {
@@ -74,6 +99,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   Future<void> _load() async {
     setState(() {
+      _extended = false;
       _items = null;
       _error = null;
       _moreError = null;
@@ -94,6 +120,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Future<void> _more() async {
     setState(() {
       _loadingMore = true;
+      _extended = true;
       _moreError = null;
     });
     try {
@@ -476,11 +503,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   String? _change;
   String? _payMessage;
   String? _uncertainMsg;
+  VoidCallback? _unsubscribe;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_o == null && _error == null) _load();
+    _unsubscribe ??= LiveChanges.of(EngScope.of(context).api).subscribe(() {
+      if (!_busy) _silent(); // nunca no meio de um envio: o resultado do envio é que manda
+    });
+  }
+
+  @override
+  void dispose() {
+    _unsubscribe?.call();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -489,6 +526,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       if (mounted) setState(() => _o = o);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _silent() async {
+    try {
+      final o = await EngScope.of(context).api.order(widget.id);
+      if (mounted && !_busy) setState(() => _o = o);
+    } on ApiException catch (e) {
+      if (mounted && (e.isForbidden || e.status == 404)) setState(() => _error = e); // falha de rede: mantém a tela
     }
   }
 
@@ -601,6 +647,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             _row('Pendente', Text(formatQty(l.remaining, l.unit))),
           ]))),
         _row('Total', Text(formatMoney(o.total), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18))),
+        DiscountBox(order: o, onChanged: _load),
         _row('Pago', Text(formatMoney(o.paid))),
         if (o.pending != '0.00') _row('Aguardando', Text(formatMoney(o.pending))),
         if (_change != null && _change != '0.00')
@@ -853,5 +900,113 @@ class _OrderReceiptScreenState extends State<OrderReceiptScreen> {
       ]);
     }
     return Scaffold(appBar: AppBar(title: const Text('Comprovante')), body: EngReadableWidth(child: body));
+  }
+}
+
+const discountStateNames = {'PENDING': 'Aguardando aprovação', 'APPROVED': 'Aprovado', 'REJECTED': 'Recusado', 'WITHDRAWN': 'Desistiu'};
+
+/// ORD-06 — desconto acima da alçada: pedir (antes de receber), acompanhar e desistir. Quem decide é outra pessoa com
+/// alçada (site ou app Patrão). Dentro da alçada de quem pede, o servidor aplica na hora.
+class DiscountBox extends StatefulWidget {
+  const DiscountBox({super.key, required this.order, required this.onChanged});
+  final OrderInfo order;
+  final Future<void> Function() onChanged;
+  @override
+  State<DiscountBox> createState() => _DiscountBoxState();
+}
+
+class _DiscountBoxState extends State<DiscountBox> {
+  List<Map<String, dynamic>> _items = const [];
+  bool _busy = false;
+  int _loadedVersion = -1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadedVersion != widget.order.version) _load();
+  }
+
+  @override
+  void didUpdateWidget(DiscountBox old) {
+    super.didUpdateWidget(old);
+    if (old.order.version != widget.order.version) _load();
+  }
+
+  Future<void> _load() async {
+    _loadedVersion = widget.order.version;
+    try {
+      final r = await EngScope.of(context).api.getJson('/api/v1/orders/${widget.order.id}/discount-requests');
+      if (mounted) setState(() => _items = [for (final i in (r['items'] as List? ?? const [])) i as Map<String, dynamic>]);
+    } on ApiException {
+      // Sem acesso à lista: a seção some; o pedido continua utilizável.
+    }
+  }
+
+  bool get _editable {
+    final o = widget.order;
+    return (o.state == 'CONFIRMED' || o.state == 'READY') && o.paid == '0.00' && o.pending == '0.00' &&
+        o.lines.every((l) => l.fulfilled == '0' && l.cancelled == '0');
+  }
+
+  Future<void> _post(String path, Object? body, String ok) async {
+    final api = EngScope.of(context).api;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await api.sendJson('POST', path, body);
+      messenger.showSnackBar(SnackBar(content: Text(ok)));
+      await widget.onChanged();
+      await _load();
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _ask() async {
+    final o = widget.order;
+    final ctrls = {for (final l in o.lines) l.lineNo: TextEditingController()};
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+      title: const Text('Pedir desconto'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Acima da sua alçada, outra pessoa precisa aprovar antes de receber.', style: TextStyle(color: EngColors.muted)),
+        for (final l in o.lines)
+          TextField(controller: ctrls[l.lineNo], keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: '${l.productName}: desconto final (R\$)',
+                  helperText: 'Valor ${formatMoney(l.gross)} · atual ${formatMoney(l.discount)}')),
+        TextField(controller: reason, decoration: const InputDecoration(labelText: 'Motivo *')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Voltar')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Enviar')),
+      ],
+    ));
+    if (ok != true || !mounted) return;
+    await _post('/api/v1/orders/${o.id}/discount-requests', {
+      'lines': [for (final e in ctrls.entries) if (e.value.text.trim().isNotEmpty) {'line_no': e.key, 'discount': decimalText(e.value.text)}],
+      'reason': reason.text.trim(),
+    }, 'Pedido de desconto enviado.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    final pending = _items.where((i) => i['state'] == 'PENDING').toList();
+    final type = widget.order.type == 'DELIVERY' ? 'orders.delivery' : 'orders.pickup';
+    final canAsk = _editable && pending.isEmpty && me.can('$type.create');
+    if (_items.isEmpty && !canAsk) return const SizedBox.shrink();
+    return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Desconto', style: TextStyle(fontWeight: FontWeight.w600)),
+      for (final d in _items.take(3))
+        Semantics(liveRegion: d['state'] == 'PENDING', child: Padding(padding: const EdgeInsets.only(top: 6), child: Text(
+            'De ${formatMoney(d['current_discount'] as String?)} para ${formatMoney(d['requested_total'] as String?)} · '
+            '${discountStateNames[d['state']] ?? d['state']}${d['decision_note'] != null ? ' (${d['decision_note']})' : ''}'))),
+      if (pending.isNotEmpty && pending.first['requested_by_me'] == true)
+        TextButton(onPressed: _busy ? null : () => _post('/api/v1/discount-requests/${pending.first['id']}/withdrawal', null,
+            'Pedido de desconto retirado.'), child: const Text('Desistir do pedido de desconto')),
+      if (canAsk) OutlinedButton(onPressed: _busy ? null : _ask, child: const Text('Pedir desconto')),
+    ])));
   }
 }

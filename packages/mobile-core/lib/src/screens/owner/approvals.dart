@@ -10,14 +10,16 @@ import 'kit.dart';
 const approvalKindLabels = {
   'TAX': 'Guia', 'PAYROLL': 'Folha', 'LOSS': 'Perda', 'ADJUSTMENT': 'Ajuste de estoque', 'EXPENSE': 'Despesa',
   'VEHICLE_EXPENSE': 'Gasto de veículo', 'CASH_SESSION': 'Caixa', 'PAYMENT': 'Pagamento', 'PERIOD_REOPEN': 'Reabertura de mês',
-  'ABSENCE': 'Folga/férias',
+  'ABSENCE': 'Folga/férias', 'DISCOUNT': 'Desconto',
 };
+const discountStateLabels = {'PENDING': 'Aguardando aprovação', 'APPROVED': 'Aprovado', 'REJECTED': 'Recusado', 'WITHDRAWN': 'Desistiu'};
 
 /// P07 — aprovações pendentes de QUEM ESTÁ LOGADO, por setor. Aprovar não paga: pagamento é outra etapa.
 class ApprovalsScreen extends StatelessWidget {
   const ApprovalsScreen({super.key});
   @override
   Widget build(BuildContext context) => JsonView(
+        live: true,
         load: (api) => api.getJson('/api/v1/approvals'),
         builder: (context, d, reload) {
           final all = items(d);
@@ -104,6 +106,9 @@ class _DecisionViewState extends State<DecisionView> {
           if (to != null) 'to': '${to.year}-${to.month.toString().padLeft(2, '0')}-${to.day.toString().padLeft(2, '0')}',
         });
         return _find({'items': cal['absences']});
+      case 'DISCOUNT':
+        final oid = str(widget.item['path']).split('/').last;
+        return _find(await api.getJson('/api/v1/orders/$oid/discount-requests'));
     }
     return widget.item;
   }
@@ -138,7 +143,7 @@ class _DecisionViewState extends State<DecisionView> {
   }
 
   @override
-  Widget build(BuildContext context) => JsonView(key: _k, load: _load, builder: (context, d, reload) => _body(context, d));
+  Widget build(BuildContext context) => JsonView(key: _k, live: true, load: _load, builder: (context, d, reload) => _body(context, d));
 
   List<Widget> _body(BuildContext context, J d) {
     final me = EngScope.of(context).me;
@@ -347,6 +352,28 @@ class _DecisionViewState extends State<DecisionView> {
                 (api, x) => api.sendJson('POST', '/api/v1/team/absences/$id/reject', {'note': x}, ifMatch: v), 'Ausência recusada.',
                 action: 'Recusar'), child: const Text('Recusar com motivo')),
           ],
+        ];
+      case 'DISCOUNT':
+        final oid = str(d['order_id']);
+        return [
+          Text('Desconto no pedido #${d['order_number']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          KV('Desconto atual', formatMoney(strOrNull(d['current_discount']))),
+          KV('Desconto pedido', formatMoney(strOrNull(d['requested_total'])), strong: true),
+          KV('Motivo', str(d['reason'])),
+          KV('Pedido por', str(d['requested_by_name'])),
+          KV('Situação', labelOf(discountStateLabels, state)),
+          if (d['decision_note'] != null) KV('Nota da decisão', '${d['decided_by_name'] ?? ''}: ${d['decision_note']}'),
+          OutlinedButton(onPressed: () => pushRaw(context, OrderDetailScreen(id: oid)), child: const Text('Ver o pedido')),
+          if (state == 'PENDING' && d['can_decide'] == true) ...[
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => _withText('Aprovar desconto', 'Observação', false,
+                (api, x) => api.sendJson('POST', '/api/v1/discount-requests/$id/decision', {'approve': true, if (x.isNotEmpty) 'note': x}),
+                'Desconto aprovado e aplicado ao pedido.', action: 'Aprovar'), child: const Text('Aprovar desconto')),
+            OutlinedButton(onPressed: () => _withText('Recusar desconto', 'Motivo', true,
+                (api, x) => api.sendJson('POST', '/api/v1/discount-requests/$id/decision', {'approve': false, 'note': x}),
+                'Desconto recusado.', action: 'Recusar'), child: const Text('Recusar com motivo')),
+          ] else if (state == 'PENDING')
+            const Text('Acima da sua alçada: outra pessoa precisa aprovar.', style: TextStyle(color: EngColors.warning)),
         ];
     }
     return [Text(str(widget.item['title']))];
