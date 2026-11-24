@@ -31,7 +31,12 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
 - **Fase 4 (Retirada e fornecedores):** abas Meu turno, Pedidos, Meu caixa, Receber fornecedor e Mais; atalho
   "Novo atendimento" no Meu turno; etapas do pedido; "Conferir diferenças" no recebimento; caixa em blocos; período
   em Meus registros. Validação: mobile-core 79/79, apps verdes, analyze limpo, telas no emulador — `docs/evidence/REDESIGN-F4-retirada-fornecedores.txt`.
-  Próximo: Fase 5 (Entregas e frota) — em aberto: "Pedidos" no lugar de "Minha viagem" para a coordenação.
+- **Fase 5 (Entregas e frota):** motorista com Minha operação, Minha viagem (5 etapas), Entregas, Meu veículo e Mais;
+  coordenação com "Pedidos" e "Veículos" nos mesmos lugares (Destination.otherwise, limite de 5 mantido); revisão antes
+  de saída, entrega, ocorrência, prestação e abastecimento. Validação: mobile-core 83/83, apps verdes, telas no
+  emulador (V25 de ponta a ponta) — `docs/evidence/REDESIGN-F5-entregas-frota.txt`.
+  Achado para a API: o motorista não vê o troco da entrega (resposta sem o pagamento).
+  Próximo: Fase 6 (Contador).
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

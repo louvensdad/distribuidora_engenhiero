@@ -1,10 +1,12 @@
 import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_design/engenheiro_design.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import '../labels.dart';
 import '../scope.dart';
 import 'orders_screens.dart' show paymentStateLabels;
 import 'inventory_screens.dart' show attachmentPicker;
+import 'owner/kit.dart' show brDate;
 
 const tripStateLabels = {
   'DRAFT': 'Rascunho', 'ASSIGNED': 'Atribuída', 'DEPARTED': 'Em rota', 'RETURNED': 'Retornou', 'RECONCILED': 'Conferida',
@@ -23,6 +25,7 @@ Widget _row(String label, Widget value) => Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(width: 120, child: Text(label, style: const TextStyle(color: EngColors.muted, fontSize: 13))),
+        const SizedBox(width: 12),
         Expanded(child: value),
       ]),
     );
@@ -47,6 +50,59 @@ Widget _formError(ApiException? e) => e == null || e.fieldErrors.isNotEmpty
             style: const TextStyle(color: EngColors.error))));
 
 const _hidden = Text('oculto', style: TextStyle(color: EngColors.muted, fontStyle: FontStyle.italic));
+
+/// Redesign v2 (desenhos de Entregas): resumo antes de gravar. Nada é enviado aqui; devolve true só se a pessoa
+/// confirmar. A validação oficial continua no servidor (erros voltam ao campo).
+Future<bool> _review(BuildContext context, {required String title, required List<(String, String)> rows, String? note,
+    required String confirm}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (d) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+          const Text('Nada foi enviado ainda.', style: TextStyle(color: EngColors.muted)),
+          const SizedBox(height: 8),
+          for (final (k, v) in rows) _row(k, Text(v.trim().isEmpty ? '—' : v, style: const TextStyle(fontWeight: FontWeight.w600))),
+          if (note != null) ...[
+            const SizedBox(height: 10),
+            Text(note, style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(confirm)),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Corrigir')),
+        ]),
+      )),
+    ) ==
+    true;
+
+/// Etapas do desenho "Minha viagem", só a partir do estado do servidor. A carga é conferida na revisão da saída;
+/// retorno e prestação vão juntos ao servidor, e a prestação só fica concluída quando a conferência a aceita.
+List<({String title, String detail, EngStepState state})> tripSteps(TripInfo t) {
+  const departedStates = {'DEPARTED', 'RETURNED', 'RECONCILED'};
+  final departed = departedStates.contains(t.state);
+  final returned = t.state == 'RETURNED' || t.state == 'RECONCILED';
+  final pending = t.stops.where((s) => s.state == 'PENDING').length;
+  final registered = t.stops.length - pending;
+  EngStepState st(bool ok, bool now) => ok ? EngStepState.done : (now ? EngStepState.current : EngStepState.todo);
+  return [
+    (title: 'Conferir carga', detail: departed ? 'Conferida na saída' : 'Confira os itens de cada parada antes de sair',
+      state: st(departed, t.state == 'ASSIGNED')),
+    (title: 'Registrar saída', detail: departed && t.departureOdometer != null
+        ? 'Saída com ${formatDecimal(t.departureOdometer)} km' : 'Odômetro de saída', state: st(departed, false)),
+    (title: 'Executar entregas', detail: '$registered de ${t.stops.length} parada(s) registrada(s)',
+      state: st(departed && pending == 0, t.state == 'DEPARTED' && pending > 0)),
+    (title: 'Retornar', detail: returned && t.returnOdometer != null
+        ? 'Retorno com ${formatDecimal(t.returnOdometer)} km' : 'Odômetro de chegada',
+      state: st(returned, t.state == 'DEPARTED' && pending == 0)),
+    (title: 'Prestar contas', detail: t.state == 'RECONCILED'
+        ? 'Conferida' : returned ? 'Enviada; aguardando conferência' : 'Dinheiro entregue e diferença',
+      state: st(t.state == 'RECONCILED', t.state == 'RETURNED')),
+  ];
+}
 
 /// E05 — minhas viagens: o servidor só devolve as atribuídas ao motorista (escopo ASSIGNED).
 class TripsScreen extends StatefulWidget {
@@ -131,7 +187,7 @@ class _TripsScreenState extends State<TripsScreen> {
                   Text('Viagem V${t.number} · ${t.plate ?? 'sem veículo'}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   _row('Situação', Text(labelOf(tripStateLabels, t.state))),
                   _row('Entregas', Text('${t.delivered} de ${t.stops}')),
-                  _row('Data', Text(t.plannedDate)),
+                  _row('Data', Text(brDate(t.plannedDate))),
                 ]),
               ),
             ),
@@ -144,8 +200,10 @@ class _TripsScreenState extends State<TripsScreen> {
 
 /// E05/E10 — viagem: saída com odômetro, paradas (endereço/contato da entrega, valor a cobrar) e retorno com prestação.
 class TripDetailScreen extends StatefulWidget {
-  const TripDetailScreen({super.key, required this.id});
+  const TripDetailScreen({super.key, required this.id, this.embedded = false});
   final String id;
+  /// Dentro de uma aba ("Minha viagem"): sem barra própria, a aba já tem título.
+  final bool embedded;
   @override
   State<TripDetailScreen> createState() => _TripDetailScreenState();
 }
@@ -213,6 +271,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       body = RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (widget.embedded) Text('Viagem V${t.number} · ${brDate(t.plannedDate)}', style: const TextStyle(color: EngColors.muted)),
           Text('${t.vehicleModel ?? ''} · ${t.plate ?? ''}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           _row('Situação', Text(labelOf(tripStateLabels, t.state))),
           _row('Motorista', Text(t.driverName ?? '—')),
@@ -225,15 +284,31 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             _row('Entregue', Text(formatMoney(t.cashDeclared))),
             _row('Diferença', Text(formatMoney(t.cashDifference))),
           ],
+          const SizedBox(height: 12),
+          if (t.state == 'CANCELLED')
+            const EngNoticeCard(attention: true, title: 'Viagem cancelada', message: 'O motivo e o autor estão no histórico.')
+          else
+            EngSteps(steps: tripSteps(t)),
           if (t.state == 'ASSIGNED' && me.can('trips.confirm')) ...[
             const SizedBox(height: 16),
             const Text('Registrar saída', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            const SizedBox(height: 12), // folga para o rótulo flutuante do campo seguinte
             TextField(controller: _odo, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: 'Odômetro de saída (km) *', errorText: _fe(_error, 'odometer'))),
             const SizedBox(height: 8),
             FilledButton(
-                onPressed: _busy ? null : () => _run((api) => api.departTrip(id: t.id, version: t.version, odometer: _odo.text), 'Saída registrada.'),
-                child: const Text('Registrar saída')),
+                onPressed: _busy ? null : () async {
+                  final ok = await _review(context, title: 'Conferir carga', rows: [
+                    ('Veículo', '${t.vehicleModel ?? ''} ${t.plate ?? ''}'),
+                    if (t.load != null && t.capacityUnit != null)
+                      ('Carga', '${formatDecimal(t.load)} de ${formatQty(t.capacity ?? '0', t.capacityUnit!)}'),
+                    for (final s in t.stops)
+                      ('${s.seq}. #${s.order.number}', [for (final l in s.order.lines) '${l.productName}: ${formatQty(l.remaining, l.unit)}'].join('\n')),
+                    ('Odômetro de saída', _odo.text.trim().isEmpty ? '' : '${_odo.text.trim()} km'),
+                  ], note: 'Confira cada item no veículo antes de sair. A saída registra o seu nome e o horário.', confirm: 'Registrar saída');
+                  if (ok && mounted) await _run((api) => api.departTrip(id: t.id, version: t.version, odometer: _odo.text), 'Saída registrada.');
+                },
+                child: const Text('Conferir carga')),
             _formError(_error),
           ],
           const SizedBox(height: 16),
@@ -242,6 +317,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
           if (t.state == 'DEPARTED' && me.can('trips.close')) ...[
             const SizedBox(height: 16),
             const Text('Retorno e prestação de contas', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            const SizedBox(height: 12), // folga para o rótulo flutuante do campo seguinte
             if (pending > 0)
               Text('$pending parada(s) sem registro: entregue ou registre ocorrência antes de retornar.',
                   style: const TextStyle(color: EngColors.warning)),
@@ -256,18 +332,31 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             FilledButton(
                 onPressed: _busy
                     ? null
-                    : () => _run((api) async {
+                    : () async {
+                        final failed = t.stops.where((s) => s.state == 'FAILED' || s.state == 'PARTIAL').length;
+                        final ok = await _review(context, title: 'Revisar prestação', rows: [
+                          ('Odômetro de chegada', _odo.text.trim().isEmpty ? '' : '${_odo.text.trim()} km'),
+                          ('Pedidos concluídos', '${t.stops.where((s) => s.state == 'DELIVERED').length} de ${t.stops.length}'),
+                          ('Devoluções e ocorrências', failed == 0 ? 'nenhuma' : '$failed parada(s)'),
+                          ('Dinheiro entregue', _cash.text.trim().isEmpty ? '' : 'R\$ ${_cash.text.trim()}'),
+                          if (_just.text.trim().isNotEmpty) ('Justificativa', _just.text.trim()),
+                        ], note: 'O valor a prestar e a diferença são calculados pelo servidor e vão para conferência.',
+                            confirm: 'Enviar para conferência');
+                        if (!ok || !mounted) return;
+                        await _run((api) async {
                           final r = await api.returnTrip(id: t.id, version: t.version, idempotencyKey: _returnKey, odometer: _odo.text,
                               cashDeclared: _cash.text, justification: _just.text);
                           _returnKey = ApiClient.newIdempotencyKey();
                           return r;
-                        }, 'Prestação enviada para conferência.'),
-                child: const Text('Enviar prestação')),
+                        }, 'Prestação enviada para conferência.');
+                      },
+                child: const Text('Revisar prestação')),
             _formError(_error),
           ],
         ]),
       );
     }
+    if (widget.embedded) return EngReadableWidth(child: body);
     return Scaffold(appBar: AppBar(title: Text(t == null ? 'Viagem' : 'Viagem V${t.number}')), body: EngReadableWidth(child: body));
   }
 }
@@ -428,6 +517,17 @@ class _StopScreenState extends State<StopScreen> {
       body: EngReadableWidth(child: ListView(padding: const EdgeInsets.all(16), children: [
         Text(o.customerName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         _row('Endereço', o.maskedFields.contains('delivery.address') ? _hidden : Text(d?.address ?? '—')),
+        if (d?.reference != null && !o.maskedFields.contains('delivery.address')) _row('Referência', Text(d!.reference!)),
+        if (!o.maskedFields.contains('delivery.contact')) _row('Contato', Text(d?.contact ?? '—')),
+        _row('Saldo do pedido', Text(formatMoney(o.balanceDue), style: const TextStyle(fontWeight: FontWeight.w700))),
+        if (d?.address != null && !o.maskedFields.contains('delivery.address'))
+          Align(alignment: Alignment.centerLeft, child: TextButton(
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await Clipboard.setData(ClipboardData(text: d!.address!));
+              messenger.showSnackBar(const SnackBar(content: Text('Endereço copiado. Cole no app de mapas.')));
+            },
+            child: const Text('Copiar endereço'))),
         if (!o.owes)
           Card(
             color: EngColors.surfaceRaised,
@@ -437,6 +537,7 @@ class _StopScreenState extends State<StopScreen> {
           ),
         const SizedBox(height: 12),
         const Text('Confirmar entrega', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+        const SizedBox(height: 12), // folga para o rótulo flutuante do campo seguinte
         TextField(controller: _recipient, decoration: InputDecoration(labelText: 'Quem recebeu *', errorText: _fe(_error, 'recipient_name'))),
         for (final (i, l) in o.lines.indexed)
           TextField(
@@ -480,10 +581,28 @@ class _StopScreenState extends State<StopScreen> {
         ]),
         for (final f in _evidence) Text('Anexado: $f', style: const TextStyle(color: EngColors.green)),
         const SizedBox(height: 12),
-        FilledButton(onPressed: _busy ? null : _deliver, child: Text(_busy ? 'Registrando…' : 'Confirmar entrega')),
+        FilledButton(onPressed: _busy ? null : () async {
+          final ok = await _review(context, title: 'Conferir dados', rows: [
+            ('Pedido', '#${o.number} ${o.customerName}'),
+            ('Quem recebeu', _recipient.text.trim()),
+            for (final l in o.lines) (l.productName, '${_qty[l.lineNo]!.text.trim()} ${unitLabel(l.unit)}'),
+            if (_partial) ('Motivo da parcial', _reason.text.trim()),
+            if (o.owes) ...[
+              ('Valor devido', formatMoney(o.balanceDue)),
+              ('Meio', labelOf(methodLabels, _method)),
+              if (_method == 'CASH') ('Dinheiro apresentado', _presented.text.trim().isEmpty ? '' : 'R\$ ${_presented.text.trim()}'),
+              if (_method == 'DEBIT' || _method == 'CREDIT') ('NSU', _nsu.text.trim()),
+            ] else
+              ('Pagamento', '${labelOf(paymentStateLabels, o.paymentState)} — não cobrar'),
+          ], note: o.owes
+              ? 'Entregar e receber são registros separados: o troco e a situação do pagamento vêm do servidor.'
+              : null, confirm: 'Confirmar entrega');
+          if (ok && mounted) await _deliver();
+        }, child: Text(_busy ? 'Registrando…' : 'Confirmar entrega')),
         _formError(_error),
         const Divider(height: 32),
         const Text('Ocorrência', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+        const SizedBox(height: 12), // folga para o rótulo flutuante do campo seguinte
         DropdownButtonFormField<String>(
           initialValue: _kind,
           isExpanded: true,
@@ -504,7 +623,15 @@ class _StopScreenState extends State<StopScreen> {
         ),
         TextField(controller: _desc, decoration: InputDecoration(labelText: 'O que aconteceu *', errorText: _fe(_incidentError, 'description'))),
         const SizedBox(height: 8),
-        OutlinedButton(onPressed: _busy ? null : _incident, child: const Text('Salvar ocorrência')),
+        OutlinedButton(onPressed: _busy ? null : () async {
+          final ok = await _review(context, title: 'Revisar ocorrência', rows: [
+            ('Pedido', '#${o.number} ${o.customerName}'),
+            ('Motivo', labelOf(incidentKindLabels, _kind)),
+            ('Pedido ao escritório', const {'RESCHEDULE': 'Reagendar', 'RETURN': 'Devolver', 'NONE': 'Sem pedido'}[_action] ?? _action),
+            ('O que aconteceu', _desc.text.trim()),
+          ], note: 'Não marca como entregue: o pedido segue reservado.', confirm: 'Registrar ocorrência');
+          if (ok && mounted) await _incident();
+        }, child: const Text('Revisar ocorrência')),
         const Text('Não marca como entregue: o pedido segue reservado.', style: TextStyle(color: EngColors.muted, fontSize: 12)),
         _formError(_incidentError),
       ])),
@@ -551,7 +678,10 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
           : ErrorStateView(message: _error!.message, requestId: _error!.requestId, offline: _error!.isNetwork, onRetry: _load);
     }
     if (_items == null) return const LoadingState();
-    if (_items!.isEmpty) return const EmptyState(title: 'Nenhum veículo disponível para você');
+    if (_items!.isEmpty) {
+      return EmptyState(title: 'Nenhum veículo disponível para você',
+          message: me.can('trips.confirm') ? 'O veículo aparece aqui enquanto uma viagem estiver atribuída a você ou em rota.' : null);
+    }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -675,7 +805,19 @@ class _FuelScreenState extends State<FuelScreen> {
           onChanged: (x) => setState(() => _paidWith = x ?? 'COMPANY'),
         ),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Registrando…' : 'Registrar gasto')),
+        FilledButton(onPressed: _busy ? null : () async {
+          final ok = await _review(context, title: 'Conferir custo', rows: [
+            ('Veículo', v.plate),
+            ('Odômetro', _odo.text.trim().isEmpty ? '' : '${_odo.text.trim()} km'),
+            ('Litros', _liters.text.trim()),
+            ('Combustível', const {'DIESEL': 'Diesel', 'GASOLINA': 'Gasolina', 'ETANOL': 'Etanol', 'GNV': 'GNV'}[_fuel] ?? _fuel),
+            ('Tanque cheio', _full ? 'sim' : 'não'),
+            ('Valor total', _amount.text.trim().isEmpty ? '' : 'R\$ ${_amount.text.trim()}'),
+            ('Posto', _station.text.trim()),
+            ('Pago com', _paidWith == 'DRIVER_CASH' ? 'Dinheiro que está comigo' : 'Empresa'),
+          ], note: 'Fica aguardando aprovação. O consumo (km/l) é calculado pelo servidor.', confirm: 'Enviar abastecimento');
+          if (ok && mounted) await _save();
+        }, child: Text(_busy ? 'Registrando…' : 'Conferir custo')),
         _formError(_error),
       ])),
     );

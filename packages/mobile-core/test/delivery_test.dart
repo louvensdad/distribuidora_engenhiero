@@ -45,7 +45,8 @@ Map<String, dynamic> trip(String state) => {
     };
 
 Future<void> login(WidgetTester tester, List<String> caps, Future<http.Response> Function(http.Request) server) async {
-  tester.view.physicalSize = const Size(1080, 2400);
+  // 360 dp de largura (celular); alta para caber as etapas da viagem e as paradas sem rolar em cada passo.
+  tester.view.physicalSize = const Size(1080, 4800);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final session = SessionController(
@@ -58,6 +59,14 @@ Future<void> login(WidgetTester tester, List<String> caps, Future<http.Response>
   await tester.pumpWidget(EngenheiroApp(config: entregas(), session: session));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Entrar com segurança'));
+  await tester.pumpAndSettle();
+}
+
+/// Redesign v2: confirma a folha de revisão (o envio só acontece aqui).
+Future<void> _confirmSheet(WidgetTester tester, String label) async {
+  final b = find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(FilledButton, label));
+  await tester.ensureVisible(b);
+  await tester.tap(b);
   await tester.pumpAndSettle();
 }
 
@@ -86,10 +95,16 @@ void main() {
     expect(find.text('Cobrar R\$ 180,00 (Dinheiro)'), findsOneWidget);
     expect(find.text('oculto'), findsNWidgets(2));
     await tester.enterText(find.widgetWithText(TextField, 'Odômetro de saída (km) *'), '45.210');
-    await tester.tap(find.text('Registrar saída').last);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Conferir carga'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Conferir carga'));
     await tester.pumpAndSettle();
+    expect(depart, isNull); // redesign v2: conferir a carga não envia nada
+    expect(find.text('Nada foi enviado ainda.'), findsOneWidget);
+    await _confirmSheet(tester, 'Registrar saída');
     expect(depart!.headers['If-Match'], '"3"');
     expect(jsonDecode(depart!.body), {'odometer': '45210'});
+    await tester.drag(find.byType(ListView).last, const Offset(0, 3000)); // volta ao topo da viagem
+    await tester.pumpAndSettle();
     expect(find.text('Em rota'), findsOneWidget);
     expect(find.text('Toque para entregar ou registrar ocorrência'), findsNWidgets(2));
   });
@@ -140,6 +155,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), '200,00');
     await tester.tap(find.text('Confirmar entrega').last);
     await tester.pumpAndSettle();
+    await _confirmSheet(tester, 'Confirmar entrega');
     expect(find.text('Informe o motivo da entrega parcial'), findsOneWidget);
     final first = jsonDecode(posts.last.body) as Map<String, dynamic>;
     expect(first['lines'], [{'line_no': 1, 'quantity': '12'}]);
@@ -149,6 +165,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Motivo da entrega parcial *'), 'Sem espaço no depósito');
     await tester.tap(find.text('Confirmar entrega').last);
     await tester.pumpAndSettle();
+    await _confirmSheet(tester, 'Confirmar entrega');
     expect(posts.last.headers['Idempotency-Key'], key); // mesma intenção, mesma chave
     expect((jsonDecode(posts.last.body) as Map)['partial_reason'], 'Sem espaço no depósito');
     // Volta para a viagem (espera o aviso da foto sumir); ocorrência na parada 2 de novo.
@@ -156,10 +173,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('2. #1046 Cliente 1046'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Salvar ocorrência'), 300, scrollable: find.descendant(of: find.byType(StopScreen), matching: find.byType(Scrollable)).first);
+    await tester.scrollUntilVisible(find.text('Revisar ocorrência'), 300, scrollable: find.descendant(of: find.byType(StopScreen), matching: find.byType(Scrollable)).first);
     await tester.enterText(find.widgetWithText(TextField, 'O que aconteceu *'), 'Portão fechado');
-    await tester.tap(find.text('Salvar ocorrência'));
+    await tester.tap(find.text('Revisar ocorrência'));
     await tester.pumpAndSettle();
+    await _confirmSheet(tester, 'Registrar ocorrência');
     final inc = posts.last;
     expect(inc.url.path, '/api/v1/trips/t1/incidents');
     expect(jsonDecode(inc.body), {'stop_id': 's2', 'kind': 'CUSTOMER_ABSENT', 'description': 'Portão fechado', 'requested_action': 'RESCHEDULE'});
@@ -187,8 +205,11 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Odômetro (km) *'), '45.260');
     await tester.enterText(find.widgetWithText(TextField, 'Litros *'), '30,5');
     await tester.enterText(find.widgetWithText(TextField, 'Valor pago (R\$) *'), '180,00');
-    await tester.tap(find.text('Registrar gasto'));
+    await tester.ensureVisible(find.text('Conferir custo'));
+    await tester.tap(find.text('Conferir custo'));
     await tester.pumpAndSettle();
+    expect(fuel, isNull); // conferir o custo não envia
+    await _confirmSheet(tester, 'Enviar abastecimento');
     expect(jsonDecode(fuel!.body), {'odometer': '45260', 'liters': '30.5', 'fuel_type': 'DIESEL', 'full_tank': true, 'amount': '180.00',
       'paid_with': 'DRIVER_CASH'});
     expect(fuel!.headers['Idempotency-Key'], matches(RegExp(r'^app-')));

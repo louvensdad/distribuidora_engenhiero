@@ -15,7 +15,7 @@ final config = AppConfig(
         builder: (_) => const CounterShiftScreen()),
     Destination(id: 'pedidos', label: 'Pedidos', icon: 'order', anyOf: const ['orders.pickup.view'], builder: (_) => const OrdersScreen()),
     Destination(id: 'caixa', label: 'Meu caixa', icon: 'cash', anyOf: const ['own_cash.view'], builder: (_) => const CashScreen()),
-    Destination(id: 'recebimentos', label: 'Receber fornecedor', icon: 'supplier', anyOf: const ['inventory.receipts.view'],
+    Destination(id: 'recebimentos', label: 'Receber fornecedor', shortLabel: 'Fornecedor', icon: 'supplier', anyOf: const ['inventory.receipts.view'],
         builder: (_) => const ReceiptsScreen()),
     Destination(id: 'mais', label: 'Mais', icon: 'settings',
         anyOf: const ['customers.view', 'inventory.stock.view', 'orders.pickup.view', 'own_cash.view', 'inventory.receipts.view'],

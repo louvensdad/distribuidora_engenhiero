@@ -56,36 +56,52 @@ const coordenacao = ['orders.delivery.view', 'orders.delivery.create', 'trips.vi
 const motorista = ['trips.view', 'trips.confirm', 'vehicles.view', 'fuel.create', 'own_cash.view'];
 
 void main() {
-  testWidgets('coordenação: pedidos, viagens (com "Organizar viagem"), veículos e clientes; sem caixa', (tester) async {
+  testWidgets('coordenação: Minha operação, Pedidos, Entregas (com "Organizar viagem"), Veículos e Mais; sem caixa', (tester) async {
     await _open(tester, (r) async => switch (r.url.path) {
           '/api/v1/me/capabilities' => _j(_me('COORDENADOR_ENTREGAS', coordenacao)),
           _ => _j({'items': [], 'next_cursor': null}),
         });
     final nav = find.byType(NavigationBar);
-    for (final t in ['Pedidos', 'Viagens', 'Veículos', 'Clientes']) {
+    // Redesign v2 (ADR-036, decisão de 24/11/2026): "Pedidos" e "Veículos" no lugar das abas do motorista.
+    for (final t in ['Operação', 'Pedidos', 'Entregas', 'Veículos', 'Mais']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsOneWidget);
     }
-    expect(find.descendant(of: nav, matching: find.text('Caixa')), findsNothing);
-    await tester.tap(find.descendant(of: nav, matching: find.text('Viagens')));
+    for (final t in ['Viagem', 'Veículo', 'Caixa']) {
+      expect(find.descendant(of: nav, matching: find.text(t)), findsNothing);
+    }
+    await tester.tap(find.descendant(of: nav, matching: find.text('Entregas')));
     await tester.pumpAndSettle();
     expect(find.text('Organizar viagem'), findsOneWidget);
+    await tester.tap(find.descendant(of: nav, matching: find.text('Mais')));
+    await tester.pumpAndSettle();
+    expect(find.text('Clientes'), findsOneWidget);
+    expect(find.text('Minhas viagens'), findsNothing); // a lista de viagens já é a aba Entregas
+    expect(find.text('Caixa'), findsNothing);
   });
 
-  testWidgets('motorista: viagens, veículos e caixa — sem pedidos, clientes nem despacho', (tester) async {
+  testWidgets('motorista: Minha operação, Minha viagem, Entregas, Meu veículo e Mais (caixa) — sem pedidos, clientes nem despacho',
+      (tester) async {
     await _open(tester, (r) async => switch (r.url.path) {
           '/api/v1/me/capabilities' => _j(_me('MOTORISTA', motorista)),
           '/api/v1/cash-sessions/current' => _j({'session': null}),
           _ => _j({'items': [], 'next_cursor': null}),
         });
     final nav = find.byType(NavigationBar);
-    for (final t in ['Viagens', 'Veículos', 'Caixa']) {
+    for (final t in ['Operação', 'Viagem', 'Entregas', 'Veículo', 'Mais']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsOneWidget);
     }
-    for (final t in ['Pedidos', 'Clientes']) {
+    for (final t in ['Pedidos', 'Veículos', 'Clientes']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsNothing);
     }
     expect(find.text('Organizar viagem'), findsNothing);
-    expect(find.text('Nenhuma viagem atribuída a você'), findsOneWidget);
+    expect(find.text('Nenhuma viagem atribuída'), findsOneWidget);
+    expect(find.text('Caixa fechado'), findsOneWidget);
+    await tester.tap(find.descendant(of: nav, matching: find.text('Mais')));
+    await tester.pumpAndSettle();
+    expect(find.text('Caixa'), findsOneWidget);
+    expect(find.text('Minhas viagens'), findsOneWidget);
+    expect(find.text('Clientes'), findsNothing);
+    expect(find.text('Pedidos de entrega'), findsNothing);
   });
 
   testWidgets('acesso revogado no meio do uso: a próxima carga mostra "sem permissão", sem dados antigos', (tester) async {
@@ -97,13 +113,18 @@ void main() {
         return _j({'items': [{'id': 't1', 'number': 82, 'state': 'DEPARTED', 'planned_date': '2026-11-17', 'plate': 'ABC1D23',
           'driver_name': 'Carlos', 'stops': 2, 'delivered': 0}], 'next_cursor': null});
       }
+      if (r.url.path == '/api/v1/trips/t1') {
+        return _j({'id': 't1', 'number': 82, 'state': 'DEPARTED', 'planned_date': '2026-11-17', 'plate': 'ABC1D23',
+          'vehicle_model': 'Caminhão', 'driver_name': 'Carlos', 'departure_odometer': '1000', 'version': 1, 'stops': []});
+      }
+      if (r.url.path == '/api/v1/cash-sessions/current') return _j({'session': null});
       return _j({'items': [], 'next_cursor': null});
     });
-    expect(find.text('Viagem V82 · ABC1D23'), findsOneWidget);
+    expect(find.text('V82 · 17/11/2026'), findsOneWidget);
     revoked = true;
-    await tester.fling(find.text('Viagem V82 · ABC1D23'), const Offset(0, 400), 1000);
+    await tester.fling(find.text('V82 · 17/11/2026'), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
-    expect(find.text('Viagem V82 · ABC1D23'), findsNothing);
+    expect(find.text('V82 · 17/11/2026'), findsNothing);
     expect(find.textContaining('permiss'), findsWidgets);
   });
 

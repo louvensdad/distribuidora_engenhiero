@@ -65,7 +65,7 @@ void main() {
     for (final t in ['Meu turno', 'Pedidos', 'Meu caixa', 'Mais']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsOneWidget);
     }
-    expect(find.descendant(of: nav, matching: find.text('Receber fornecedor')), findsNothing);
+    expect(find.descendant(of: nav, matching: find.text('Fornecedor')), findsNothing);
     expect(find.text('Novo atendimento'), findsOneWidget); // Atendimento saiu das abas (ADR-036)
     expect(find.text('Novo pedido'), findsOneWidget);
     await tester.tap(find.descendant(of: nav, matching: find.text('Mais')));
@@ -77,7 +77,7 @@ void main() {
   testWidgets('recebedor no mesmo app: Meu turno, Receber fornecedor e Mais — sem pedidos, caixa ou atendimento', (tester) async {
     await _open(tester, _me('RECEBIMENTO', recebedor), const Size(400, 860));
     final nav = find.byType(NavigationBar);
-    for (final t in ['Meu turno', 'Receber fornecedor', 'Mais']) {
+    for (final t in ['Meu turno', 'Fornecedor', 'Mais']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsOneWidget);
     }
     for (final t in ['Pedidos', 'Meu caixa']) {

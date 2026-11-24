@@ -150,7 +150,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final s = EngScope.of(context);
-    final visible = s.config.destinations.where((d) => d.allowedFor(s.me.can)).toList();
+    final visible = [for (final d in s.config.destinations) ?d.resolve(s.me.can)];
     if (visible.isEmpty) {
       return Scaffold(
         body: SafeArea(
@@ -198,7 +198,7 @@ class _AppShellState extends State<AppShell> {
             onDestinationSelected: (i) => setState(() => _index = i),
             destinations: [
               for (final d in visible)
-                NavigationRailDestination(icon: EngIcon(d.icon), label: Text(d.label)),
+                NavigationRailDestination(icon: EngIcon(d.icon), label: Text(d.navLabel)),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -214,7 +214,7 @@ class _AppShellState extends State<AppShell> {
           : NavigationBar(
               selectedIndex: index,
               onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: [for (final d in visible) NavigationDestination(icon: EngIcon(d.icon), label: d.label)],
+              destinations: [for (final d in visible) NavigationDestination(icon: EngIcon(d.icon), label: d.navLabel)],
             ),
     );
   }

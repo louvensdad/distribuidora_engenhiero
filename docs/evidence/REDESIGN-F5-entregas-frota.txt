@@ -1,0 +1,65 @@
+Redesign v2 — Fase 5: Entregas e frota (viagem, entrega, veículo e prestação coerentes) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: entregas-inicio, viagem, entregas, entrega, pagamento, ocorrencia,
+retorno, combustivel, veiculo, mais.
+
+Abas do app Entregas (apps/mobile-delivery/lib/main.dart), escolhidas só pelas capacidades do servidor:
+- Motorista (tem trips.confirm): Minha operação, Minha viagem, Entregas, Meu veículo, Mais.
+- Coordenação (sem trips.confirm): Minha operação, Pedidos, Entregas (viagens + "Organizar viagem"), Veículos, Mais —
+  decisão do responsável em 24/11/2026 ("Pedidos" no lugar de "Minha viagem").
+- O limite de cinco destinos principais (cérebro/01) foi mantido: cada lugar da barra tem uma alternativa
+  (Destination.otherwise) em vez de sete entradas. Rótulo curto na barra (Destination.shortLabel: Operação, Viagem,
+  Veículo; na Retirada, Fornecedor) para caber em 360 dp; o título da tela continua o nome completo.
+- Caixa, Clientes, Pedidos de entrega (motorista que também atende) e Minhas viagens foram para o Mais.
+
+Telas:
+- Minha operação (DeliveryShiftScreen, novo): motorista — viagem atribuída com a próxima etapa, pedidos na rota,
+  veículo do turno, caixa, "Abrir viagem" e "Registrar ocorrência numa entrega"; coordenação — Organizar viagem, Novo
+  pedido de entrega, viagens por situação, pedidos de entrega reservados e veículos.
+- Minha viagem (MyTripScreen, novo): viagem em andamento (em rota > atribuída > retornada) com as 5 etapas do desenho
+  calculadas do estado do servidor (tripSteps): conferir carga, registrar saída, executar entregas, retornar,
+  prestar contas. Também no detalhe da viagem da coordenação.
+- "Conferir carga" antes da saída: lista veículo, carga e itens de cada parada; nada é enviado na conferência.
+- Entregas do motorista (DeliveriesScreen, novo): paradas das viagens atribuídas/em rota com pedido, cliente,
+  endereço (ou "Endereço oculto" se o servidor mascarar), situação e pagamento; busca por número ou cliente.
+- Entrega: contato, saldo do pedido, "Copiar endereço"; "Confirmar entrega" passa por "Conferir dados" (quem recebeu,
+  quantidades, valor devido, meio e dinheiro apresentado). Ocorrência: "Revisar ocorrência" antes de registrar.
+- Retorno: "Revisar prestação" (odômetro, pedidos concluídos, devoluções/ocorrências, dinheiro entregue) antes de
+  "Enviar para conferência". Abastecimento: "Conferir custo" antes de "Enviar abastecimento".
+- Datas da viagem em dd/mm/aaaa.
+
+Emulador (APK debug, pilha local, 24/11/2026), docs/evidence/telas-mobile/F5-entregas-*.png:
+- coordenador: coord-operacao (1 em rota, 20 aguardando conferência, 5 pedidos reservados; captura anterior ao
+  rótulo curto da barra), Organizar viagem com #28 (pago) e #17 (a cobrar R$ 75,00), Fiorino ALW2C93 e Motorista B →
+  coord-viagem-etapas (V25 criada pelo servidor, 18 de 100 dúzias), coord-pedidos, coord-entregas, coord-mais.
+- motorista.b: motorista-operacao, motorista-viagem, motorista-conferir-carga (nada enviado), motorista-viagem-em-rota
+  (saída 120 km registrada), motorista-entregas, motorista-conferir-dados (#17: R$ 100,00 apresentados),
+  motorista-entregue (servidor gravou CASH 75,00, apresentado 100,00, troco 25,00), motorista-revisar-ocorrencia (#28
+  cliente ausente), motorista-revisar-prestacao-erro (a revisão mostrou um erro de digitação, corrigido antes de
+  enviar), motorista-revisar-prestacao, motorista-prestacao-enviada (V25 RETURNED: a prestar 75,00, entregue 75,00,
+  diferença 0,00 — conferido no banco), motorista-mais, motorista-veiculo.
+- Concessões extras locais do Motorista B (own_cash.*, payments.create/confirm, trips.close) reaplicadas no banco
+  local: o E2E do mapa de acessos as revoga.
+
+Defeitos achados no emulador e corrigidos:
+- "Minha operação" quebrava em 2 linhas na barra com 5 abas (rótulo curto na barra).
+- No Mais da coordenação, "Viagens" repetia a aba Entregas (agora só "Minhas viagens" para o motorista).
+- Datas ISO (2026-11-24) na lista e no detalhe da viagem (agora 24/11/2026).
+- Títulos de seção (Registrar saída, Retorno e prestação, Confirmar entrega, Ocorrência) encostavam no rótulo
+  flutuante do primeiro campo (folga de 12 px); capturas anteriores a essa correção.
+- "Meu veículo" vazio sem explicação para o motorista fora de viagem (mensagem nova).
+
+Validação:
+- flutter analyze (packages + 4 apps): No issues found!
+- flutter test: mobile-core 83/83 (entregas_f5_test.dart: 4 novos — etapas por estado sem saltos, alternativa da
+  barra por capacidade, entregas com endereço oculto e busca, prestação só enviada ao confirmar com chave
+  idempotente); delivery_test refeito com a revisão (conferir não envia); app Entregas 6 (abas da coordenação e do
+  motorista, Mais, acesso revogado), Retirada 6, Patrão 3, Contador 3.
+
+Limitações (não alteradas nesta fase):
+- Troco na entrega: o servidor grava (change_given) mas a resposta da entrega devolve só a viagem, e o motorista não
+  tem permissão de ler pedido/pagamento; o app não mostra o troco ao motorista (não é calculado no aparelho).
+  Precisa de mudança na API (devolver o resultado do pagamento na entrega).
+- Navegar com app de mapas: sem pacote para abrir outro app; "Copiar endereço" no lugar.
+- Checklist do veículo e "Relatar problema" no veículo: sem contrato no servidor (ocorrência existe só por parada).
+- "Documentos permitidos" e "Ajuda" do Mais: sem conteúdo/contrato; não foram criados.
+- "Meus registros" exige audit.view (igual à Retirada).

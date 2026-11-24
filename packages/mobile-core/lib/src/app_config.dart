@@ -9,19 +9,32 @@ class Destination {
     required this.icon,
     required this.builder,
     this.anyOf = const [],
+    this.otherwise,
+    this.shortLabel,
     this.pendingPhase,
   });
 
   final String id;
   final String label;
+  /// Rótulo da barra de abas quando o título é longo demais para 5 abas em 360 dp (ex.: "Operação" para
+  /// "Minha operação"); o título da tela continua [label].
+  final String? shortLabel;
+  String get navLabel => shortLabel ?? label;
   final String icon;
   /// Vazio = qualquer pessoa autenticada no app.
   final List<String> anyOf;
+  /// Ocupa o MESMO lugar na barra quando a pessoa não pode ver este destino (ex.: no app Entregas, "Pedidos" da
+  /// coordenação no lugar de "Minha viagem" do motorista). Mantém o limite de cinco destinos principais por app;
+  /// a escolha vem só das capacidades do servidor, nunca do cargo.
+  final Destination? otherwise;
   final WidgetBuilder builder;
   /// Fase do roteiro que entrega a função; o builder deve mostrar o estado pendente.
   final String? pendingPhase;
 
   bool allowedFor(bool Function(String) can) => anyOf.isEmpty || anyOf.any(can);
+
+  /// O destino que esta pessoa vê neste lugar da barra (este, a alternativa ou nenhum).
+  Destination? resolve(bool Function(String) can) => allowedFor(can) ? this : otherwise?.resolve(can);
 }
 
 /// Identidade e servidores de UM app. Endereços vêm de --dart-define; nenhum segredo aqui.
