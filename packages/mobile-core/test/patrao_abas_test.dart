@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:engenheiro_core/engenheiro_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -28,7 +30,10 @@ Map<String, dynamic> _overview({List<String> hidden = const []}) => {
         {'key': 'expenses_total', 'label': 'Despesas', 'amount': '14391.05'},
         {'key': 'losses', 'label': 'Perdas', 'amount': '763.31'},
       ],
-      'expenses': [],
+      'expenses': [
+        {'key': 'PESSOAL', 'label': 'Pessoal', 'amount': '6124.00', 'accounts': []},
+        {'key': 'COMBUSTIVEL', 'label': 'Combustível', 'amount': '8267.05', 'accounts': []},
+      ],
       'drill': [],
     };
 
@@ -45,6 +50,10 @@ Future<http.Response> _server(http.Request r, {List<String> hidden = const [], L
       });
     case '/api/v1/reports/overview':
       return j(200, _overview(hidden: hidden));
+    case '/api/v1/branches':
+      return j(200, {'items': [{'id': 'b1', 'name': 'Matriz', 'status': 'ACTIVE'}]});
+    case '/api/v1/reports/overview/export':
+      return http.Response.bytes(utf8.encode('a;b'), 200, headers: {'content-type': 'text/csv'});
     case '/api/v1/goals':
       return j(200, {
         'items': [
@@ -121,6 +130,7 @@ void main() {
 
   testWidgets('Relatórios: resultado, gráfico 3D com 2D, tabela e exportação no mesmo endpoint do site', (tester) async {
     final seen = <String>[];
+    accountingFileSaver = ({required String fileName, required Uint8List bytes, required String mime}) async => true;
     await loginOwner(tester, (_) => const OwnerReportsHub(), _caps, (r) => _server(r, seen: seen));
     expect(find.text('Fechamento em 3D'), findsOneWidget);
     await tester.tap(find.byType(Switch));
@@ -131,9 +141,20 @@ void main() {
     await scrollTo(tester, find.text('Exportar'));
     await tester.tap(find.text('Exportar'));
     await tester.pumpAndSettle();
-    expect(find.text('PDF'), findsOneWidget);
-    expect(find.text('Planilha (XLSX)'), findsOneWidget);
-    await tester.tap(find.text('CSV'));
+    // Redesign v2 (desenho patrao-exportar): período, unidade e formato; prévia antes do arquivo.
+    expect(find.text('Exportar relatório'), findsOneWidget);
+    await tester.tap(find.text('PDF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CSV').last);
+    await tester.pumpAndSettle();
+    expect(seen.where((p) => p.startsWith('/api/v1/reports/overview/export')), isEmpty);
+    await tester.tap(find.text('Gerar prévia'));
+    await tester.pumpAndSettle();
+    expect(seen.where((p) => p.startsWith('/api/v1/reports/overview/export')), isEmpty); // prévia não baixa
+    await scrollTo(tester, find.text('Confere: a soma das categorias é igual ao total de despesas.'));
+    expect(find.text('R\$ 8.267,05'), findsOneWidget);
+    await scrollTo(tester, find.text('Exportar arquivo (CSV)'));
+    await tester.tap(find.text('Exportar arquivo (CSV)'));
     await tester.pumpAndSettle();
     expect(seen.any((p) => p.startsWith('/api/v1/reports/overview/export?') && p.contains('format=csv') && p.contains('period=MONTH')), isTrue);
   });

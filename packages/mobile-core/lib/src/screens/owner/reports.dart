@@ -1,9 +1,10 @@
+import 'package:engenheiro_api/engenheiro_api.dart' show ApiException;
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../labels.dart';
 import '../../scope.dart';
 import '../../engenheiro_app.dart' show EngTabs;
-import '../reports_screens.dart' show Columns3DChart, ReportsScreen;
+import '../reports_screens.dart' show Columns3DChart, ReportsScreen, isoDate;
 import 'central.dart';
 import 'finance.dart' show ExpensesScreen, expenseCategories;
 import 'kit.dart';
@@ -71,7 +72,8 @@ class OwnerReportsHub extends StatelessWidget {
             Expanded(child: OutlinedButton(onPressed: () => pushScreen(context, 'Metas', const GoalsAdminScreen()), child: const Text('Metas'))),
           if (me.can('goals.view') && canExport) const SizedBox(width: 8),
           if (canExport)
-            Expanded(child: OutlinedButton(onPressed: () => _export(context, today), child: const Text('Exportar'))),
+            Expanded(child: OutlinedButton(onPressed: () => pushScreen(context, 'Exportar relatório', const ExportReportScreen()),
+                child: const Text('Exportar'))),
         ]),
         const SectionTitle('Mais relatórios'),
         EngNavCard(icon: 'report', title: 'Resultado detalhado', subtitle: 'Dia, semana ou mês; comparação e quantidade vendida',
@@ -84,24 +86,6 @@ class OwnerReportsHub extends StatelessWidget {
             onTap: () => pushScreen(context, 'Ranking de clientes', const CustomerRankingScreen())),
       ];
     });
-  }
-
-  /// Mesmos arquivos do site (`/reports/overview/export`), com o mesmo período e a mesma permissão no servidor.
-  Future<void> _export(BuildContext context, String today) async {
-    final me = EngScope.of(context).me;
-    final format = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Exportar o resultado do mês',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-          if (me.can('reports.print')) ListTile(leading: const EngIcon('print'), title: const Text('PDF'), onTap: () => Navigator.pop(c, 'pdf')),
-          if (me.can('reports.export')) ...[
-            ListTile(leading: const EngIcon('export'), title: const Text('Planilha (XLSX)'), onTap: () => Navigator.pop(c, 'xlsx')),
-            ListTile(leading: const EngIcon('document'), title: const Text('CSV'), onTap: () => Navigator.pop(c, 'csv')),
-          ],
-        ])));
-    if (format == null || !context.mounted) return;
-    await downloadAndSave(context, '/api/v1/reports/overview/export',
-        query: {'format': format, 'period': 'MONTH', 'date': today}, fallbackName: 'resultado.$format');
   }
 }
 
@@ -359,19 +343,32 @@ class GoalsAdminScreen extends StatefulWidget {
   State<GoalsAdminScreen> createState() => _GoalsAdminScreenState();
 }
 
-class _GoalsAdminScreenState extends State<GoalsAdminScreen> {
-  Key _k = UniqueKey();
-  List<FieldSpec> _fields(J? g) => [
+/// Campos da meta (criar e editar rascunho).
+List<FieldSpec> goalFields(J? g) => [
         FieldSpec('title', 'Título', required: true, initial: strOrNull(g?['title'])),
-        FieldSpec('metric', 'Medida', kind: FieldKind.select, required: true, options: goalMetrics, initial: strOrNull(g?['metric'])),
+        FieldSpec('metric', 'Indicador', kind: FieldKind.select, required: true, options: goalMetrics, initial: strOrNull(g?['metric'])),
         FieldSpec('unit', 'Unidade (só quantidade)', kind: FieldKind.select, initial: strOrNull(g?['unit']),
             options: const {'DUZIA': 'Dúzia', 'UNIDADE': 'Unidade', 'FEIXE': 'Feixe', 'MACO': 'Maço', 'CAIXA': 'Caixa', 'SACO': 'Saco', 'KG': 'Kg'}),
         FieldSpec('period_kind', 'Período', kind: FieldKind.select, required: true, options: const {'WEEK': 'Semana', 'MONTH': 'Mês'},
             initial: strOrNull(g?['period_kind']) ?? 'MONTH'),
         FieldSpec('period_start', 'Início do período', kind: FieldKind.date, required: true, initial: strOrNull(g?['period_start'])),
-        FieldSpec('target', 'Alvo', kind: FieldKind.decimal, required: true, initial: strOrNull(g?['target'])),
+        FieldSpec('target', 'Meta', kind: FieldKind.decimal, required: true, initial: strOrNull(g?['target'])),
         FieldSpec('notes', 'Observação', initial: strOrNull(g?['notes'])),
       ];
+
+/// Valor da meta no formato da medida (quantidade sem R$).
+String goalValue(J g, Object? v) => g['metric'] == 'SOLD_QUANTITY'
+    ? '${trimDec(v)}${g['unit'] == null ? '' : ' ${unitLabel(str(g['unit']), '2')}'}'
+    : formatMoney(strOrNull(v));
+
+/// Situação do ritmo (GoalService.progress): mesmos códigos do servidor.
+const goalStatusLabels = {'ON_PACE': 'No ritmo ou acima', 'BEHIND_PACE': 'Abaixo do esperado', 'ACHIEVED': 'Atingida',
+  'MISSED': 'Não atingida', 'NOT_STARTED': 'Ainda não começou'};
+
+/// Metas (redesign v2, desenho patrao-metas): a meta principal em destaque (% e "falta atingir"), as demais em cartões e
+/// a evolução ao tocar. Realizado, falta, % e ritmo vêm prontos do servidor (mesmo cálculo do site); nada é recalculado.
+class _GoalsAdminScreenState extends State<GoalsAdminScreen> {
+  Key _k = UniqueKey();
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
@@ -383,48 +380,280 @@ class _GoalsAdminScreenState extends State<GoalsAdminScreen> {
       floatingActionButton: me.can('goals.create')
           ? FloatingActionButton.extended(
               icon: const EngIcon('plus', color: EngColors.onPrimary),
-              label: const Text('Nova meta'),
+              label: const Text('Criar meta'),
               onPressed: () async {
-                final r = await openForm(context, title: 'Nova meta', fields: _fields(null),
+                final r = await openForm(context, title: 'Criar meta', fields: goalFields(null), review: true,
+                    intro: 'A meta começa como rascunho; ative para ela valer no Início e nos relatórios.',
                     submit: (api, v, key) => api.sendJson('POST', '/api/v1/goals', v));
                 if (r != null) setState(() => _k = UniqueKey());
               })
           : null,
-      body: EngReadableWidth(child: JsonView(key: _k, load: (api) => api.getJson('/api/v1/goals', {'from': iso(from), 'to': iso(to)}), builder: (context, d, reload) => [
-        if (items(d).isEmpty) const EmptyState(title: 'Nenhuma meta no período'),
-        for (final g in items(d))
-          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(str(g['title']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            Text('${g['metric_label']} · ${g['period_label']} · ${labelOf(const {'DRAFT': 'Rascunho', 'ACTIVE': 'Ativa', 'CANCELLED': 'Cancelada'}, str(g['state']))}',
-                style: const TextStyle(color: EngColors.muted)),
-            Text('Alvo ${g['metric'] == 'SOLD_QUANTITY' ? formatDecimal(strOrNull(g['target'])) : formatMoney(strOrNull(g['target']))}'),
-            Wrap(spacing: 8, children: [
-              if (g['state'] == 'DRAFT' && me.can('goals.edit_draft'))
-                OutlinedButton(onPressed: () async {
-                  final r = await openForm(context, title: 'Editar meta', fields: _fields(g),
-                      submit: (api, v, key) => api.sendJson('PUT', '/api/v1/goals/${g['id']}', v, ifMatch: g['version']));
-                  if (r != null) reload();
-                }, child: const Text('Editar')),
-              if (g['state'] == 'DRAFT' && me.can('goals.create'))
-                FilledButton(onPressed: () async {
-                  if (await runCommand(context, (api) => api.sendJson('POST', '/api/v1/goals/${g['id']}/activation', null, ifMatch: g['version']),
-                      ok: 'Meta ativada.') != null) {
-                    reload();
-                  }
-                }, child: const Text('Ativar')),
-              if (g['state'] != 'CANCELLED' && me.can('goals.create'))
-                OutlinedButton(onPressed: () async {
-                  final why = await askText(context, title: 'Cancelar meta', action: 'Cancelar meta');
-                  if (why == null || !context.mounted) return;
-                  if (await runCommand(context, (api) => api.sendJson('POST', '/api/v1/goals/${g['id']}/cancellation', {'reason': why},
-                      ifMatch: g['version']), ok: 'Meta cancelada.') != null) {
-                    reload();
-                  }
-                }, child: const Text('Cancelar')),
-            ]),
-          ]))),
-      ])),
+      body: EngReadableWidth(child: JsonView(key: _k, load: (api) => api.getJson('/api/v1/goals', {'from': iso(from), 'to': iso(to)}),
+          builder: (context, d, reload) {
+        final all = items(d);
+        final today = todayIso();
+        bool current(J g) => str(g['period_start']).compareTo(today) <= 0 && str(g['period_end']).compareTo(today) >= 0;
+        final active = all.where((g) => g['state'] == 'ACTIVE').toList();
+        final main = active.where((g) => current(g) && g['metric'] == 'NET_REVENUE').firstOrNull ??
+            active.where(current).firstOrNull;
+        final others = [for (final g in all) if (!identical(g, main) && g['state'] != 'CANCELLED') g];
+        final cancelled = all.where((g) => g['state'] == 'CANCELLED').length;
+        Future<void> open(J g) async {
+          await pushScreen(context, str(g['title']), GoalDetailScreen(id: str(g['id'])));
+          reload();
+        }
+
+        return [
+          if (main == null)
+            const EngNoticeCard(title: 'Nenhuma meta ativa agora', message: 'Crie uma meta e ative para acompanhar o realizado.')
+          else
+            Builder(builder: (context) {
+              final pr = (main['progress'] as J?) ?? const <String, dynamic>{};
+              final pct = double.tryParse(str(pr['percent']));
+              return InkWell(
+                borderRadius: BorderRadius.circular(EngSize.radiusHero),
+                onTap: () => open(main),
+                child: EngHeroCard(
+                  eyebrow: '${str(main['metric_label']).toUpperCase()} · ${str(main['period_label']).toUpperCase()}',
+                  label: str(main['title']),
+                  value: pct == null ? null : '${formatDecimal(strOrNull(pr['percent']))}%',
+                  progress: pct == null ? null : (pct / 100).clamp(0, 1).toDouble(),
+                  footer: '${goalValue(main, pr['realized'])} de ${goalValue(main, main['target'])} · '
+                      'falta atingir ${goalValue(main, pr['remaining'])}',
+                ),
+              );
+            }),
+          const SizedBox(height: 12),
+          if (others.isNotEmpty) const SectionTitle('Outras metas do período'),
+          for (final g in others)
+            Builder(builder: (context) {
+              final pr = (g['progress'] as J?) ?? const <String, dynamic>{};
+              return EngNavCard(
+                icon: 'target',
+                pill: labelOf(const {'DRAFT': 'RASCUNHO', 'ACTIVE': 'ATIVA'}, str(g['state'])),
+                title: str(g['title']),
+                subtitle: '${g['metric_label']} · ${g['period_label']}',
+                detail: g['state'] == 'ACTIVE' && pr['percent'] != null
+                    ? '${formatDecimal(strOrNull(pr['percent']))}% · ${goalValue(g, pr['realized'])} de ${goalValue(g, g['target'])}'
+                    : 'Meta ${goalValue(g, g['target'])}',
+                onTap: () => open(g),
+              );
+            }),
+          if (all.isEmpty) const EmptyState(title: 'Nenhuma meta no período'),
+          if (cancelled > 0)
+            Text('$cancelled meta(s) cancelada(s) no período: motivo e autor no detalhe de cada uma no site.',
+                style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          const SizedBox(height: 72),
+        ];
+      })),
     );
+  }
+}
+
+/// Detalhe da meta: evolução (realizado, esperado até hoje, falta, dias), situação, fórmula e trilha; editar e ativar
+/// enquanto rascunho; cancelar com motivo.
+class GoalDetailScreen extends StatelessWidget {
+  const GoalDetailScreen({super.key, required this.id});
+  final String id;
+  @override
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    return JsonView(load: (api) => api.getJson('/api/v1/goals/$id'), builder: (context, g, reload) {
+      final pr = (g['progress'] as J?) ?? const <String, dynamic>{};
+      final fields = goalFields(g);
+      return [
+        Text('${g['metric_label']} · ${g['period_label']}', style: const TextStyle(color: EngColors.muted)),
+        KV('Situação', labelOf(const {'DRAFT': 'Rascunho', 'ACTIVE': 'Ativa', 'CANCELLED': 'Cancelada'}, str(g['state']))),
+        KV('Meta', goalValue(g, g['target']), strong: true),
+        if (g['state'] == 'ACTIVE') ...[
+          const SectionTitle('Evolução da meta'),
+          KV('Realizado', goalValue(g, pr['realized']), strong: true),
+          if (pr['expected_by_now'] != null) KV('Esperado até hoje', goalValue(g, pr['expected_by_now'])),
+          KV('Falta atingir', goalValue(g, pr['remaining'])),
+          if (pr['percent'] != null) KV('Atingido', '${formatDecimal(strOrNull(pr['percent']))}%'),
+          KV('Dias', '${pr['days_elapsed']} de ${pr['days_total']}'),
+          if (pr['status'] != null) KV('Ritmo', labelOf(goalStatusLabels, str(pr['status']))),
+          if (pr['formula'] != null) Text(str(pr['formula']), style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+        ],
+        if (g['notes'] != null) KV('Observação', str(g['notes'])),
+        if (g['cancel_reason'] != null) KV('Motivo do cancelamento', str(g['cancel_reason'])),
+        const SectionTitle('Trilha'),
+        if (g['created_by_name'] != null) KV('Criada', '${g['created_by_name']} · ${brDateTime(g['created_at'])}'),
+        if (g['activated_by_name'] != null) KV('Ativada', '${g['activated_by_name']} · ${brDateTime(g['activated_at'])}'),
+        if (g['cancelled_by_name'] != null) KV('Cancelada', '${g['cancelled_by_name']} · ${brDateTime(g['cancelled_at'])}'),
+        const SizedBox(height: 12),
+        if (g['state'] == 'DRAFT' && me.can('goals.create'))
+          FilledButton(onPressed: () async {
+            if (await runCommand(context, (api) => api.sendJson('POST', '/api/v1/goals/${g['id']}/activation', null, ifMatch: g['version']),
+                ok: 'Meta ativada.') != null) {
+              reload();
+            }
+          }, child: const Text('Ativar meta')),
+        if (g['state'] == 'DRAFT' && me.can('goals.edit_draft'))
+          OutlinedButton(onPressed: () async {
+            final r = await openForm(context, title: 'Editar meta', fields: fields, review: true,
+                submit: (api, v, key) => api.sendJson('PUT', '/api/v1/goals/${g['id']}', v, ifMatch: g['version']));
+            if (r != null) reload();
+          }, child: const Text('Editar meta')),
+        if (g['state'] != 'CANCELLED' && me.can('goals.create'))
+          OutlinedButton(onPressed: () async {
+            final why = await askText(context, title: 'Cancelar meta', action: 'Cancelar meta');
+            if (why == null || !context.mounted) return;
+            if (await runCommand(context, (api) => api.sendJson('POST', '/api/v1/goals/${g['id']}/cancellation', {'reason': why},
+                ifMatch: g['version']), ok: 'Meta cancelada.') != null) {
+              reload();
+            }
+          }, child: const Text('Cancelar meta')),
+      ];
+    });
+  }
+}
+
+/// Soma exata em centavos de valores decimais em texto ("1234.50"); nulo se algum não for número.
+BigInt? sumCents(Iterable<Object?> values) {
+  var t = BigInt.zero;
+  for (final v in values) {
+    final m = RegExp(r'^(-?)(\d+)(?:\.(\d{1,2}))?$').firstMatch(str(v).trim());
+    if (m == null) return null;
+    final c = BigInt.parse(m.group(2)!) * BigInt.from(100) + BigInt.parse((m.group(3) ?? '').padRight(2, '0'));
+    t += m.group(1) == '-' ? -c : c;
+  }
+  return t;
+}
+
+/// Exportar relatório (redesign v2, desenho patrao-exportar): período, unidade e formato; "Gerar prévia" mostra os
+/// mesmos totais e categorias que vão no arquivo (do servidor) e confere a soma das categorias com o total de despesas
+/// antes de baixar. O arquivo sempre leva todas as categorias e subcategorias (o servidor não filtra por categoria).
+class ExportReportScreen extends StatefulWidget {
+  const ExportReportScreen({super.key});
+  @override
+  State<ExportReportScreen> createState() => _ExportReportScreenState();
+}
+
+class _ExportReportScreenState extends State<ExportReportScreen> {
+  String _period = 'THIS';
+  String? _branch;
+  String? _format;
+  J? _preview;
+  ApiException? _error;
+  bool _busy = false;
+
+  Map<String, String?> get _query {
+    final t = DateTime.parse(todayIso());
+    final d = _period == 'THIS' ? t : DateTime(t.year, t.month - 1, 1);
+    return {'period': 'MONTH', 'date': isoDate(d), 'branch_id': _branch};
+  }
+
+  Future<void> _gen() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _preview = null;
+    });
+    try {
+      final r = await EngScope.of(context).api.getJson('/api/v1/reports/overview', _query);
+      if (mounted) setState(() => _preview = r);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    final formats = {
+      if (me.can('reports.print')) 'pdf': 'PDF',
+      if (me.can('reports.export')) 'xlsx': 'Planilha (XLSX)',
+      if (me.can('reports.export')) 'csv': 'CSV',
+    };
+    _format ??= formats.keys.firstOrNull;
+    return JsonView(load: (api) => api.getJson('/api/v1/branches'), builder: (context, b, reload) {
+      final branches = {for (final x in items(b)) if (x['status'] != 'INACTIVE') str(x['id']): str(x['name'])};
+      final p = _preview;
+      return [
+        const Text('Preencha. Depois confira a prévia antes de baixar.', style: TextStyle(color: EngColors.muted)),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _period,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Período *'),
+          items: const [DropdownMenuItem(value: 'THIS', child: Text('Mês atual')), DropdownMenuItem(value: 'LAST', child: Text('Mês anterior'))],
+          onChanged: (v) => setState(() {
+            _period = v ?? 'THIS';
+            _preview = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String?>(
+          initialValue: _branch,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Unidade'),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Empresa toda')),
+            for (final e in branches.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ],
+          onChanged: (v) => setState(() {
+            _branch = v;
+            _preview = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        if (formats.isEmpty)
+          const EngNoticeCard(title: 'Sem permissão para exportar', message: 'Peça ao dono a permissão de exportar ou imprimir relatórios.')
+        else
+          DropdownButtonFormField<String>(
+            initialValue: _format,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Formato PDF ou planilha *'),
+            items: [for (final e in formats.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+            onChanged: (v) => setState(() => _format = v),
+          ),
+        const SizedBox(height: 8),
+        const KV('Categorias', 'Todas, com subcategorias (o arquivo sempre leva o detalhamento)'),
+        const SizedBox(height: 12),
+        OutlinedButton(onPressed: _busy || formats.isEmpty ? null : _gen, child: Text(_busy ? 'Gerando…' : 'Gerar prévia')),
+        if (_error != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!.isNetwork ? 'Sem conexão. Nada foi gerado.' : _error!.message,
+              style: const TextStyle(color: EngColors.error))),
+        if (p != null) ...[
+          const SectionTitle('Prévia'),
+          Builder(builder: (context) {
+            final res = (p['result'] as J?) ?? const <String, dynamic>{};
+            final hidden = (p['hidden'] as List? ?? const []).cast<String>();
+            String m(String k) => hidden.contains(k) ? 'oculto' : (res[k] == null ? 'a consultar' : formatMoney(strOrNull(res[k])));
+            final cats = [for (final c in (p['expenses'] as List? ?? const [])) c as J];
+            final sum = sumCents(cats.map((c) => c['amount']));
+            final total = sumCents([res['expenses_total']]);
+            final ok = sum != null && total != null && sum == total;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              KV('Período', '${str(p['label'])}${p['branch_name'] == null ? ' · empresa toda' : ' · ${p['branch_name']}'}'),
+              KV('Receita líquida', m('net_revenue')),
+              KV('CMV', m('cogs')),
+              KV('Despesas', m('expenses_total')),
+              KV('Perdas', m('losses')),
+              KV('Resultado', m('profit'), strong: true),
+              if (p['formula'] != null) Text(str(p['formula']), style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+              const SectionTitle('Despesas por categoria'),
+              for (final c in cats) KV(str(c['label']), formatMoney(strOrNull(c['amount']))),
+              if (cats.isEmpty) const Text('Nenhuma despesa no período.', style: TextStyle(color: EngColors.muted)),
+              if (cats.isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 6), child: Text(
+                    ok ? 'Confere: a soma das categorias é igual ao total de despesas.'
+                        : 'Atenção: a soma das categorias não bate com o total de despesas. Confira antes de enviar o arquivo.',
+                    style: TextStyle(color: ok ? EngColors.green : EngColors.error, fontWeight: FontWeight.w600))),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _format == null ? null : () => downloadAndSave(context, '/api/v1/reports/overview/export',
+                    query: {'format': _format, ..._query}, fallbackName: 'resultado.$_format'),
+                child: Text('Exportar arquivo (${formats[_format] ?? ''})'),
+              ),
+            ]);
+          }),
+        ],
+      ];
+    });
   }
 }
 

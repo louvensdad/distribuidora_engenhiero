@@ -39,7 +39,11 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
 - **Fase 6 (Contador):** Minha agenda (rotina contábil e quatro cartões), Guias e impostos (busca e filtro), Folha
   (descontos e líquido), Notas fiscais e Mais (Documentos); resumo antes de salvar guia, enviar guia e enviar folha.
   Validação: mobile-core 87/87, apps verdes, telas no emulador — `docs/evidence/REDESIGN-F6-contador.txt`.
-  Próximo: Fase 7 (Relatórios, metas e exportação).
+- **Fase 7 (Relatórios, metas e exportação):** Metas com destaque, falta atingir e evolução (ritmo e fórmula do
+  servidor); Exportar com período, unidade, formato e prévia que confere a soma das categorias com o total. Conciliado
+  com os dados locais (resultado, categorias, meta e PDF). Validação: mobile-core 90/90, apps verdes, telas no emulador —
+  `docs/evidence/REDESIGN-F7-relatorios-metas-exportacao.txt`.
+  Próximo: Fase 8 (Acessos, auditoria e IA).
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

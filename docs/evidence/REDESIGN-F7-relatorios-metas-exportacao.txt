@@ -1,0 +1,44 @@
+Redesign v2 — Fase 7: Relatórios, metas e exportação (categorias, totais e fórmulas conciliados) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: patrao-relatorios (já aplicado na Fase 2), patrao-metas, patrao-exportar.
+O site (web/relatorios, metas, exportar) fica para a Fase 9 (web completo).
+
+Telas (app do patrão, packages/mobile-core/lib/src/screens/owner/reports.dart):
+- Metas (GoalsAdminScreen, refeita): meta principal do período em destaque (indicador e período, %, barra, "realizado de
+  meta · falta atingir"), demais metas em cartões (rascunho/ativa), "Criar meta" com o passo Revisar; canceladas
+  contadas (detalhe no site). Tudo do servidor (progress: realizado, falta, %, esperado até hoje, ritmo, fórmula).
+- Evolução da meta (GoalDetailScreen, novo): meta, realizado, esperado até hoje, falta atingir, % atingido, dias,
+  ritmo (códigos do servidor: ON_PACE, BEHIND_PACE, ACHIEVED, MISSED, NOT_STARTED), fórmula e trilha (criada/ativada/
+  cancelada, autor e hora); ativar, editar (rascunho, com revisão) e cancelar com motivo.
+- Exportar relatório (ExportReportScreen, novo; antes era só uma lista de formatos): período (mês atual/anterior),
+  unidade (empresa toda ou uma unidade ativa), formato conforme a permissão (PDF com reports.print; XLSX/CSV com
+  reports.export); "Gerar prévia" mostra os mesmos totais, fórmula e despesas por categoria do servidor e confere a
+  soma das categorias com o total de despesas (centavos inteiros, sem double); só então "Exportar arquivo".
+
+Conciliação com os dados reais (pilha local, novembro de 2026, empresa toda):
+- Resultado: 3.607,50 − 1.443,00 − 14.764,50 − 800,42 = −13.400,42 (Início, Relatórios, prévia e PDF iguais).
+- Despesas por categoria: 6.124,00 + 20,00 + 5.000,00 + 3.620,50 + 0,00 = 14.764,50 = Despesas ("Confere").
+- Meta: 3.607,50 ÷ 5.000,00 = 72,15%; falta 1.392,50; esperado até hoje 5.000 × 24 ÷ 30 = 4.000,00 → abaixo do esperado.
+- PDF baixado no aparelho (relatorio-2026-11-01_2026-11-30.pdf, 2 páginas A4, termina em %%EOF): fechamento, despesas
+  por categoria e subcategorias com os mesmos valores (pdftotext).
+
+Emulador (APK debug, usuário patrao com 2ª etapa), docs/evidence/telas-mobile/F7-patrao-*.png: inicio, relatorios,
+metas, meta-evolucao, exportar, exportar-previa.
+
+Defeitos achados no emulador e corrigidos:
+- Ritmo aparecia cru ("BEHIND_PACE"): os rótulos usavam códigos que não existem no servidor.
+- Meta de quantidade com zeros do decimal ("200,000000 dúzias" → "200 dúzias").
+- Rótulos longos encostavam no valor (KV comum ganhou folga de 12 px).
+
+Validação:
+- flutter analyze (packages + 4 apps): No issues found!
+- flutter test: mobile-core 90/90 (relatorios_f7_test.dart: 3 novos — soma exata em centavos, metas com destaque/
+  falta/evolução/ritmo, criar meta só envia após revisar); patrao_abas_test: exportação refeita (prévia não baixa,
+  "Confere" na soma das categorias, arquivo com o formato e o período escolhidos); Patrão 3, Contador 4, Entregas 6,
+  Retirada 6.
+
+Limitações (não alteradas nesta fase):
+- Exportação por categoria escolhida e "incluir detalhes": o servidor sempre exporta todas as categorias e
+  subcategorias (sem parâmetro de filtro); a tela diz isso em vez de oferecer uma escolha que não teria efeito.
+- Período livre (de/até) e semana: o servidor aceita; a tela oferece mês atual/anterior (o resultado detalhado continua
+  com dia/semana/mês).
+- Metas canceladas: contadas; o motivo de cada uma é consultado no site.

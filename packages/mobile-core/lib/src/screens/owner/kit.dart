@@ -459,6 +459,7 @@ class KV extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 130, child: Text(label, style: const TextStyle(color: EngColors.muted))),
+          const SizedBox(width: 12), // rótulo longo ("Impostos e taxas") não encosta no valor
           Expanded(child: Text(value, style: TextStyle(fontWeight: strong ? FontWeight.w700 : null, color: color))),
         ]),
       );
