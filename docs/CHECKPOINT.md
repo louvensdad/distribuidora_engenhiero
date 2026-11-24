@@ -1,6 +1,6 @@
 # Checkpoint
 
-Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 e 2 do pacote concluídas — ADR-036)
+Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 a 3 do pacote concluídas — ADR-036)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)
 Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
@@ -24,7 +24,11 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
   PDF/XLSX/CSV no app), IA e Mais refeitos pelos desenhos, só com dados do servidor; troca de aba por `EngTabs`.
   Validação: flutter test 133 (9 novos em `patrao_abas_test.dart`, inclusive 320/390/768/1440 dp), analyze limpo,
   telas no emulador — `docs/evidence/REDESIGN-F2-abas-patrao.txt`, `telas-mobile/F2-patrao-*.png`.
-  Próximo: Fase 3 (operação e financeiro do patrão).
+- **Fase 3 (operação e financeiro do patrão):** filtro "Buscar, filtrar e conferir", cartões, passo "Revisar" nos
+  formulários, Caixas de turno no app (antes só no site), cadastro com histórico, Novo lançamento, despesas por
+  categoria. Corrigidos: subcategorias em branco e estados do pedido crus no app do patrão.
+  Validação: mobile-core 76/76 (10 novos), analyze limpo, telas no emulador — `docs/evidence/REDESIGN-F3-operacao-financeiro.txt`.
+  Próximo: Fase 4 (Retirada e fornecedores) — decisões em aberto: atalho "Novo atendimento" no Meu turno.
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

@@ -1,0 +1,43 @@
+Redesign v2 — Fase 3: operação e financeiro do patrão (origem dos totais e trilha de alterações) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: patrao-aprovacoes, pedidos, pedido, novo-pedido, clientes, estoque,
+recebimentos, fornecedores, perdas, financeiro, despesas, lancamento, contas, caixas.
+
+Comum (kit): RowCard no estilo dos cartões do desenho (seta, valor alinhado, toque >= 48); FilterPanel "Buscar, filtrar
+e conferir"; FormScreen com passo "Revisar" (resumo antes de gravar, nada enviado na revisão, mesma chave de
+idempotência nas tentativas, erro do servidor volta ao campo).
+
+Telas:
+- Aprovações: filtro por texto e setor sobre o que o servidor já devolveu para a pessoa.
+- Pedidos: filtro; "Novo pedido" no app do patrão (só com orders.*.create), com etapa "Confira o pedido" antes de
+  reservar (também nos apps de setor). Detalhe: ação principal para pagamento/retirada/cancelamento e a trilha.
+- Clientes e fornecedores: filtro; cadastro com revisão; tela do cadastro (PartyScreen) com campos ocultos como
+  "oculto", editar com versão (If-Match), pedidos do cliente / recebimentos e "Histórico de alterações".
+- Estoque: físico, reservado, disponível e perdas em cartões (desconhecido = "A consultar"), "Receber cana",
+  movimentos com origem, recebimentos, perdas e ajustes (perda e ajuste com revisão).
+- Financeiro: "Registrar despesa" (Novo lançamento com revisão) e os módulos; **Caixas de turno** (novo no app:
+  responsável, abertura, entradas, saídas, fechamento, diferença; conferência do fechamento) — antes só no site.
+- Despesas por categoria: total do mês e cada categoria com as subcategorias; categoria abre as despesas filtradas.
+- Contas a pagar: filtro, baixa com revisão, "Histórico de alterações"; contas a receber: baixa com revisão.
+
+Defeitos achados e corrigidos:
+- Subcategorias saíam em branco no app: o app lia `label`, o servidor manda `subcategory` (FinanceReportService.Sub).
+- Estado do pedido no app do patrão usava OPEN/PARTIAL/DISPATCHED, que não existem: "CONFIRMED" aparecia cru.
+  Agora usa os estados do contrato (Reservado, Pronto, Entregue em parte, Concluído, Cancelado).
+
+Validação:
+- flutter analyze (packages + 4 apps): No issues found!
+- flutter test: mobile-core 76/76 (patrao_f3_test.dart: 10 novos — caixas, subcategorias, filtro de aprovações,
+  cliente com campo oculto + revisão + If-Match + histórico, estoque "A consultar", permissão de novo pedido,
+  estados do pedido, 320 e 1440 dp sem estouro); testes de despesa e de novo pedido refeitos com a revisão
+  (obrigatório vazio não envia nada). design 48, owner 3, counter 6, delivery 6, accountant 3.
+- Emulador (APK debug, pilha local, sessão do patrão): docs/evidence/telas-mobile/F3-patrao-financeiro, caixas,
+  aprovacoes, estoque, clientes, pedidos, categorias (.png). Soma das categorias no banco local
+  6.124,00 + 20,00 + 5.000,00 + 3.620,50 = 14.764,50 = total do mês.
+
+Limitações (não alteradas nesta fase):
+- Cadastro de cliente/fornecedor: o servidor não aceita chave de idempotência; o app evita duplo toque (botão
+  bloqueado enquanto envia), mas a garantia no servidor exige mudança na API.
+- Novo lançamento: o contrato não tem centro de custo (não inventado); o comprovante é anexado na despesa já lançada.
+- O texto de algumas aprovações vem do servidor com decimal em ponto ("Esperado 125.00").
+- Recebimentos (tela dos apps de setor) mantém o layout atual; entra na Fase 4 com o app Retirada.
+- Não executado: iOS; leitor de tela real; site (Fase 9).

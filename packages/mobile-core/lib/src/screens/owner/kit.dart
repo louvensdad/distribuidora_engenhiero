@@ -277,7 +277,11 @@ class FieldSpec {
 /// (dinheiro/decimal em ponto, vazio → ausente) e uma chave de idempotência fixa para esta intenção.
 class FormScreen extends StatefulWidget {
   const FormScreen({super.key, required this.title, required this.fields, required this.submit, this.submitLabel = 'Salvar',
-      this.intro});
+      this.intro, this.review = false});
+
+  /// Redesign v2 (uma ação principal por etapa): "Revisar" mostra o resumo do que vai ser gravado e só então envia.
+  /// A chave de idempotência é a mesma nas duas etapas e em cada nova tentativa.
+  final bool review;
   final String title;
   final List<FieldSpec> fields;
   final Future<J> Function(ApiClient api, Map<String, String> values, String idempotencyKey) submit;
@@ -293,6 +297,8 @@ class _FormScreenState extends State<FormScreen> {
   final _key = ApiClient.newIdempotencyKey();
   Map<String, String> _accounts = const {};
   bool _busy = false;
+  bool _reviewing = false;
+  String? _missing;
   ApiException? _error;
 
   static String _default(FieldSpec f) => f.kind == FieldKind.date && f.required ? todayIso() : '';
@@ -341,11 +347,50 @@ class _FormScreenState extends State<FormScreen> {
       final r = await widget.submit(api, values, _key);
       if (mounted) nav.pop(r);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e);
+      // Volta para os campos: o erro do servidor aparece no campo certo.
+      if (mounted) setState(() { _error = e; _reviewing = false; });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  String _raw(FieldSpec f) => (f.kind == FieldKind.select || f.kind == FieldKind.account) ? (_sel[f.key] ?? '') : _ctl[f.key]!.text.trim();
+
+  /// Valor como a pessoa vai conferir: rótulo da opção, dinheiro em R$, data em dd/mm/aaaa.
+  String _shown(FieldSpec f) {
+    final raw = _raw(f);
+    if (raw.isEmpty) return '—';
+    return switch (f.kind) {
+      FieldKind.select => f.options[raw] ?? raw,
+      FieldKind.account => _accounts[raw] ?? raw,
+      FieldKind.money => formatMoney(decimalText(raw)),
+      FieldKind.date => brDate(raw),
+      _ => raw,
+    };
+  }
+
+  void _toReview() {
+    final missing = [for (final f in widget.fields) if (f.required && _raw(f).isEmpty) f.label];
+    setState(() {
+      _missing = missing.isEmpty ? null : 'Preencha: ${missing.join(', ')}.';
+      _reviewing = missing.isEmpty;
+    });
+  }
+
+  Widget _reviewBody() => ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Confira antes de gravar', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+        const SizedBox(height: 4),
+        const Text('Nada foi enviado ainda.', style: TextStyle(color: EngColors.muted)),
+        const SizedBox(height: 12),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+          for (final f in widget.fields)
+            if (_raw(f).isNotEmpty || f.required) KV(f.label, _shown(f)),
+        ]))),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Enviando…' : widget.submitLabel)),
+        const SizedBox(height: 8),
+        OutlinedButton(onPressed: _busy ? null : () => setState(() => _reviewing = false), child: const Text('Corrigir')),
+      ]);
 
   Widget _field(FieldSpec f) {
     final label = f.required ? '${f.label} *' : f.label;
@@ -378,12 +423,18 @@ class _FormScreenState extends State<FormScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.title)),
-        body: EngReadableWidth(child: ListView(padding: const EdgeInsets.all(16), children: [
-          if (widget.intro != null) Padding(padding: const EdgeInsets.only(bottom: 8),
-              child: Text(widget.intro!, style: const TextStyle(color: EngColors.muted))),
+        body: EngReadableWidth(child: _reviewing ? _reviewBody() : ListView(padding: const EdgeInsets.all(16), children: [
+          if (widget.intro != null || widget.review) Padding(padding: const EdgeInsets.only(bottom: 8),
+              child: Text(widget.intro ?? 'Preencha. Depois confira os detalhes.', style: const TextStyle(color: EngColors.muted))),
           for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 4), child: _field(f)),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Enviando…' : widget.submitLabel)),
+          if (widget.review)
+            FilledButton(onPressed: _busy ? null : _toReview, child: const Text('Revisar'))
+          else
+            FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Enviando…' : widget.submitLabel)),
+          if (_missing != null)
+            Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true,
+                child: Text(_missing!, style: const TextStyle(color: EngColors.error)))),
           if (_error != null)
             Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true,
                 child: Text(errorText(_error!), style: const TextStyle(color: EngColors.error)))),
@@ -393,8 +444,8 @@ class _FormScreenState extends State<FormScreen> {
 
 Future<J?> openForm(BuildContext context, {required String title, required List<FieldSpec> fields,
         required Future<J> Function(ApiClient api, Map<String, String> v, String key) submit, String submitLabel = 'Salvar',
-        String? intro}) =>
-    pushRaw<J>(context, FormScreen(title: title, fields: fields, submit: submit, submitLabel: submitLabel, intro: intro));
+        String? intro, bool review = false}) =>
+    pushRaw<J>(context, FormScreen(title: title, fields: fields, submit: submit, submitLabel: submitLabel, intro: intro, review: review));
 
 /// Linha rótulo: valor.
 class KV extends StatelessWidget {
@@ -448,13 +499,64 @@ class RowCard extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? leading;
   @override
-  Widget build(BuildContext context) => Card(child: ListTile(
-        leading: leading,
-        title: Text(title),
-        subtitle: subtitle == null || subtitle!.isEmpty ? null : Text(subtitle!),
-        trailing: trailing == null ? null : Text(trailing!, style: const TextStyle(fontWeight: FontWeight.w700)),
-        onTap: onTap,
-      ));
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: EngColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+              side: const BorderSide(color: EngColors.border)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: EngSize.touchTarget),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                child: Row(children: [
+                  if (leading != null) ...[leading!, const SizedBox(width: 12)],
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.text)),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(subtitle!, style: const TextStyle(color: EngColors.muted, fontSize: 13)),
+                    ],
+                  ])),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    Text(trailing!, style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+                  ],
+                  if (onTap != null) ...[const SizedBox(width: 6), const EngIcon('arrow', size: 18, color: EngColors.green)],
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Faixa "Buscar, filtrar e conferir" (redesign v2) com os filtros da lista; os campos ficam um abaixo do outro no
+/// celular estreito e lado a lado a partir de 560 dp.
+class FilterPanel extends StatelessWidget {
+  const FilterPanel({super.key, required this.children, this.title = 'Buscar, filtrar e conferir'});
+  final List<Widget> children;
+  final String title;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: EngColors.selected, borderRadius: BorderRadius.circular(EngSize.radiusPanel)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.forest)),
+          const SizedBox(height: 10),
+          LayoutBuilder(builder: (context, c) => c.maxWidth < 560
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (final (i, w) in children.indexed) ...[if (i > 0) const SizedBox(height: 10), w],
+                ])
+              : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final (i, w) in children.indexed) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: w)],
+                ])),
+        ]),
+      );
 }
 
 const entityLabels = {

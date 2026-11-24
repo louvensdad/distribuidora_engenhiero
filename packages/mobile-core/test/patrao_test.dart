@@ -721,16 +721,28 @@ void main() {
         find.widgetWithText(TextField, 'Valor (R\$) *'),
         '1.500,00',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Lançar'));
+      // Revisar com obrigatório vazio: avisa e não envia nada.
+      await tester.tap(find.widgetWithText(FilledButton, 'Revisar'));
       await tester.pumpAndSettle();
-      expect(jsonDecode(posts.first.body), containsPair('amount', '1500.00'));
-      expect(find.text('Obrigatório'), findsOneWidget);
-      final key1 = posts.first.headers['Idempotency-Key'];
+      expect(find.text('Preencha: Subcategoria.'), findsOneWidget);
+      expect(posts, isEmpty);
       await tester.enterText(
         find.widgetWithText(TextField, 'Subcategoria *'),
         'Aluguel',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Lançar'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Revisar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confira antes de gravar'), findsOneWidget);
+      expect(find.text('R\$ 1.500,00'), findsOneWidget); // valor conferido como será gravado
+      expect(posts, isEmpty);
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar lançamento'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(posts.first.body), containsPair('amount', '1500.00'));
+      expect(find.text('Obrigatório'), findsOneWidget); // erro do servidor volta para o campo
+      final key1 = posts.first.headers['Idempotency-Key'];
+      await tester.tap(find.widgetWithText(FilledButton, 'Revisar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar lançamento'));
       await tester.pumpAndSettle();
       expect(
         posts[1].headers['Idempotency-Key'],

@@ -14,9 +14,17 @@ const approvalKindLabels = {
 };
 const discountStateLabels = {'PENDING': 'Aguardando aprovação', 'APPROVED': 'Aprovado', 'REJECTED': 'Recusado', 'WITHDRAWN': 'Desistiu'};
 
-/// P07 — aprovações pendentes de QUEM ESTÁ LOGADO, por setor. Aprovar não paga: pagamento é outra etapa.
-class ApprovalsScreen extends StatelessWidget {
+/// P07 — aprovações pendentes de QUEM ESTÁ LOGADO, por setor (redesign v2, desenho patrao-aprovacoes). Aprovar não paga:
+/// pagamento é outra etapa. O filtro só recorta o que o servidor já devolveu para esta pessoa.
+class ApprovalsScreen extends StatefulWidget {
   const ApprovalsScreen({super.key});
+  @override
+  State<ApprovalsScreen> createState() => _ApprovalsScreenState();
+}
+
+class _ApprovalsScreenState extends State<ApprovalsScreen> {
+  String? _sector;
+  String _q = '';
   @override
   Widget build(BuildContext context) => JsonView(
         live: true,
@@ -25,27 +33,42 @@ class ApprovalsScreen extends StatelessWidget {
           final all = items(d);
           final sectors = [for (final s in items(d, 'sectors')) if ((s['pending'] as int? ?? 0) > 0) s];
           if (all.isEmpty) return const [SizedBox(height: 80), EmptyState(title: 'Nada esperando a sua decisão')];
+          bool match(J i) {
+            if (_q.isEmpty) return true;
+            final t = [i['title'], i['detail'], i['requested_by'], i['note'], labelOf(approvalKindLabels, str(i['kind']))]
+                .whereType<Object>().join(' ').toLowerCase();
+            return t.contains(_q.toLowerCase());
+          }
+          final shown = [for (final s in sectors) if (_sector == null || s['sector'] == _sector) s];
           return [
+            FilterPanel(children: [
+              TextField(textInputAction: TextInputAction.search, decoration: const InputDecoration(labelText: 'Pedido, solicitante ou motivo'),
+                  onChanged: (v) => setState(() => _q = v.trim())),
+              DropdownButtonFormField<String?>(initialValue: _sector, isExpanded: true, decoration: const InputDecoration(labelText: 'Setor'),
+                  items: [const DropdownMenuItem(value: null, child: Text('Todos')),
+                    for (final s in sectors) DropdownMenuItem(value: str(s['sector']), child: Text('${labelOf(sectorNames, str(s['sector']))} (${s['pending']})'))],
+                  onChanged: (v) => setState(() => _sector = v)),
+            ]),
             const Text('Só aparece o que a sua permissão deixa decidir. Aprovar não paga: pagamento é sempre outra etapa.',
                 style: TextStyle(color: EngColors.muted)),
-            for (final s in sectors) ...[
+            for (final s in shown) ...[
               SectionTitle('${labelOf(sectorNames, str(s['sector']))} · ${s['pending']}'),
-              for (final i in all.where((i) => i['sector'] == s['sector']))
-                Card(child: ListTile(
-                  title: Text(str(i['title'])),
-                  subtitle: Text([
+              for (final i in all.where((i) => i['sector'] == s['sector'] && match(i)))
+                RowCard(
+                  title: str(i['title']),
+                  subtitle: [
                     labelOf(approvalKindLabels, str(i['kind'])),
                     if (i['detail'] != null) str(i['detail']),
                     if (i['requested_by'] != null) 'Pedido por ${i['requested_by']}',
                     if (i['requested_at'] != null) brDateTime(i['requested_at']),
                     if (i['note'] != null) str(i['note']),
-                  ].join(' · ')),
-                  trailing: i['amount'] == null ? null : Text(formatMoney(str(i['amount'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ].join(' · '),
+                  trailing: i['amount'] == null ? null : formatMoney(str(i['amount'])),
                   onTap: () async {
                     await openApproval(context, i);
                     reload();
                   },
-                )),
+                ),
             ],
           ];
         },

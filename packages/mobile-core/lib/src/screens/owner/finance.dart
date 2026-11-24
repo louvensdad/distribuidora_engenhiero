@@ -21,31 +21,90 @@ String _nextMonthStart() {
   return '${n.year}-${n.month.toString().padLeft(2, '0')}-01';
 }
 
-/// Financeiro do dono no celular (paridade com Financeiro do site).
+/// Novo lançamento (redesign v2, desenho patrao-lancamento): a mesma despesa do site, com o passo "Revisar" antes de
+/// gravar. Campos do contrato `POST /api/v1/expenses`; o comprovante é anexado na despesa depois de lançada e não há
+/// centro de custo no contrato (não inventado aqui).
+Future<bool> openExpenseForm(BuildContext context) async {
+  final r = await openForm(context, title: 'Novo lançamento', submitLabel: 'Salvar lançamento', review: true, fields: const [
+    FieldSpec('category', 'Categoria', kind: FieldKind.select, required: true, options: expenseCategories),
+    FieldSpec('subcategory', 'Subcategoria', required: true),
+    FieldSpec('description', 'Descrição', required: true),
+    FieldSpec('payee', 'Favorecido'),
+    FieldSpec('amount', 'Valor (R\$)', kind: FieldKind.money, required: true),
+    FieldSpec('competence', 'Competência', kind: FieldKind.month),
+    FieldSpec('due_date', 'Vencimento', kind: FieldKind.date),
+  ], submit: (api, v, key) => api.sendJson('POST', '/api/v1/expenses', v, idempotencyKey: key));
+  return r != null;
+}
+
+/// Financeiro do dono no celular (redesign v2, desenho patrao-financeiro; paridade com Financeiro do site).
 class FinanceHubScreen extends StatelessWidget {
   const FinanceHubScreen({super.key});
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    Widget item(String icon, String title, String sub, Widget screen) => Card(child: ListTile(
-          leading: EngIcon(icon, color: EngColors.cyan), title: Text(title), subtitle: Text(sub),
-          onTap: () => pushScreen(context, title, screen)));
+    Widget item(String icon, String title, String sub, Widget screen) =>
+        EngNavCard(icon: icon, title: title, subtitle: sub, onTap: () => pushScreen(context, title, screen));
     return ListView(padding: const EdgeInsets.all(16), children: [
-      if (me.can('reports.view')) item('wallet', 'Resultado do mês', 'Lucro, caixa disponível e conciliação', const FinanceSummaryScreen()),
-      if (me.can('company_cash.view')) item('cash', 'Contas e saldos', 'Caixas, cofre, bancos e extrato', const AccountsScreen()),
-      if (me.can('company_cash.view')) item('route', 'Transferências', 'Entre contas da empresa, com estorno', const TransfersScreen()),
-      if (me.can('expenses.view')) item('report', 'Despesas por categoria', 'Lançar, aprovar e recusar', const ExpensesScreen()),
+      if (me.can('expenses.create')) ...[
+        FilledButton(onPressed: () async {
+          if (await openExpenseForm(context) && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lançamento gravado: aguarda aprovação.')));
+          }
+        }, child: const Text('Registrar despesa')),
+        const SizedBox(height: 16),
+      ],
       if (me.can('expenses.view')) item('invoice', 'Contas a pagar', 'Pagar total ou parcial, com a conta de saída', const PayablesScreen()),
       if (me.can('payments.view') || me.can('expenses.view'))
         item('cash', 'Contas a receber', 'Cartão, fiado e devoluções de fornecedor', const ReceivablesScreen()),
+      if (me.admin || me.can('own_cash.view'))
+        item('cash', 'Caixas de turno', 'Responsável, abertura, entradas, saídas, fechamento e diferença', const CashSessionsScreen()),
+      if (me.can('company_cash.view')) item('wallet', 'Contas e saldos', 'Cofre, bancos e extrato com a origem de cada linha', const AccountsScreen()),
+      if (me.can('expenses.view')) item('report', 'Despesas', 'Por categoria: lançar, aprovar e recusar', const ExpensesScreen()),
+      if (me.can('company_cash.view')) item('shield', 'Conciliação bancária', 'Open Finance: extrato do banco e conciliação', const OpenFinanceScreen()),
+      if (me.can('reports.view')) item('report', 'Resultado do mês', 'Lucro, caixa disponível e conciliação', const FinanceSummaryScreen()),
+      if (me.can('company_cash.view')) item('route', 'Transferências', 'Entre contas da empresa, com estorno', const TransfersScreen()),
       if (me.can('taxes.view')) item('tax', 'Guias e impostos', 'Aprovar, devolver e pagar', const OwnerTaxesScreen()),
       if (me.can('payroll.view')) item('users', 'Folha de pagamento', 'Aprovar, devolver, pagar e exportar', const OwnerPayrollScreen()),
       if (me.can('reports.view')) item('lock', 'Fechamento do mês', 'Fechar, pedir e decidir reabertura', const ClosingScreen()),
-      if (me.can('company_cash.view')) item('shield', 'Open Finance', 'Extrato do banco e conciliação', const OpenFinanceScreen()),
       if (me.can('invoices.view') || me.can('payments.confirm') || me.admin)
         item('settings', 'Integrações', 'Fiscal, pagamentos e bancos: estado honesto', const IntegrationsScreen()),
     ]);
   }
+}
+
+/// Caixas de turno (redesign v2, desenho patrao-caixas; paridade com "Caixas" do site): o administrador vê todos, os
+/// demais só os próprios (regra do servidor). Tocar abre o caixa com a conferência do fechamento.
+class CashSessionsScreen extends StatelessWidget {
+  const CashSessionsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => JsonView(live: true, load: (api) => api.getJson('/api/v1/cash-sessions'), builder: (context, d, reload) {
+        final list = items(d);
+        final toReview = list.where((x) => x['state'] == 'CLOSED').length;
+        return [
+          EngNoticeCard(
+            attention: toReview > 0,
+            title: toReview == 0 ? 'Nenhum caixa esperando conferência' : '$toReview ${toReview == 1 ? 'caixa fechado espera' : 'caixas fechados esperam'} conferência',
+            message: 'Diferença é contado menos esperado; a justificativa vem de quem fechou.',
+          ),
+          const SizedBox(height: 12),
+          if (list.isEmpty) const EmptyState(title: 'Nenhum caixa aberto ainda', message: 'O caixa é aberto no app Retirada, por quem atende.'),
+          for (final c in list)
+            RowCard(
+              title: '${c['operator_name']} · ${labelOf(const {'OPEN': 'Aberto', 'CLOSED': 'Fechado', 'REVIEWED': 'Conferido'}, str(c['state']))}',
+              subtitle: [
+                'Abertura ${brDateTime(c['opened_at'])} · fundo ${formatMoney(strOrNull(c['opening_float']))}',
+                'Entradas ${formatMoney(strOrNull(c['cash_in']))} · saídas ${formatMoney(strOrNull(c['cash_out']))}',
+                if (c['closed_at'] != null) 'Fechamento ${brDateTime(c['closed_at'])} · contado ${formatMoney(strOrNull(c['counted']))}',
+              ].join('\n'),
+              trailing: c['difference'] == null ? null : 'Dif. ${formatMoney(strOrNull(c['difference']))}',
+              onTap: () async {
+                await openApproval(context, {'kind': 'CASH_SESSION', 'id': c['id']});
+                reload();
+              },
+            ),
+        ];
+      });
 }
 
 class AccountsScreen extends StatefulWidget {
@@ -173,14 +232,17 @@ class _TransfersScreenState extends State<TransfersScreen> {
 }
 
 class ExpensesScreen extends StatefulWidget {
-  const ExpensesScreen({super.key});
+  const ExpensesScreen({super.key, this.initialCategory});
+
+  /// Categoria já filtrada (aberta a partir de "Despesas por categoria").
+  final String? initialCategory;
   @override
   State<ExpensesScreen> createState() => _ExpensesScreenState();
 }
 
 class _ExpensesScreenState extends State<ExpensesScreen> {
   String? _state;
-  String? _category;
+  late String? _category = widget.initialCategory;
   Key _k = UniqueKey();
   @override
   Widget build(BuildContext context) {
@@ -191,16 +253,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Lançar despesa'),
               onPressed: () async {
-                final r = await openForm(context, title: 'Lançar despesa', submitLabel: 'Lançar', fields: const [
-                  FieldSpec('category', 'Categoria', kind: FieldKind.select, required: true, options: expenseCategories),
-                  FieldSpec('subcategory', 'Subcategoria', required: true),
-                  FieldSpec('description', 'Descrição', required: true),
-                  FieldSpec('payee', 'Favorecido'),
-                  FieldSpec('amount', 'Valor (R\$)', kind: FieldKind.money, required: true),
-                  FieldSpec('competence', 'Competência', kind: FieldKind.month),
-                  FieldSpec('due_date', 'Vencimento', kind: FieldKind.date),
-                ], submit: (api, v, key) => api.sendJson('POST', '/api/v1/expenses', v, idempotencyKey: key));
-                if (r != null) setState(() => _k = UniqueKey());
+                if (await openExpenseForm(context)) setState(() => _k = UniqueKey());
               })
           : null,
       body: EngReadableWidth(child: CursorList(
@@ -209,18 +262,17 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         query: {'state': _state, 'category': _category},
         empty: 'Nenhuma despesa com esses filtros.',
         header: [
-          Row(children: [
-            Expanded(child: DropdownButtonFormField<String?>(initialValue: _state, isExpanded: true,
+          FilterPanel(children: [
+            DropdownButtonFormField<String?>(initialValue: _state, isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Situação'),
                 items: const [DropdownMenuItem(value: null, child: Text('Todas')), DropdownMenuItem(value: 'PENDING', child: Text('Pendentes')),
                   DropdownMenuItem(value: 'APPROVED', child: Text('Aprovadas')), DropdownMenuItem(value: 'REJECTED', child: Text('Recusadas'))],
-                onChanged: (v) => setState(() => _state = v))),
-            const SizedBox(width: 8),
-            Expanded(child: DropdownButtonFormField<String?>(initialValue: _category, isExpanded: true,
+                onChanged: (v) => setState(() => _state = v)),
+            DropdownButtonFormField<String?>(initialValue: _category, isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Categoria'),
                 items: [const DropdownMenuItem(value: null, child: Text('Todas')),
                   for (final e in expenseCategories.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                onChanged: (v) => setState(() => _category = v))),
+                onChanged: (v) => setState(() => _category = v)),
           ]),
         ],
         itemBuilder: (context, x, reload) => RowCard(
@@ -252,10 +304,12 @@ class _PayablesScreenState extends State<PayablesScreen> {
         query: {'state': _state},
         empty: 'Nenhuma conta a pagar.',
         header: [
-          DropdownButtonFormField<String?>(initialValue: _state, isExpanded: true, decoration: const InputDecoration(labelText: 'Situação'),
-              items: const [DropdownMenuItem(value: null, child: Text('Todas')), DropdownMenuItem(value: 'OPEN', child: Text('Em aberto')),
-                DropdownMenuItem(value: 'PARTIAL', child: Text('Parciais')), DropdownMenuItem(value: 'PAID', child: Text('Pagas'))],
-              onChanged: (v) => setState(() => _state = v)),
+          FilterPanel(children: [
+            DropdownButtonFormField<String?>(initialValue: _state, isExpanded: true, decoration: const InputDecoration(labelText: 'Situação'),
+                items: const [DropdownMenuItem(value: null, child: Text('Todas')), DropdownMenuItem(value: 'OPEN', child: Text('Em aberto')),
+                  DropdownMenuItem(value: 'PARTIAL', child: Text('Parciais')), DropdownMenuItem(value: 'PAID', child: Text('Pagas'))],
+                onChanged: (v) => setState(() => _state = v)),
+          ]),
         ],
         itemBuilder: (context, p, reload) => RowCard(
           title: str(p['description']),
@@ -296,7 +350,7 @@ class _PayableScreenState extends State<PayableScreen> {
             child: Text('Origem: ${labelOf(entityLabels, str(p['source_type']))}')),
         if (open && me.can('expenses.confirm'))
           FilledButton(onPressed: () async {
-            final r = await openForm(context, title: 'Pagar', submitLabel: 'Registrar pagamento', fields: [
+            final r = await openForm(context, title: 'Registrar baixa', submitLabel: 'Registrar pagamento', review: true, fields: [
               FieldSpec('amount', 'Valor (R\$)', kind: FieldKind.money, required: true, initial: str(p['balance'])),
               const FieldSpec('fin_account_id', 'Conta de saída', kind: FieldKind.account, required: true),
               const FieldSpec('paid_on', 'Data', kind: FieldKind.date, required: true),
@@ -309,6 +363,9 @@ class _PayableScreenState extends State<PayableScreen> {
         for (final s in items(d, 'settlements'))
           RowCard(title: '${brDate(s['paid_on'])} · ${s['account_name']}', subtitle: '${s['created_by_name']} · ${labelOf(genericStateLabels, str(s['state']))}',
               trailing: formatMoney(strOrNull(s['amount']))),
+        const SizedBox(height: 8),
+        OutlinedButton(onPressed: () => pushScreen(context, 'Histórico da conta', HistoryScreen(entityType: 'payable', entityId: widget.id)),
+            child: const Text('Histórico de alterações')),
       ];
     });
   }
@@ -338,7 +395,7 @@ class _ReceivablesScreenState extends State<ReceivablesScreen> {
           trailing: formatMoney(strOrNull(r['amount'])),
           onTap: (r['state'] == 'OPEN' || r['state'] == 'PARTIAL') && (me.can('payments.confirm') || me.can('expenses.confirm'))
               ? () async {
-                  final x = await openForm(context, title: 'Baixar recebimento', submitLabel: 'Registrar recebimento', fields: [
+                  final x = await openForm(context, title: 'Baixar recebimento', submitLabel: 'Registrar recebimento', review: true, fields: [
                     FieldSpec('amount', 'Valor baixado (R\$)', kind: FieldKind.money, required: true, initial: str(r['balance'])),
                     const FieldSpec('received', 'Valor que entrou (R\$)', kind: FieldKind.money,
                         help: 'Se o banco depositou outro valor, a diferença vira ajuste'),

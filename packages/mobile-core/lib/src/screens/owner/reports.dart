@@ -5,6 +5,7 @@ import '../../scope.dart';
 import '../../engenheiro_app.dart' show EngTabs;
 import '../reports_screens.dart' show Columns3DChart, ReportsScreen;
 import 'central.dart';
+import 'finance.dart' show ExpensesScreen, expenseCategories;
 import 'kit.dart';
 
 /// Aba Relatórios do dono (redesign v2, desenho patrao-relatorios): resultado do mês em destaque, fechamento em colunas
@@ -294,14 +295,30 @@ class CategoriesScreen extends StatelessWidget {
     final from = '${todayIso().substring(0, 8)}01';
     final n = DateTime(t.year, t.month + 1, 1);
     final to = '${n.year}-${n.month.toString().padLeft(2, '0')}-01';
-    return JsonView(load: (api) => api.getJson('/api/v1/reports/categories', {'from': from, 'to': to}), builder: (context, d, reload) => [
-      Text('${brDate(d['from'])} a ${brDate(d['to'])} (exclusive)', style: const TextStyle(color: EngColors.muted)),
-      KV('Total', formatMoney(strOrNull(d['total'])), strong: true),
-      const SectionTitle('Categorias'),
-      for (final c in items(d, 'categories')) KV(str(c['label']), formatMoney(strOrNull(c['amount']))),
-      const SectionTitle('Subcategorias'),
-      for (final c in items(d, 'subcategories')) KV(str(c['label']), formatMoney(strOrNull(c['amount']))),
-    ]);
+    // Redesign v2 (desenho patrao-despesas): total do mês e cada categoria com as subcategorias do servidor
+    // (`subcategories[].subcategory`). Categoria sem lançamento não aparece com valor inventado.
+    return JsonView(load: (api) => api.getJson('/api/v1/reports/categories', {'from': from, 'to': to}), builder: (context, d, reload) {
+      final subs = items(d, 'subcategories');
+      final cats = items(d, 'categories');
+      return [
+        EngHeroCard(eyebrow: 'DESPESAS DO MÊS', label: '${brDate(d['from'])} até ${brDate(d['to'])} (exclusive)',
+            value: d['total'] == null ? null : formatMoney(strOrNull(d['total'])), footer: 'Por competência, só despesas aprovadas'),
+        const SectionTitle('Categorias e subcategorias'),
+        if (cats.isEmpty) const EmptyState(title: 'Nenhuma despesa aprovada no mês'),
+        for (final c in cats)
+          RowCard(
+            title: str(c['label']),
+            subtitle: [
+              for (final x in subs.where((x) => x['category'] == c['key']))
+                '${x['subcategory']} ${formatMoney(strOrNull(x['amount']))} (${x['entries']})',
+            ].join(' · '),
+            trailing: formatMoney(strOrNull(c['amount'])),
+            onTap: expenseCategories.containsKey(c['key'])
+                ? () => pushScreen(context, 'Despesas: ${c['label']}', ExpensesScreen(initialCategory: str(c['key'])))
+                : null,
+          ),
+      ];
+    });
   }
 }
 

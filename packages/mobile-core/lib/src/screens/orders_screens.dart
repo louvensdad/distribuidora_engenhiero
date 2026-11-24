@@ -374,6 +374,41 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     }
   }
 
+  /// Redesign v2 (desenho novo-pedido): uma etapa para conferir antes de reservar. O total sai do servidor ao salvar.
+  Future<void> _review(Product? p, String? unit, String? price) async {
+    final c = _customers?.where((x) => x.id == _customer).firstOrNull ?? _seenCustomers[_customer];
+    const agreed = {'CASH': 'Dinheiro na entrega', 'PIX': 'Pix', 'DEBIT': 'Débito na entrega', 'CREDIT': 'Crédito na entrega'};
+    Widget kv(String k, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 120, child: Text(k, style: const TextStyle(color: EngColors.muted))),
+          Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
+        ]));
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (d) => SafeArea(
+        child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Confira o pedido', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+          const Text('Nada foi reservado ainda.', style: TextStyle(color: EngColors.muted)),
+          const SizedBox(height: 12),
+          kv('Tipo', _delivery ? 'Entrega' : 'Retirada no balcão'),
+          kv('Cliente', c?.name ?? '—'),
+          kv('Produto', p?.name ?? '—'),
+          kv('Quantidade', _qty.text.trim().isEmpty ? '—' : '${_qty.text.trim()} ${unit == null ? '' : unitLabel(unit, _qty.text.trim())}'),
+          kv('Preço vigente', price == null ? 'sem preço nesta medida' : formatMoney(price)),
+          if (_delivery) ...[
+            if (_address.text.trim().isNotEmpty) kv('Endereço', _address.text.trim()),
+            kv('Pagamento', agreed[_agreed] ?? '—'),
+          ],
+          const SizedBox(height: 4),
+          const Text('O total é calculado pelo servidor com a tabela vigente e o estoque fica reservado ao salvar.',
+              style: TextStyle(color: EngColors.muted, fontSize: 12)),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar e reservar')),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Corrigir')),
+        ]))));
+    if (ok == true) await _save();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _products?.where((x) => x.id == _product).firstOrNull;
@@ -475,7 +510,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                       : _error!.message,
                   style: const TextStyle(color: EngColors.error)))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Salvando…' : 'Salvar e reservar')),
+        FilledButton(onPressed: _busy ? null : () => _review(p, unit, price), child: Text(_busy ? 'Salvando…' : 'Revisar pedido')),
         const SizedBox(height: 8),
         const Text('O total é calculado pelo servidor com a tabela vigente.', style: TextStyle(color: EngColors.muted, fontSize: 12)),
       ]);

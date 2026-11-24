@@ -4,15 +4,15 @@ import '../../labels.dart';
 import '../../scope.dart';
 import '../delivery_screens.dart' show TripDetailScreen;
 import '../inventory_screens.dart' show ReceiptsScreen;
-import '../orders_screens.dart' show OrderDetailScreen;
+import '../orders_screens.dart' show NewOrderScreen, OrderDetailScreen, orderStateLabels;
 import 'approvals.dart';
 import 'central.dart';
 import 'kit.dart';
 
 const unitNames = {'UNIDADE': 'Unidade', 'DUZIA': 'Dúzia', 'FEIXE': 'Feixe', 'MACO': 'Maço', 'CAIXA': 'Caixa', 'SACO': 'Saco', 'KG': 'Kg',
   'TONELADA': 'Tonelada'};
-const ownerOrderStateLabels = {'OPEN': 'Aberto', 'READY': 'Pronto', 'FULFILLED': 'Concluído', 'PARTIAL': 'Parcial', 'CANCELLED': 'Cancelado',
-  'DISPATCHED': 'Em entrega'};
+/// Estados reais do pedido (contrato `OrderState`): os mesmos rótulos dos apps de setor.
+const ownerOrderStateLabels = orderStateLabels;
 const ownerTripStateLabels = {'DRAFT': 'Rascunho', 'ASSIGNED': 'Atribuída', 'DEPARTED': 'Em rota', 'RETURNED': 'Retornou',
   'RECONCILED': 'Conferida', 'CANCELLED': 'Cancelada'};
 const lossReasons = {'QUEBRA': 'Quebra', 'DETERIORACAO': 'Deterioração', 'AVARIA_TRANSPORTE': 'Avaria no transporte', 'FURTO': 'Furto',
@@ -39,10 +39,10 @@ class OperationHubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    Widget item(String icon, String title, String sub, Widget screen) => Card(child: ListTile(
-        leading: EngIcon(icon, color: EngColors.cyan), title: Text(title), subtitle: Text(sub),
-        onTap: () => pushScreen(context, title, screen)));
+    Widget item(String icon, String title, String sub, Widget screen) =>
+        EngNavCard(icon: icon, title: title, subtitle: sub, onTap: () => pushScreen(context, title, screen));
     return ListView(padding: const EdgeInsets.all(16), children: [
+      item('approve', 'Aprovações', 'Tudo que espera a sua decisão, com origem e impacto', const ApprovalsScreen()),
       if (me.can('orders.pickup.view') || me.can('orders.delivery.view'))
         item('order', 'Pedidos', 'Retirada e entrega, com a trilha completa', const OwnerOrdersScreen()),
       if (me.can('customers.view')) item('users', 'Clientes', 'Cadastro, edição e arquivamento', const PartiesScreen(kind: 'customers')),
@@ -58,29 +58,57 @@ class OperationHubScreen extends StatelessWidget {
 }
 
 class OwnerOrdersScreen extends StatefulWidget {
-  const OwnerOrdersScreen({super.key});
+  const OwnerOrdersScreen({super.key, this.initialQuery = ''});
+
+  /// Busca já aplicada (ex.: pedidos de um cliente aberto pelo cadastro).
+  final String initialQuery;
   @override
   State<OwnerOrdersScreen> createState() => _OwnerOrdersScreenState();
 }
 
 class _OwnerOrdersScreenState extends State<OwnerOrdersScreen> {
   String? _type;
-  final _q = TextEditingController();
-  String _query = '';
+  late final _q = TextEditingController(text: widget.initialQuery);
+  late String _query = widget.initialQuery;
+  Key _k = UniqueKey();
+
+  /// Novo pedido (o mesmo formulário dos apps de setor, com revisão antes de reservar), no tipo que a pessoa pode criar.
+  Future<void> _newOrder() async {
+    final me = EngScope.of(context).me;
+    final types = [if (me.can('orders.pickup.create')) 'PICKUP', if (me.can('orders.delivery.create')) 'DELIVERY'];
+    final type = types.length == 1
+        ? types.first
+        : await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (c) => SafeArea(child: Column(
+            mainAxisSize: MainAxisSize.min, children: [
+              ListTile(leading: const EngIcon('box'), title: const Text('Retirada no balcão'), onTap: () => Navigator.pop(c, 'PICKUP')),
+              ListTile(leading: const EngIcon('truck'), title: const Text('Entrega'), onTap: () => Navigator.pop(c, 'DELIVERY')),
+            ])));
+    if (type == null || !mounted) return;
+    final created = await pushRaw<bool>(context, NewOrderScreen(type: type));
+    if (created == true) setState(() => _k = UniqueKey());
+  }
+
   @override
-  Widget build(BuildContext context) => CursorList(
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    return Scaffold(
+      floatingActionButton: me.can('orders.pickup.create') || me.can('orders.delivery.create')
+          ? FloatingActionButton.extended(onPressed: _newOrder, icon: const EngIcon('plus', color: EngColors.onPrimary),
+              label: const Text('Novo pedido'))
+          : null,
+      body: EngReadableWidth(child: CursorList(
+        key: _k,
         path: '/api/v1/orders',
         query: {'type': _type, 'q': _query},
         empty: 'Nenhum pedido.',
         header: [
-          Row(children: [
-            Expanded(child: TextField(controller: _q, decoration: const InputDecoration(labelText: 'Número ou cliente'),
-                onSubmitted: (v) => setState(() => _query = v.trim()))),
-            const SizedBox(width: 8),
-            Expanded(child: DropdownButtonFormField<String?>(initialValue: _type, isExpanded: true, decoration: const InputDecoration(labelText: 'Tipo'),
+          FilterPanel(children: [
+            TextField(controller: _q, textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(labelText: 'Número ou cliente'), onSubmitted: (v) => setState(() => _query = v.trim())),
+            DropdownButtonFormField<String?>(initialValue: _type, isExpanded: true, decoration: const InputDecoration(labelText: 'Tipo'),
                 items: const [DropdownMenuItem(value: null, child: Text('Todos')), DropdownMenuItem(value: 'PICKUP', child: Text('Retirada')),
                   DropdownMenuItem(value: 'DELIVERY', child: Text('Entrega'))],
-                onChanged: (v) => setState(() => _type = v))),
+                onChanged: (v) => setState(() => _type = v)),
           ]),
         ],
         itemBuilder: (context, o, reload) => RowCard(
@@ -90,7 +118,9 @@ class _OwnerOrdersScreenState extends State<OwnerOrdersScreen> {
           trailing: formatMoney(strOrNull(o['total'])),
           onTap: () => pushScreen(context, 'Pedido #${o['number']}', OwnerOrderScreen(id: str(o['id']))),
         ),
-      );
+      )),
+    );
+  }
 }
 
 /// Pedido visto pelo dono: valores separados (reserva, cumprimento, pagamento) e a trilha encadeada com a origem de cada passo.
@@ -115,11 +145,11 @@ class OwnerOrderScreen extends StatelessWidget {
             for (final l in items(o, 'lines'))
               KV(str(l['product_name']), '${formatDecimal(strOrNull(l['quantity']))} ${unitLabel(str(l['unit']), strOrNull(l['quantity']))} · '
                   '${formatMoney(strOrNull(l['net']))} · entregue ${formatDecimal(strOrNull(l['fulfilled_quantity']))}'),
-            const SizedBox(height: 8),
-            OutlinedButton(onPressed: () async {
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () async {
               await pushRaw(context, OrderDetailScreen(id: id));
               reload();
-            }, child: const Text('Abrir pedido para agir (pagamento, retirada, cancelamento)')),
+            }, child: const Text('Registrar pagamento, retirada ou cancelamento')),
             const SectionTitle('Trilha: pedido → estoque → entrega → recebimento'),
             ...trail(context, items(d['h'] as J)),
           ];
@@ -161,7 +191,8 @@ class _PartiesScreenState extends State<PartiesScreen> {
               icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: Text(_cust ? 'Novo cliente' : 'Novo fornecedor'),
               onPressed: () async {
-                final r = await openForm(context, title: _cust ? 'Novo cliente' : 'Novo fornecedor', fields: _fields(null),
+                final r = await openForm(context, title: _cust ? 'Novo cliente' : 'Novo fornecedor', fields: _fields(null), review: true,
+                    submitLabel: _cust ? 'Cadastrar cliente' : 'Cadastrar fornecedor',
                     submit: (api, v, key) => api.sendJson('POST', '/api/v1/${widget.kind}', v));
                 if (r != null) setState(() => _k = UniqueKey());
               })
@@ -171,24 +202,71 @@ class _PartiesScreenState extends State<PartiesScreen> {
         path: '/api/v1/${widget.kind}',
         query: {'q': _query},
         empty: 'Nenhum cadastro.',
-        header: [TextField(controller: _q, decoration: const InputDecoration(labelText: 'Buscar'),
-            onSubmitted: (v) => setState(() => _query = v.trim()))],
+        header: [FilterPanel(children: [TextField(controller: _q, textInputAction: TextInputAction.search,
+            decoration: InputDecoration(labelText: _cust ? 'Nome ou contato do cliente' : 'Nome ou contato do fornecedor'),
+            onSubmitted: (v) => setState(() => _query = v.trim()))])],
         itemBuilder: (context, x, reload) => RowCard(
           title: str(x['name']),
           subtitle: [if (x['contact'] != null) str(x['contact']), if (x['status'] != 'ACTIVE') labelOf(genericStateLabels, str(x['status'])),
             if ((x['masked_fields'] as List? ?? const []).isNotEmpty) 'campos ocultos pela permissão'].join(' · '),
-          onTap: me.can('$res.edit_draft')
-              ? () async {
-                  final full = await runCommand(context, (api) => api.getJson('/api/v1/${widget.kind}/${x['id']}'));
-                  if (full == null || !context.mounted) return;
-                  final r = await openForm(context, title: 'Editar ${full['name']}', fields: _fields(full),
-                      submit: (api, v, key) => api.sendJson('PUT', '/api/v1/${widget.kind}/${x['id']}', v, ifMatch: full['version']));
-                  if (r != null) reload();
-                }
-              : null,
+          onTap: () async {
+            await pushScreen(context, str(x['name']), PartyScreen(kind: widget.kind, id: str(x['id']), fields: _fields));
+            reload();
+          },
         ),
       )),
     );
+  }
+}
+
+/// Cadastro de cliente ou fornecedor: dados (campos ocultos pela permissão não vêm do servidor), editar com versão,
+/// pedidos do cliente ou recebimentos do fornecedor, e o histórico de alterações com autor.
+class PartyScreen extends StatefulWidget {
+  const PartyScreen({super.key, required this.kind, required this.id, required this.fields});
+  final String kind;
+  final String id;
+  final List<FieldSpec> Function(J? x) fields;
+  @override
+  State<PartyScreen> createState() => _PartyScreenState();
+}
+
+class _PartyScreenState extends State<PartyScreen> {
+  Key _k = UniqueKey();
+  @override
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    final cust = widget.kind == 'customers';
+    return JsonView(key: _k, load: (api) => api.getJson('/api/v1/${widget.kind}/${widget.id}'), builder: (context, x, reload) {
+      final masked = (x['masked_fields'] as List? ?? const []).cast<String>();
+      String shown(String k) => masked.contains(k) ? 'oculto' : (x[k] == null ? '—' : str(x[k]));
+      return [
+        Text(str(x['name']), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        EngPill(labelOf(genericStateLabels, str(x['status']))),
+        const SizedBox(height: 12),
+        KV('Contato', shown('contact')),
+        if (cust) KV('Endereço', shown('address')),
+        KV('CPF/CNPJ', shown('personal_document')),
+        if (masked.isNotEmpty) const Text('Campos ocultos pela sua permissão.', style: TextStyle(color: EngColors.warning)),
+        const SizedBox(height: 12),
+        if (cust && (me.can('orders.pickup.view') || me.can('orders.delivery.view')))
+          FilledButton(onPressed: () => pushScreen(context, 'Pedidos de ${x['name']}', OwnerOrdersScreen(initialQuery: str(x['name']))),
+              child: const Text('Ver pedidos do cliente')),
+        if (!cust && me.can('inventory.receipts.view'))
+          FilledButton(onPressed: () => pushScreen(context, 'Recebimentos', const ReceiptsScreen()), child: const Text('Ver recebimentos')),
+        const SizedBox(height: 8),
+        if (me.can('${widget.kind}.edit_draft'))
+          OutlinedButton(onPressed: () async {
+            final r = await openForm(context, title: 'Editar ${x['name']}', fields: widget.fields(x), review: true,
+                submit: (api, v, key) => api.sendJson('PUT', '/api/v1/${widget.kind}/${widget.id}', v, ifMatch: x['version']));
+            if (r != null) setState(() => _k = UniqueKey());
+          }, child: const Text('Editar')),
+        OutlinedButton(
+            onPressed: () => pushScreen(context, 'Histórico de ${x['name']}',
+                HistoryScreen(entityType: cust ? 'customer' : 'supplier', entityId: widget.id)),
+            child: const Text('Histórico de alterações')),
+      ];
+    });
   }
 }
 
@@ -298,21 +376,36 @@ class OwnerStockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    return JsonView(load: (api) => api.getJson('/api/v1/inventory/balances/summary'), builder: (context, d, reload) => [
-      for (final t in items(d, 'totals'))
-        Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(labelOf(unitNames, str(t['base_unit'])), style: const TextStyle(fontWeight: FontWeight.w700)),
-          KV('Físico', formatDecimal(strOrNull(t['physical']))),
-          KV('Reservado', formatDecimal(strOrNull(t['reserved']))),
-          KV('Disponível', formatDecimal(strOrNull(t['available'])), strong: true),
-          KV('Perdas', formatDecimal(strOrNull(t['lost']))),
-          KV('Produtos', str(t['products'])),
-        ]))),
-      RowCard(title: 'Movimentos', subtitle: 'Cada entrada e saída com autor, custo autorizado e origem',
+    // Redesign v2 (desenho patrao-estoque): totais por unidade de medida; disponível = físico − reservado (servidor).
+    String? q(Object? v) => v == null ? null : formatDecimal(strOrNull(v));
+    return JsonView(live: true, load: (api) => api.getJson('/api/v1/inventory/balances/summary'), builder: (context, d, reload) => [
+      if (items(d, 'totals').isEmpty) const EmptyState(title: 'Sem estoque registrado', message: 'O estoque entra pelo recebimento de fornecedor.'),
+      for (final t in items(d, 'totals')) ...[
+        Text('${labelOf(unitNames, str(t['base_unit']))} · ${t['products']} produto(s) · disponível = físico − reservado',
+            style: const TextStyle(color: EngColors.muted)),
+        const SizedBox(height: 8),
+        EngStatGrid(children: [
+          EngStatTile(label: 'Físico', value: q(t['physical'])),
+          EngStatTile(label: 'Reservado', value: q(t['reserved'])),
+          EngStatTile(label: 'Disponível', value: q(t['available']), valueColor: EngColors.green),
+          EngStatTile(label: 'Perdas', value: q(t['lost'])),
+        ]),
+        const SizedBox(height: 16),
+      ],
+      if (me.can('inventory.receipts.create')) ...[
+        FilledButton(onPressed: () => pushScreen(context, 'Recebimentos de fornecedor', const ReceiptsScreen()),
+            child: const Text('Receber cana')),
+        const SizedBox(height: 12),
+      ],
+      EngNavCard(icon: 'history', title: 'Movimentos', subtitle: 'Cada entrada e saída com autor, custo autorizado e origem',
           onTap: () => pushScreen(context, 'Movimentos de estoque', const MovementsScreen())),
+      if (me.can('inventory.receipts.view'))
+        EngNavCard(icon: 'supplier', title: 'Recebimentos', subtitle: 'Entradas conferidas por fornecedor',
+            onTap: () => pushScreen(context, 'Recebimentos de fornecedor', const ReceiptsScreen())),
       if (me.can('inventory.losses.view')) ...[
-        RowCard(title: 'Perdas', subtitle: 'Registrar e decidir', onTap: () => pushScreen(context, 'Perdas', const LossesScreen())),
-        RowCard(title: 'Ajustes de contagem', subtitle: 'Registrar e decidir',
+        EngNavCard(icon: 'loss', title: 'Perdas', subtitle: 'Motivo, quantidade, custo e autor',
+            onTap: () => pushScreen(context, 'Perdas', const LossesScreen())),
+        EngNavCard(icon: 'inventory', title: 'Ajustes de contagem', subtitle: 'Registrar e decidir',
             onTap: () => pushScreen(context, 'Ajustes de contagem', const AdjustmentsScreen())),
       ],
     ]);
@@ -340,7 +433,7 @@ Future<J?> _pickProductAndForm(BuildContext context, String title, List<FieldSpe
   final api = EngScope.of(context).api;
   final page = await api.products(limit: 100);
   if (!context.mounted) return null;
-  return openForm(context, title: title, fields: [
+  return openForm(context, title: title, review: true, fields: [
     FieldSpec('product_id', 'Produto', kind: FieldKind.select, required: true,
         options: {for (final p in page.items) p.id: '${p.name} (${p.sku})'}),
     ...extra,
@@ -379,10 +472,12 @@ class _LossesScreenState extends State<LossesScreen> {
         query: {'status': _status},
         empty: 'Nenhuma perda.',
         header: [
-          DropdownButtonFormField<String?>(initialValue: _status, isExpanded: true, decoration: const InputDecoration(labelText: 'Situação'),
-              items: const [DropdownMenuItem(value: null, child: Text('Todas')), DropdownMenuItem(value: 'PENDING', child: Text('Pendentes')),
-                DropdownMenuItem(value: 'APPROVED', child: Text('Aprovadas')), DropdownMenuItem(value: 'REJECTED', child: Text('Recusadas'))],
-              onChanged: (v) => setState(() => _status = v)),
+          FilterPanel(children: [
+            DropdownButtonFormField<String?>(initialValue: _status, isExpanded: true, decoration: const InputDecoration(labelText: 'Situação'),
+                items: const [DropdownMenuItem(value: null, child: Text('Todas')), DropdownMenuItem(value: 'PENDING', child: Text('Pendentes')),
+                  DropdownMenuItem(value: 'APPROVED', child: Text('Aprovadas')), DropdownMenuItem(value: 'REJECTED', child: Text('Recusadas'))],
+                onChanged: (v) => setState(() => _status = v)),
+          ]),
         ],
         itemBuilder: (context, l, reload) => RowCard(
           title: '${l['product_name']} · ${labelOf(lossReasons, str(l['reason']))}',

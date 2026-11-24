@@ -207,7 +207,12 @@ void main() {
     await tester.tap(find.text('Cana caiana').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Quantidade *'), '10');
-    await tester.dragUntilVisible(find.text('Salvar e reservar'), find.byType(ListView).last, const Offset(0, -300));
+    await tester.dragUntilVisible(find.text('Revisar pedido'), find.byType(ListView).last, const Offset(0, -300));
+    await tester.tap(find.text('Revisar pedido'));
+    await tester.pumpAndSettle();
+    expect(body, isNull); // revisar não envia nada
+    expect(find.text('Confira o pedido'), findsOneWidget);
+    expect(find.text('Entrega'), findsOneWidget);
     await tester.tap(find.text('Salvar e reservar'));
     await tester.pumpAndSettle();
     expect(body!['type'], 'DELIVERY');
