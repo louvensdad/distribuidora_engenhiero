@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_test.dart' show j;
-import 'patrao_test.dart' show loginOwner, scrollTo;
+import 'patrao_test.dart' show confirmReview, loginOwner, scrollTo;
 
 /// F15 — IA no app Patrão: mesma API do site; NÃO CONFIGURADA sem provedor; resposta com período, consultas,
 /// limitações, fontes e custo; a chave nunca está no app (só fala com /api/v1/ai).
@@ -82,6 +82,10 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Testar e salvar'));
     await tester.pumpAndSettle();
+    expect(put, isNull); // resumo antes de salvar
+    expect(find.text('nova, terminada em 7f3a'), findsOneWidget); // a chave inteira não aparece no resumo
+    expect(find.text('sk-teste-0123456789abcdef7f3a'), findsOneWidget); // só no próprio campo (oculto)
+    await confirmReview(tester, 'Testar e salvar');
     expect(put, {'provider': 'deepseek', 'api_key': 'sk-teste-0123456789abcdef7f3a', 'budget_usd': '10.00'});
     expect(find.text('Chave atual: •••• 7f3a (cadastrada no sistema)'), findsOneWidget);
     expect(find.text('sk-teste-0123456789abcdef7f3a'), findsNothing);

@@ -96,6 +96,14 @@ Map<String, dynamic> taxJson(String state, int version) => {
   'version': version,
 };
 
+/// Redesign v2: confirma a folha de resumo (o envio só acontece aqui).
+Future<void> confirmReview(WidgetTester tester, String label) async {
+  final b = find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(FilledButton, label));
+  await tester.ensureVisible(b);
+  await tester.tap(b);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'aprovações: guia aprovada com observação, versão e chave de idempotência; devolver exige motivo',
@@ -335,6 +343,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Salvar acessos'));
       await tester.pumpAndSettle();
+      expect(posts, isEmpty); // resumo antes de salvar: nada enviado ainda
+      expect(find.text('Cobrir o balcão'), findsWidgets);
+      await confirmReview(tester, 'Salvar acessos');
       final p = posts.single;
       expect(p.headers['If-Match'], '"7"');
       final body = jsonDecode(p.body) as Map;
@@ -384,6 +395,7 @@ void main() {
       await scrollTo(tester, find.text('Salvar acessos'));
       await tester.tap(find.text('Salvar acessos'));
       await tester.pumpAndSettle();
+      await confirmReview(tester, 'Salvar acessos');
       expect(
         find.textContaining('Outra pessoa alterou estes acessos'),
         findsOneWidget,

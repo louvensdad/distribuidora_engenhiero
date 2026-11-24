@@ -394,11 +394,20 @@ class AuditEventScreen extends StatelessWidget {
             'Sem detalhes registrados.',
             style: TextStyle(color: EngColors.muted),
           )
-        else
-          SelectableText(
-            const JsonEncoder.withIndent('  ').convert(d['changes']),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        else ...[
+          // Redesign v2 (desenho patrao-historico): antes e depois legíveis; o servidor já trocou o sensível por "•••".
+          for (final (k, v) in changeRows(d['changes'])) KV(k, v),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Dados técnicos', style: TextStyle(fontSize: 13, color: EngColors.muted)),
+            children: [
+              SelectableText(
+                const JsonEncoder.withIndent('  ').convert(d['changes']),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ],
           ),
+        ],
         if (masked.isNotEmpty)
           Text(
             'Ocultos pela sua permissão de campos: ${masked.join(', ')}',
@@ -426,4 +435,41 @@ class AuditEventScreen extends StatelessWidget {
       ];
     },
   );
+}
+
+/// Nomes de campos comuns no histórico (o resto aparece com a chave legível).
+const _changeKeyLabels = {
+  'before': 'Antes', 'after': 'Depois', 'amount': 'Valor', 'state': 'Situação', 'reason': 'Motivo', 'note': 'Observação',
+  'kind': 'Tipo', 'order': 'Pedido', 'trip': 'Viagem', 'odometer': 'Odômetro', 'difference': 'Diferença',
+  'cash_declared': 'Dinheiro entregue', 'cash_expected': 'Dinheiro a prestar', 'competence': 'Competência', 'format': 'Formato',
+  'from': 'De', 'to': 'Até', 'branch': 'Unidade', 'requested_action': 'Pedido ao escritório', 'complete': 'Completa',
+  'with_payment': 'Com pagamento', 'counted': 'Contado', 'expected': 'Esperado', 'total': 'Total', 'title': 'Título',
+  'target': 'Meta', 'metric': 'Indicador', 'name': 'Nome', 'price': 'Preço', 'previous_price': 'Preço anterior',
+  'method': 'Meio', 'unit': 'Unidade de medida', 'liters': 'Litros', 'plate': 'Placa', 'template': 'Modelo de acesso',
+  'fields_changed': 'Campos alterados', 'opening_float': 'Fundo de abertura', 'paid_with': 'Pago com', 'number': 'Número',
+};
+
+/// "O que mudou" em linhas: antes/depois lado a lado quando o registro traz os dois; listas e objetos resumidos.
+List<(String, String)> changeRows(Object? changes) {
+  String show(Object? v) => switch (v) {
+        null => '—',
+        true => 'sim',
+        false => 'não',
+        List l => l.isEmpty ? '—' : l.map(show).join(', '),
+        Map m => m.entries.map((e) => '${_changeKeyLabels[e.key] ?? '${e.key}'.replaceAll('_', ' ')}: ${show(e.value)}').join('; '),
+        _ => '$v',
+      };
+  // Valores em dinheiro gravados como decimal em texto ("75.00") → "R$ 75,00"; o resto como veio.
+  const money = {'amount', 'cash_declared', 'cash_expected', 'difference', 'total', 'price', 'previous_price', 'counted',
+    'expected', 'opening_float', 'net', 'discount', 'opening_balance'};
+  String cell(String k, Object? v) => money.contains(k) && v is String && RegExp(r'^-?\d+(\.\d+)?$').hasMatch(v) ? formatMoney(v) : show(v);
+  if (changes is! Map) return [('Registro', show(changes))];
+  final m = changes.cast<String, dynamic>();
+  final rows = <(String, String)>[];
+  if (m.containsKey('before') && m.containsKey('after')) rows.add(('Antes → depois', '${show(m['before'])} → ${show(m['after'])}'));
+  for (final e in m.entries) {
+    if (rows.isNotEmpty && (e.key == 'before' || e.key == 'after')) continue;
+    rows.add((_changeKeyLabels[e.key] ?? e.key.replaceAll('_', ' '), cell(e.key, e.value)));
+  }
+  return rows;
 }

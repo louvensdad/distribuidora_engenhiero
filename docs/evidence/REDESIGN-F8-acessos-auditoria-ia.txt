@@ -1,0 +1,45 @@
+Redesign v2 — Fase 8: Acessos, auditoria e IA (bloqueios no servidor, fontes e proteção de dados) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: patrao-equipe, acessos, historico, ia (já na Fase 2), configurar-ia.
+O site (web/equipe, acessos, historico, configurar-ia) fica para a Fase 9.
+
+Telas (app do patrão):
+- Equipe (PeopleAccessScreen, refeita): "Buscar, filtrar e conferir" (nome; Todas/Ativas/Bloqueadas), cartões com
+  cargo, setor, unidade e selo (BLOQUEADA/ADMINISTRADOR), contagem "x de y pessoa(s)"; "Adicionar funcionário" (com
+  users.edit_draft) usa o cadastro de Funcionários com revisão; tocar abre o mapa. O próprio acesso não é editável.
+- Mapa de acessos (AccessEditorScreen): cabeçalho "MAPA DE ACESSOS · ESCOLHIDO A DEDO" com pessoa, cargo, unidade e
+  aplicativos liberados; árvore por módulo (efeito, escopo, alçada), campos sensíveis e aplicativos já existiam;
+  novo bloco "Prévia do acesso" (o que a pessoa poderá fazer: ✓ permitido com escopo, ✕ bloqueado, campos sensíveis
+  visíveis), calculado só do que está marcado na tela, sem abrir sessão no nome dela; salvar passa por um resumo
+  (mudanças, modelo e motivo). A lista de ações continua limitada ao que o próprio editor possui (o servidor recusa
+  elevação; versão If-Match; 412 recarrega).
+- Histórico › Movimento (AuditEventScreen): "O que mudou" legível (changeRows): antes → depois quando o registro traz os
+  dois, nomes de campos em português, dinheiro como R$; valores sensíveis continuam "•••" (mascarados no servidor);
+  o JSON fica em "Dados técnicos". Tipo "report" agora "Relatório".
+- Configurar IA (AiSettingsScreen): resumo antes de salvar — provedor, credencial (nova só com os 4 últimos
+  caracteres, ou "mantém ••••"), limite de uso e fontes permitidas (só o que cada pessoa já pode ver, conferido no
+  servidor). A chave continua testada com o provedor antes de gravar e nunca volta para o app.
+
+Emulador (APK debug, usuário patrao com 2ª etapa), docs/evidence/telas-mobile/F8-patrao-*.png: equipe (25 pessoas,
+bloqueadas marcadas), mapa-acessos (Balcão Exemplo, App Engenheiro Retirada), previa-acesso (bate com as concessões do
+banco local: caixa próprio, recebimentos, pedidos de retirada, clientes, estoque, produtos; contato operacional
+visível), historico, movimento-o-que-mudou (retorno da V25: odômetro 135, diferença R$ 0,00, entregue/a prestar
+R$ 75,00), configurar-ia, configurar-ia-revisao (nada gravado: "Corrigir"). Nenhum acesso foi alterado no emulador.
+
+Defeitos achados no emulador e corrigidos:
+- Valores em dinheiro crus no "o que mudou" ("75.00" → "R$ 75,00") e tipo "report" sem tradução.
+- Orçamento da IA no resumo como "0.00 US$" (agora "US$ 0,00"; captura anterior a essa correção).
+
+Validação:
+- flutter analyze (packages + 4 apps): No issues found!
+- flutter test: mobile-core 93/93 (acessos_f8_test.dart: 3 novos — antes/depois e campos legíveis com sensível
+  mascarado, equipe com busca e filtro, prévia do acesso); patrao_test e ai_test passam pelo resumo (nada enviado
+  antes de confirmar; resumo não mostra a chave inteira). Teste existente "sem seletor de perfil" pegou o texto
+  "entrar como" na prévia — o texto foi reescrito, o teste ficou como estava. Patrão 3, Contador 4, Entregas 6, Retirada 6.
+- Bloqueios no servidor: sem mudança de API nesta fase; a suíte do servidor não foi rodada de novo.
+
+Limitações (não alteradas nesta fase):
+- Equipe: a lista de pessoas do servidor não traz os aplicativos liberados; eles aparecem no mapa de cada pessoa.
+- Minha conta (desenho patrao-perfil): sessões e preferências não têm contrato; a tela atual mostra conta, unidade,
+  permissões e sair.
+- Configurar IA: "Modelo" e escolha de fontes não existem no contrato (o modelo é o padrão do provedor; as fontes são
+  sempre as permitidas à pessoa).

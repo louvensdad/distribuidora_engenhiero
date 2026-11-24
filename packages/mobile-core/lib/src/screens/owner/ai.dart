@@ -1,6 +1,7 @@
 import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../labels.dart' show formatDecimal;
 import '../../scope.dart';
 import '../accounting_screens.dart' show AccountingDocumentsScreen;
 import '../reports_screens.dart' show ReportsScreen, isoDate, todaySaoPaulo;
@@ -259,10 +260,23 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       const SizedBox(height: 12),
       if (_saved != null) Semantics(liveRegion: true, child: Text(_saved!, style: const TextStyle(color: EngColors.green))),
       FilledButton(
-        onPressed: _busy ? null : () => _run((api) => api.sendJson('PUT', '/api/v1/ai/settings', {
-          'provider': _provider, 'api_key': _key.text.trim().isEmpty ? null : _key.text.trim(),
-          'budget_usd': _budget.text.trim().replaceAll(',', '.'),
-        }), _key.text.trim().isEmpty ? 'Configuração salva.' : 'Chave conferida com o provedor e salva.'),
+        onPressed: _busy ? null : () async {
+          // Redesign v2 (desenho patrao-configurar-ia): resumo antes de salvar; a chave nunca aparece inteira.
+          final k = _key.text.trim();
+          final ok = await reviewSheet(context, title: 'Conferir configuração da IA', rows: [
+            ('Provedor', aiProviderLabels[_provider] ?? _provider ?? '—'),
+            ('Credencial', k.isNotEmpty ? 'nova, terminada em ${k.length > 4 ? k.substring(k.length - 4) : '••••'}'
+                : keySet ? 'mantém •••• ${s['key_hint']}' : 'nenhuma (assistente interno)'),
+            ('Limite de uso', 'US\$ ${formatDecimal(decimalText(_budget.text.trim().isEmpty ? '0' : _budget.text.trim()))} por mês'),
+            ('Fontes permitidas', 'Só os registros que cada pessoa já pode ver (conferido no servidor)'),
+          ], note: k.isEmpty ? null : 'A chave é testada com o provedor antes de salvar; se o teste falhar, nada é gravado.',
+              confirm: k.isEmpty ? 'Salvar' : 'Testar e salvar');
+          if (!ok || !mounted) return;
+          await _run((api) => api.sendJson('PUT', '/api/v1/ai/settings', {
+            'provider': _provider, 'api_key': k.isEmpty ? null : k,
+            'budget_usd': _budget.text.trim().replaceAll(',', '.'),
+          }), k.isEmpty ? 'Configuração salva.' : 'Chave conferida com o provedor e salva.');
+        },
         child: Text(_busy ? 'Conferindo…' : _key.text.trim().isEmpty ? 'Salvar' : 'Testar e salvar'),
       ),
       if (keySet)

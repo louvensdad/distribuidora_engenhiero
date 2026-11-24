@@ -49,30 +49,87 @@ class TeamHubScreen extends StatelessWidget {
   }
 }
 
-class PeopleAccessScreen extends StatelessWidget {
+/// Equipe (redesign v2, desenho patrao-equipe): "Buscar, filtrar e conferir" por nome e situação; cada pessoa em um
+/// cartão com cargo, setor, unidade e situação; tocar abre o mapa de acessos. Os aplicativos liberados aparecem no mapa
+/// (a lista do servidor não os traz). "Adicionar funcionário" usa o mesmo cadastro de Funcionários.
+class PeopleAccessScreen extends StatefulWidget {
   const PeopleAccessScreen({super.key});
+  @override
+  State<PeopleAccessScreen> createState() => _PeopleAccessScreenState();
+}
+
+class _PeopleAccessScreenState extends State<PeopleAccessScreen> {
+  String _q = '';
+  String _status = 'ALL';
+  Key _k = UniqueKey();
+
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    return JsonView(load: (api) => api.getJson('/api/v1/users'), builder: (context, d, reload) => [
-      const Text('O servidor nega tudo que não estiver concedido. A mudança vale na próxima ação da pessoa.',
-          style: TextStyle(color: EngColors.muted)),
-      for (final u in items(d))
-        RowCard(
-          title: str(u['display_name']),
-          subtitle: '${labelOf(templateLabels, str(u['role_template']))} · ${u['branch']}${u['admin'] == true ? ' · administrador' : ''}'
-              '${u['status'] == 'DISABLED' ? ' · BLOQUEADA' : ''}',
-          onTap: () async {
-            if (u['id'] == me.userId) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Você não pode alterar o próprio acesso: outro administrador precisa fazer essa mudança.')));
-              return;
-            }
-            await pushScreen(context, str(u['display_name']), AccessEditorScreen(userId: str(u['id'])));
-            reload();
-          },
-        ),
-    ]);
+    return Scaffold(
+      floatingActionButton: me.can('users.edit_draft')
+          ? FloatingActionButton.extended(
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
+              label: const Text('Adicionar funcionário'),
+              onPressed: () async {
+                final pos = await _positions(context);
+                if (!context.mounted) return;
+                final r = await openForm(context, title: 'Adicionar funcionário', fields: _employeeFields(pos, null), review: true,
+                    intro: 'A conta de acesso é criada depois, no cadastro do funcionário.',
+                    submit: (api, v, key) => api.sendJson('POST', '/api/v1/employees', v));
+                if (r != null) setState(() => _k = UniqueKey());
+              })
+          : null,
+      body: EngReadableWidth(child: JsonView(key: _k, load: (api) => api.getJson('/api/v1/users'), builder: (context, d, reload) {
+        final q = _q.trim().toLowerCase();
+        final all = items(d);
+        final shown = [
+          for (final u in all)
+            if ((_status == 'ALL' || (_status == 'DISABLED') == (u['status'] == 'DISABLED')) &&
+                (q.isEmpty || str(u['display_name']).toLowerCase().contains(q)))
+              u,
+        ];
+        return [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: EngColors.selected, borderRadius: BorderRadius.circular(EngSize.radiusPanel)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Buscar, filtrar e conferir', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.forest)),
+              const SizedBox(height: 10),
+              TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(labelText: 'Buscar nome')),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                for (final (k, l) in const [('ALL', 'Todas'), ('ACTIVE', 'Ativas'), ('DISABLED', 'Bloqueadas')])
+                  ChoiceChip(label: Text(l), selected: _status == k, onSelected: (_) => setState(() => _status = k)),
+              ]),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Text('${shown.length} de ${all.length} pessoa(s). O servidor nega tudo que não estiver concedido; a mudança vale na '
+              'próxima ação da pessoa.', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          const SizedBox(height: 8),
+          for (final u in shown)
+            EngNavCard(
+              icon: u['admin'] == true ? 'shield' : 'users',
+              pill: u['status'] == 'DISABLED' ? 'BLOQUEADA' : (u['admin'] == true ? 'ADMINISTRADOR' : null),
+              title: str(u['display_name']),
+              subtitle: '${labelOf(templateLabels, str(u['role_template']))} · ${labelOf(sectorLabels, str(u['sector']))}',
+              detail: 'Unidade ${u['branch']}',
+              onTap: () async {
+                if (u['id'] == me.userId) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('Você não pode alterar o próprio acesso: outro administrador precisa fazer essa mudança.')));
+                  return;
+                }
+                await pushScreen(context, 'Mapa de acessos', AccessEditorScreen(userId: str(u['id'])));
+                reload();
+              },
+            ),
+          if (shown.isEmpty) const EngNoticeCard(title: 'Ninguém encontrado', message: 'Nenhuma pessoa com esse filtro.'),
+          const SizedBox(height: 72),
+        ];
+      })),
+    );
   }
 }
 
@@ -248,9 +305,30 @@ class _AccessEditorScreenState extends State<AccessEditorScreen> {
     }
     final resources = matrix.keys.toList()..sort((a, b) => labelOf(resourceLabels, a).compareTo(labelOf(resourceLabels, b)));
     final changes = _changes();
+    final allowed = [
+      for (final e in _cells.entries)
+        if (e.value.effect == 'ALLOW')
+          '${labelOf(resourceLabels, e.key.substring(0, e.key.lastIndexOf('.')))} · '
+              '${labelOf(actionLabels, e.key.substring(e.key.lastIndexOf('.') + 1))} (${labelOf(scopeLabels, e.value.scope)})',
+    ]..sort();
+    final denied = [
+      for (final e in _cells.entries)
+        if (e.value.effect == 'DENY')
+          '${labelOf(resourceLabels, e.key.substring(0, e.key.lastIndexOf('.')))} · '
+              '${labelOf(actionLabels, e.key.substring(e.key.lastIndexOf('.') + 1))}',
+    ]..sort();
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text(str(u['display_name']), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-      Text('${labelOf(templateLabels, str(u['role_template']))} · ${u['branch']}', style: const TextStyle(color: EngColors.muted)),
+      // Redesign v2 (desenho patrao-acessos): pessoa → aplicativo → ação → escopo.
+      EngHeroCard(
+        eyebrow: 'MAPA DE ACESSOS · ESCOLHIDO A DEDO',
+        label: '${labelOf(templateLabels, str(u['role_template']))} · unidade ${u['branch']}',
+        value: str(u['display_name']),
+        wrapValue: true,
+        footer: _clients.isEmpty ? 'Nenhum aplicativo liberado' : [for (final c in _clients) labelOf(clientLabels, c)].join(' · '),
+      ),
+      const SizedBox(height: 8),
+      const Text('Pessoa → aplicativo → ação → escopo. Só aparece o que você mesmo pode fazer; o servidor recusa qualquer '
+          'elevação acima do seu acesso.', style: TextStyle(color: EngColors.muted, fontSize: 12)),
       if (u['admin'] == true) const Text('Administrador — acesso integral', style: TextStyle(color: EngColors.violet)),
       if (u['status'] == 'DISABLED') const Text('Conta bloqueada', style: TextStyle(color: EngColors.error, fontWeight: FontWeight.w700)),
       if (me.can('users.edit_draft'))
@@ -329,6 +407,16 @@ class _AccessEditorScreenState extends State<AccessEditorScreen> {
           title: Text(c.value),
           onChanged: canEdit ? (v) => setState(() => v == true ? (_clients..add(c.key)..sort()) : _clients.remove(c.key)) : null,
         ),
+      const SectionTitle('Prévia do acesso'),
+      const Text('O que a pessoa poderá fazer com o que está marcado acima. A prévia não abre sessão no nome dela.',
+          style: TextStyle(color: EngColors.muted, fontSize: 12)),
+      if (_template != null) Text('Modelo ${labelOf(templateLabels, _template!)}: a prévia vale depois de aplicar.'),
+      if (allowed.isEmpty) const Text('Nenhuma ação permitida.', style: TextStyle(color: EngColors.muted)),
+      for (final a in allowed) Text('✓ $a'),
+      for (final d in denied) Text('✕ $d (bloqueado)', style: const TextStyle(color: EngColors.error)),
+      if (_fields.values.any((v) => v == 'ALLOW'))
+        Text('Campos sensíveis visíveis: ${[for (final f in fieldLabels.entries) if (_fields[f.key] == 'ALLOW') f.value].join(', ')}',
+            style: const TextStyle(color: EngColors.warning)),
       if (canEdit) ...[
         const SectionTitle('Resumo antes de salvar'),
         if (_template != null) Text('Aplicar o modelo ${labelOf(templateLabels, _template!)} (substitui tudo acima).'),
@@ -339,7 +427,16 @@ class _AccessEditorScreenState extends State<AccessEditorScreen> {
         FilledButton(
           onPressed: _busy || _reason.text.trim().isEmpty || (changes.isEmpty && _template == null)
               ? null
-              : () => _save(_template != null ? {'template': _template, 'reason': _reason.text.trim()} : _payload()),
+              : () async {
+                  final ok = await reviewSheet(context, title: 'Salvar acessos de ${u['display_name']}', rows: [
+                    if (_template != null) ('Modelo', labelOf(templateLabels, _template!)),
+                    for (final (i, c) in changes.indexed) ('Mudança ${i + 1}', c),
+                    ('Motivo', _reason.text.trim()),
+                  ], note: 'Vale na próxima ação da pessoa; a mudança fica no histórico com o seu nome e o motivo.',
+                      confirm: _template != null ? 'Aplicar modelo' : 'Salvar acessos');
+                  if (!ok || !mounted) return;
+                  await _save(_template != null ? {'template': _template, 'reason': _reason.text.trim()} : _payload());
+                },
           child: Text(_busy ? 'Salvando…' : _template != null ? 'Aplicar modelo' : 'Salvar acessos'),
         ),
         if (changes.isNotEmpty)

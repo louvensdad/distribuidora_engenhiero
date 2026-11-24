@@ -43,7 +43,11 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
   servidor); Exportar com período, unidade, formato e prévia que confere a soma das categorias com o total. Conciliado
   com os dados locais (resultado, categorias, meta e PDF). Validação: mobile-core 90/90, apps verdes, telas no emulador —
   `docs/evidence/REDESIGN-F7-relatorios-metas-exportacao.txt`.
-  Próximo: Fase 8 (Acessos, auditoria e IA).
+- **Fase 8 (Acessos, auditoria e IA):** Equipe com busca e filtro; Mapa de acessos com pessoa e aplicativos, prévia
+  do acesso e resumo antes de salvar; "o que mudou" legível (antes → depois, sensível mascarado); resumo antes de salvar
+  a configuração da IA. Validação: mobile-core 93/93, apps verdes, telas no emulador —
+  `docs/evidence/REDESIGN-F8-acessos-auditoria-ia.txt`.
+  Próximo: Fase 9 (Web completo e paridade do patrão).
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

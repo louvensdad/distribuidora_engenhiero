@@ -561,6 +561,7 @@ class FilterPanel extends StatelessWidget {
 }
 
 const entityLabels = {
+  'report': 'Relatório',
   'order': 'Pedido', 'trip': 'Viagem', 'vehicle': 'Veículo', 'inventory_receipt': 'Recebimento', 'customer': 'Cliente',
   'supplier': 'Fornecedor', 'product': 'Produto', 'inventory_loss': 'Perda', 'inventory_adjustment': 'Ajuste de estoque',
   'vehicle_expense': 'Gasto de veículo', 'tax_obligation': 'Guia', 'payroll_run': 'Folha', 'expense': 'Despesa',
