@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../labels.dart';
 import '../live_changes.dart';
 import '../scope.dart';
+import '../engenheiro_app.dart' show EngTabs;
+import 'owner/kit.dart' show pushScreen;
 import 'reports_screens.dart' show isoDate, todaySaoPaulo;
 
 const orderStateLabels = {
@@ -19,6 +21,7 @@ Widget _row(String label, Widget value) => Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(children: [
         SizedBox(width: 120, child: Text(label, style: const TextStyle(color: EngColors.muted, fontSize: 13))),
+        const SizedBox(width: 12),
         Expanded(child: value),
       ]),
     );
@@ -139,9 +142,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  Widget _filters() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+  Widget _filters() => Container(
+        margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: EngColors.selected, borderRadius: BorderRadius.circular(EngSize.radiusPanel)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Buscar, filtrar e conferir', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.forest)),
+          const SizedBox(height: 10),
           TextField(
             controller: _search,
             textInputAction: TextInputAction.search,
@@ -495,7 +502,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           ),
         if (p != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 8, bottom: 12), // folga para o rótulo flutuante de Quantidade
             child: Text(price == null ? 'Sem preço nesta medida' : 'Preço vigente: ${formatMoney(price)} por ${unitLabel(unit!, '1')}',
                 style: const TextStyle(color: EngColors.muted)),
           ),
@@ -620,6 +627,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  /// Etapas do desenho "Conferir retirada", só a partir do estado do servidor. Pagamento e retirada são etapas
+  /// separadas: retirar não significa que foi pago, nem o contrário.
+  List<({String title, String detail, EngStepState state})> _steps(OrderInfo o) {
+    const separado = {'READY', 'PARTIALLY_FULFILLED', 'FULFILLED'};
+    final pago = o.paymentState == 'PAID' || o.paymentState == 'ON_ACCOUNT';
+    final retirado = o.state == 'FULFILLED';
+    EngStepState st(bool done, bool started) => done ? EngStepState.done : (started ? EngStepState.current : EngStepState.todo);
+    return [
+      (title: 'Pedido confirmado', detail: 'Estoque reservado ao salvar', state: EngStepState.done),
+      (title: 'Pagamento identificado', detail: pago
+          ? (paymentStateLabels[o.paymentState] ?? o.paymentState)
+          : o.pending != '0.00' ? 'Aguardando conferência de ${formatMoney(o.pending)}' : 'Falta ${formatMoney(o.balanceDue)}',
+        state: st(pago, o.pending != '0.00' || o.paid != '0.00')),
+      (title: 'Separação', detail: separado.contains(o.state) ? 'Pronto para retirada' : 'Separar a mercadoria do pedido',
+        state: st(separado.contains(o.state), false)),
+      (title: 'Retirada concluída', detail: retirado ? 'Mercadoria entregue ao cliente'
+          : o.state == 'PARTIALLY_FULFILLED' ? 'Entregue em parte' : 'Confirmar quando o cliente levar',
+        state: st(retirado, o.state == 'PARTIALLY_FULFILLED')),
+    ];
+  }
+
   Future<void> _fulfill() async {
     final api = EngScope.of(context).api;
     final messenger = ScaffoldMessenger.of(context);
@@ -661,6 +689,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         _row('Pagamento', Text(paymentStateLabels[o.paymentState] ?? o.paymentState,
             style: TextStyle(color: o.paymentState == 'PAID' ? EngColors.green : EngColors.violet))),
         _row('Cadastrado por', Text(o.createdByName)),
+        const SizedBox(height: 12),
+        if (o.state == 'CANCELLED')
+          const EngNoticeCard(attention: true, title: 'Pedido cancelado', message: 'O motivo e o autor estão no histórico do pedido.')
+        else
+          EngSteps(steps: _steps(o)),
         if (_uncertainMsg != null)
           Semantics(
             liveRegion: true,
@@ -807,11 +840,30 @@ class _CashScreenState extends State<CashScreen> {
           child: const Text('Abrir caixa'),
         ),
       ] else ...[
-        _row('Fundo', Text(formatMoney(s.openingFloat))),
-        _row('Recebido em dinheiro', Text(formatMoney(s.cashIn))),
-        _row('Saídas (devoluções e gastos)', Text(formatMoney(s.cashOut))),
-        _row('Esperado', Text(formatMoney(s.expected), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: EngColors.green))),
+        // Redesign v2 (desenho retirada-caixa): blocos do turno, só com valores do servidor. "Outros meios" não entram
+        // na gaveta e não há registro próprio de sangria: as retiradas de dinheiro são as saídas da gaveta.
+        const Align(alignment: Alignment.centerLeft, child: EngPill('CAIXA ABERTO')),
+        const SizedBox(height: 8),
+        _row('Fundo de abertura', Text(formatMoney(s.openingFloat))),
+        _row('Entradas em dinheiro', Text(formatMoney(s.cashIn))),
+        _row('Saídas da gaveta', Text(formatMoney(s.cashOut))),
+        const Padding(padding: EdgeInsets.only(left: 132), child: Text('Sangrias, devoluções e gastos',
+            style: TextStyle(color: EngColors.muted, fontSize: 12))),
+        const SizedBox(height: 4),
+        _row('Esperado na gaveta', Text(formatMoney(s.expected), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: EngColors.green))),
+        const SizedBox(height: 8),
+        const Text('Outros meios (Pix, cartão, transferência e a prazo) não entram na gaveta: ficam no pagamento de cada pedido.',
+            style: TextStyle(color: EngColors.muted, fontSize: 13)),
+        if (EngScope.of(context).me.can('orders.pickup.view'))
+          Align(alignment: Alignment.centerLeft, child: TextButton(
+              onPressed: () {
+                if (!EngTabs.open(context, 'pedidos')) pushScreen(context, 'Pedidos', const OrdersScreen());
+              },
+              child: const Text('Registrar recebimento num pedido'))),
         const SizedBox(height: 16),
+        const Text('Fechamento', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        const Text('Conte o dinheiro da gaveta. A diferença fica registrada e vai para conferência.',
+            style: TextStyle(color: EngColors.muted, fontSize: 13)),
         TextField(controller: _counted, keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Valor contado (R\$) *')),
         TextField(controller: _just, decoration: const InputDecoration(labelText: 'Justificativa (se houver diferença)')),

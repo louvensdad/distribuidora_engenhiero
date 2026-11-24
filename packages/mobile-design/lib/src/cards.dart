@@ -224,3 +224,60 @@ class EngNoticeCard extends StatelessWidget {
     );
   }
 }
+
+/// Situação de uma etapa em [EngSteps]. O texto diz a situação; o número e a cor só reforçam.
+enum EngStepState { done, current, todo }
+
+/// Etapas numeradas (redesign v2, ex.: "Conferir retirada"): "Sua próxima etapa" em destaque e cada etapa com a
+/// situação calculada do estado real do registro (nunca marcada sem o servidor ter confirmado).
+class EngSteps extends StatelessWidget {
+  const EngSteps({super.key, required this.steps});
+  final List<({String title, String detail, EngStepState state})> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = steps.where((s) => s.state != EngStepState.done).firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      EngNoticeCard(
+        attention: next != null,
+        title: next == null ? 'Todas as etapas concluídas' : 'Sua próxima etapa',
+        message: next?.title,
+      ),
+      const SizedBox(height: 10),
+      for (final (i, s) in steps.indexed)
+        Semantics(
+          container: true,
+          label: 'Etapa ${i + 1}: ${s.title}. ${switch (s.state) { EngStepState.done => 'Concluída', EngStepState.current => 'Em andamento', EngStepState.todo => 'Ainda não' }}. ${s.detail}',
+          excludeSemantics: true,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: EngColors.surface,
+              borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+              border: Border.all(color: s.state == EngStepState.current ? EngColors.green : EngColors.border,
+                  width: s.state == EngStepState.current ? 2 : 1),
+            ),
+            child: Row(children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle,
+                    color: s.state == EngStepState.done ? EngColors.green : EngColors.selected),
+                child: s.state == EngStepState.done
+                    ? const EngIcon('check', size: 18, color: EngColors.onPrimary)
+                    : Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700, color: EngColors.forest)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text('${switch (s.state) { EngStepState.done => 'Concluída', EngStepState.current => 'Em andamento', EngStepState.todo => 'Ainda não' }} · ${s.detail}',
+                    style: const TextStyle(color: EngColors.muted, fontSize: 13)),
+              ])),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}

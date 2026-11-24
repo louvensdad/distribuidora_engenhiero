@@ -34,10 +34,12 @@ class ApiClient {
 
   Future<ApiPage<UserSummary>> users() async => ApiPage.fromJson(await _get('/api/v1/users'), UserSummary.fromJson);
 
-  Future<ApiPage<AuditEvent>> auditEvents({String? cursor, String? actorUserId, String? clientId, int limit = 25}) async =>
+  /// [from] inclusivo e [to] exclusivo, datas no fuso comercial (AAAA-MM-DD), como o servidor espera.
+  Future<ApiPage<AuditEvent>> auditEvents({String? cursor, String? actorUserId, String? clientId, String? from, String? to,
+          int limit = 25}) async =>
       ApiPage.fromJson(
-      await _get('/api/v1/audit-events',
-          {'limit': '$limit', 'cursor': ?cursor, 'actor_user_id': ?actorUserId, 'client_id': ?clientId}),
+      await _get('/api/v1/audit-events', {'limit': '$limit', 'cursor': ?cursor, 'actor_user_id': ?actorUserId,
+          'client_id': ?clientId, 'from': ?from, 'to': ?to}),
       AuditEvent.fromJson);
 
   // ---- F03: estoque ----

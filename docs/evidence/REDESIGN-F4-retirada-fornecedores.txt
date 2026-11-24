@@ -1,0 +1,59 @@
+Redesign v2 — Fase 4: Retirada e fornecedores (pedido, pagamento, caixa e recebimento sem duplicidade) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: retirada-inicio, pedidos, novo-pedido, pedido, caixa, fornecedores,
+estoque, mais, historico.
+
+Abas do app Retirada (apps/mobile-counter/lib/main.dart): Meu turno, Pedidos, Meu caixa, Receber fornecedor, Mais.
+Atendimento e Consulta de estoque foram para o Mais. Atalho "Novo atendimento" no Meu turno (decisão do responsável,
+24/11/2026). Cada aba depende só de capacidades devolvidas pelo servidor.
+
+Telas:
+- Meu turno (CounterShiftScreen, novo): Novo pedido (orders.pickup.create), Novo atendimento (customers.view), caixa do
+  turno (aberto/fechado, fundo, entradas, saídas, esperado), pedidos Reservado/Pronto e recebimentos do dia — cada
+  bloco com a própria permissão; nada calculado no aparelho além de contar o que o servidor devolveu.
+- Mais (CounterMoreScreen, novo): Atendimento, Consulta de estoque, Meus registros e Minha conta.
+- Pedidos: painel "Buscar, filtrar e conferir".
+- Pedido: etapas do desenho "Conferir retirada" (EngSteps, novo em mobile-design) a partir do estado do servidor:
+  confirmado, pagamento identificado, separação, retirada concluída. Pagar e retirar são etapas separadas.
+- Novo pedido: já tinha "Revisar pedido" (Fase 3); sem mudança.
+- Meu caixa: blocos Fundo de abertura, Entradas em dinheiro, Saídas da gaveta, Esperado e Fechamento; aviso de que
+  outros meios (Pix, cartão, transferência, a prazo) não entram na gaveta; atalho para registrar recebimento no pedido.
+- Receber fornecedor: etapa "Conferir diferenças" antes de salvar (declarada, conferida e diferença por produto, em
+  milésimos inteiros, sem double); nada é enviado na conferência.
+- Consulta de estoque: já mostrava físico, reservado, disponível e perdas; sem mudança.
+- Meus registros: filtro de período no servidor (Hoje, 7 dias, 30 dias, Todos; from inclusivo, to exclusivo, fuso
+  comercial) e "Ver registro". O item só aparece no Mais com audit.view: lista e detalhe exigem essa permissão no
+  servidor e não existe endpoint de registros próprios para o balcão.
+
+Sem duplicidade: pagamento e caixa continuam com chave de idempotência (mesma chave na nova tentativa após queda —
+retirada_test.dart); a conferência do recebimento não envia nada.
+
+Validação:
+- flutter analyze (mobile-api, mobile-design, mobile-core, 4 apps): No issues found!
+- flutter test: mobile-core 79/79 (retirada_f4_test.dart: 3 novos — caixa só com valores do servidor; período do
+  histórico enviado como from/to e "Todos" sem filtro; Meus registros só com audit.view); inventory_test com a etapa "Conferir diferenças" (conferir não
+  envia; 9 aceitas − 10 previstas = −1); orders_test e retirada_test rolam até o campo de dinheiro (o cartão de etapas
+  ocupa a parte de cima) e voltam ao topo antes de conferir a situação. design 48, api 6, counter 6 (abas por função,
+  atalho e Mais), delivery 6, owner 3, accountant 3.
+
+Emulador (APK debug, pilha local, 24/11/2026), docs/evidence/telas-mobile/F4-retirada-*.png:
+- balcao: meu-turno (caixa aberto + pedido #80), novo-pedido, novo-pedido-revisar, pedido-etapas (#80 criado pelo
+  servidor: 2 dúzias × R$ 7,50 = R$ 15,00), pedido-pago-troco (R$ 20,00 apresentados → troco R$ 5,00 do servidor;
+  entradas do caixa de R$ 75,00 para R$ 90,00), pedidos, meu-caixa, mais.
+- recebimento: recebedor-turno (só Meu turno, Receber fornecedor e Mais), receber-fornecedor (custo "oculto"),
+  conferir-diferencas (10 declaradas, 9 conferidas, −1; nada enviado), recebimento-rascunho (servidor gravou −1).
+- Concessões extras locais do balcão (orders.pickup.confirm, own_cash.*, payments.*) reaplicadas no banco local:
+  o E2E do mapa de acessos as revoga.
+
+Defeitos achados no emulador e corrigidos:
+- "Meus registros" no Mais levava o balcão a "Sem permissão" (o servidor exige audit.view): agora o item só aparece
+  com a permissão (teste novo em retirada_f4_test.dart).
+- Meu caixa: rótulo das saídas quebrava em 4 linhas e "Esperado na gaveta" encostava no valor (rótulo curto com
+  legenda e folga de 12 px entre rótulo e valor).
+- Novo pedido: "Preço vigente" encostava no rótulo flutuante de Quantidade (folga de 12 px).
+- Conferir diferenças: diferença sem unidade (agora "−1 dúzias"); a captura é anterior a essa correção.
+
+Limitações (não alteradas nesta fase):
+- Sangria: o servidor não tem registro próprio; aparece somada nas saídas da gaveta.
+- "Outros meios" não têm soma por sessão de caixa no contrato; ficam no pagamento de cada pedido.
+- "Meus registros" exige audit.view (lista e detalhe); sem endpoint de registros próprios, o balcão não tem o histórico
+  no app. Precisa de contrato novo na API.

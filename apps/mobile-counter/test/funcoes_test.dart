@@ -59,30 +59,43 @@ const balconista = ['customers.view', 'orders.pickup.view', 'orders.pickup.creat
 const recebedor = ['suppliers.view', 'inventory.receipts.view', 'inventory.receipts.create', 'inventory.stock.view'];
 
 void main() {
-  testWidgets('balconista: atendimento, pedidos, estoque e caixa — sem fornecedores', (tester) async {
+  testWidgets('balconista: Meu turno, Pedidos, Meu caixa e Mais — sem receber fornecedor; atalho Novo atendimento', (tester) async {
     await _open(tester, _me('BALCAO', balconista), const Size(400, 860));
     final nav = find.byType(NavigationBar);
-    for (final t in ['Atendimento', 'Pedidos', 'Estoque', 'Caixa']) {
+    for (final t in ['Meu turno', 'Pedidos', 'Meu caixa', 'Mais']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsOneWidget);
     }
-    expect(find.descendant(of: nav, matching: find.text('Fornecedores')), findsNothing);
+    expect(find.descendant(of: nav, matching: find.text('Receber fornecedor')), findsNothing);
+    expect(find.text('Novo atendimento'), findsOneWidget); // Atendimento saiu das abas (ADR-036)
+    expect(find.text('Novo pedido'), findsOneWidget);
+    await tester.tap(find.descendant(of: nav, matching: find.text('Mais')));
+    await tester.pumpAndSettle();
+    expect(find.text('Atendimento'), findsOneWidget);
+    expect(find.text('Consulta de estoque'), findsOneWidget);
   });
 
-  testWidgets('recebedor no mesmo app: fornecedores e estoque — sem pedidos, caixa ou atendimento', (tester) async {
+  testWidgets('recebedor no mesmo app: Meu turno, Receber fornecedor e Mais — sem pedidos, caixa ou atendimento', (tester) async {
     await _open(tester, _me('RECEBIMENTO', recebedor), const Size(400, 860));
     final nav = find.byType(NavigationBar);
-    expect(find.descendant(of: nav, matching: find.text('Fornecedores')), findsOneWidget);
-    expect(find.descendant(of: nav, matching: find.text('Estoque')), findsOneWidget);
-    for (final t in ['Pedidos', 'Caixa', 'Atendimento']) {
+    for (final t in ['Meu turno', 'Receber fornecedor', 'Mais']) {
+      expect(find.descendant(of: nav, matching: find.text(t)), findsOneWidget);
+    }
+    for (final t in ['Pedidos', 'Meu caixa']) {
       expect(find.descendant(of: nav, matching: find.text(t)), findsNothing);
     }
+    expect(find.text('Novo atendimento'), findsNothing);
+    expect(find.text('Novo pedido'), findsNothing);
+    await tester.tap(find.descendant(of: nav, matching: find.text('Mais')));
+    await tester.pumpAndSettle();
+    expect(find.text('Atendimento'), findsNothing);
+    expect(find.text('Consulta de estoque'), findsOneWidget);
   });
 
   testWidgets('tablet (1280×800): trilho lateral com as funções do balcão', (tester) async {
     await _open(tester, _me('BALCAO', balconista), const Size(1280, 800));
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Caixa')), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Meu caixa')), findsOneWidget);
   });
 
   test('sem seletor de perfil, de patrão ou de contador no app (a função vem só do servidor)', () {

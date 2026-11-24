@@ -60,6 +60,9 @@ void main() {
         return j(404, {});
       })),
     );
+    tester.view.physicalSize = const Size(1080, 2400); // celular em pé: o pedido tem etapas e caixa na mesma tela
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(EngenheiroApp(config: balcao(), session: session));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar com segurança'));
@@ -67,6 +70,7 @@ void main() {
     expect(find.text('#1047 Ana Santos'), findsOneWidget);
     await tester.tap(find.text('#1047 Ana Santos'));
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), find.byType(ListView).last, const Offset(0, -300));
     await tester.enterText(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), '100,00');
     await tester.dragUntilVisible(find.text('Registrar recebimento'), find.byType(ListView).last, const Offset(0, -300));
     await tester.tap(find.text('Registrar recebimento'));
@@ -109,6 +113,9 @@ void main() {
         return j(404, {});
       })),
     );
+    tester.view.physicalSize = const Size(1080, 2400); // celular em pé: o pedido tem etapas e caixa na mesma tela
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(EngenheiroApp(config: balcao(), session: session));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar com segurança'));
@@ -152,6 +159,9 @@ void main() {
         return j(404, {});
       })),
     );
+    tester.view.physicalSize = const Size(1080, 2400); // celular em pé: o pedido tem etapas e caixa na mesma tela
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(EngenheiroApp(config: balcao(), session: session));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar com segurança'));

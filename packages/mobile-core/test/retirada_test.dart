@@ -51,6 +51,7 @@ void main() {
     await _enter(tester, s);
     await tester.tap(find.text('#1047 Ana Santos'));
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), find.byType(ListView).last, const Offset(0, -300));
     await tester.enterText(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), '100,00');
     await tester.dragUntilVisible(find.text('Registrar recebimento'), find.byType(ListView).last, const Offset(0, -300));
     await tester.tap(find.text('Registrar recebimento'));
@@ -58,6 +59,8 @@ void main() {
     expect(find.textContaining('Não sabemos se o recebimento foi registrado'), findsOneWidget);
     expect(find.textContaining('não entregue a mercadoria nem devolva troco'), findsOneWidget);
     expect(find.text('Troco a entregar'), findsNothing); // nenhum troco "inventado" no aparelho
+    await tester.drag(find.byType(ListView).last, const Offset(0, 3000)); // volta ao topo do pedido
+    await tester.pumpAndSettle();
     expect(find.text('Não pago'), findsOneWidget); // situação continua a última vinda do servidor
     // Conexão volta: nova tentativa usa a mesma chave (o servidor não duplica).
     await tester.dragUntilVisible(find.text('Registrar recebimento'), find.byType(ListView).last, const Offset(0, -300));
@@ -84,11 +87,14 @@ void main() {
     await _enter(tester, s);
     await tester.tap(find.text('#1047 Ana Santos'));
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), find.byType(ListView).last, const Offset(0, -300));
     await tester.enterText(find.widgetWithText(TextField, 'Dinheiro apresentado (R\$) *'), '75,00');
     await tester.dragUntilVisible(find.text('Registrar recebimento'), find.byType(ListView).last, const Offset(0, -300));
     await tester.tap(find.text('Registrar recebimento'));
     await tester.pumpAndSettle();
     expect(find.textContaining('A situação abaixo é a do servidor agora'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, 3000)); // volta ao topo do pedido
+    await tester.pumpAndSettle();
     expect(find.text('Pago'), findsWidgets);
     expect(find.text('Não pago'), findsNothing);
     expect(find.text('Registrar recebimento'), findsNothing);
@@ -114,7 +120,9 @@ void main() {
     await tester.tap(find.text('Carregar mais'));
     await tester.pumpAndSettle();
     expect(find.text('#1046 Feira Fictícia'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('2 pedido(s) — fim da lista'), find.byType(ListView).last, const Offset(0, -300));
     expect(find.text('2 pedido(s) — fim da lista'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('Todos'), find.byType(ListView).last, const Offset(0, 300));
     await tester.tap(find.text('Todos'));
     await tester.pumpAndSettle();
     expect(calls.last.queryParameters.containsKey('from'), isFalse);

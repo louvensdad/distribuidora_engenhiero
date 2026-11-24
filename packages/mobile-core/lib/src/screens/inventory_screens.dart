@@ -485,6 +485,61 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
     }
   }
 
+  /// Quantidade digitada em milésimos (exato, sem double); nulo se vazia ou inválida.
+  static BigInt? _milli(String typed) {
+    final t = decimalText(typed);
+    final m = RegExp(r'^(\d+)(?:\.(\d{1,3}))?$').firstMatch(t);
+    if (m == null) return null;
+    return BigInt.parse(m.group(1)!) * BigInt.from(1000) + BigInt.parse((m.group(2) ?? '').padRight(3, '0'));
+  }
+
+  static String _fmtMilli(BigInt v) {
+    final neg = v.isNegative;
+    final a = v.abs();
+    final i = a ~/ BigInt.from(1000);
+    final f = (a % BigInt.from(1000)).toString().padLeft(3, '0').replaceAll(RegExp(r'0+$'), '');
+    return '${neg ? '−' : ''}$i${f.isEmpty ? '' : ',$f'}';
+  }
+
+  /// Redesign v2 (desenho retirada-fornecedores): "Conferir diferenças" antes de enviar. Nada é salvo nesta etapa;
+  /// a diferença oficial é a que o servidor registra.
+  Future<void> _review() async {
+    final supplier = _suppliers?.where((x) => x.id == _supplierId).firstOrNull?.name;
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (d) => SafeArea(
+        child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Conferir diferenças', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+          const Text('Nada foi enviado ainda.', style: TextStyle(color: EngColors.muted)),
+          const SizedBox(height: 8),
+          _kv('Fornecedor', Text(supplier ?? '—')),
+          _kv('Documento', Text(_doc.text.trim().isEmpty ? '—' : _doc.text.trim())),
+          for (final l in _lines)
+            Builder(builder: (_) {
+              final p = _products?.where((x) => x.id == l.productId).firstOrNull;
+              final unit = l.unit.isEmpty ? p?.baseUnit : l.unit;
+              final e = _milli(l.expected.text);
+              final r = _milli(l.received.text);
+              final diff = e == null || r == null ? null : r - e;
+              return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p?.name ?? 'Produto não escolhido', style: const TextStyle(fontWeight: FontWeight.w700)),
+                _kv('Declarada', Text(e == null ? '—' : '${_fmtMilli(e)} ${unit == null ? '' : unitLabel(unit)}')),
+                _kv('Conferida', Text(r == null ? '—' : '${_fmtMilli(r)} ${unit == null ? '' : unitLabel(unit)}')),
+                _kv('Diferença', Text(diff == null ? 'sem quantidade declarada' : diff == BigInt.zero ? 'nenhuma' : '${_fmtMilli(diff)} ${unit == null ? '' : unitLabel(unit)}'.trim(),
+                    style: TextStyle(fontWeight: FontWeight.w700,
+                        color: diff == null || diff == BigInt.zero ? EngColors.text : EngColors.warning))),
+              ])));
+            }),
+          const SizedBox(height: 4),
+          const Text('A diferença fica registrada; o estoque não é completado para fechar o documento.',
+              style: TextStyle(color: EngColors.muted, fontSize: 12)),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar rascunho')),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Corrigir')),
+        ]))));
+    if (ok == true) await _save();
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
@@ -532,7 +587,7 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
               child: Text(_error!.isNetwork ? 'Sem conexão. Nada foi salvo; tente de novo — o envio não será duplicado.' : _error!.message,
                   style: const TextStyle(color: EngColors.error)))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Salvando…' : 'Salvar rascunho')),
+        FilledButton(onPressed: _busy ? null : _review, child: Text(_busy ? 'Salvando…' : 'Conferir diferenças')),
         const SizedBox(height: 8),
         Text('Conferente: ${me.displayName}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
       ]);

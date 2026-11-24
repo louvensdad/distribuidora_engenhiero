@@ -3,8 +3,13 @@ import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 import '../labels.dart';
 import '../scope.dart';
+import 'owner/central.dart' show AuditEventScreen;
+import 'owner/kit.dart' show pushScreen;
+import 'reports_screens.dart' show isoDate, todaySaoPaulo;
 
 /// Histórico com ator real e horário do servidor; opcionalmente só um app de origem (Central do patrão).
+/// Redesign v2 (desenho retirada-historico): filtro de período feito pelo servidor (`from`/`to`), e "Ver registro"
+/// só para quem tem `audit.view` (o servidor exige essa permissão no detalhe).
 class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key, this.clientId, this.emptyMessage});
   final String? clientId;
@@ -19,6 +24,17 @@ class _ActivityScreenState extends State<ActivityScreen> {
   ApiException? _error;
   bool _more = false;
 
+  /// Dias para trás a partir de hoje (fuso comercial); nulo = sem filtro de período.
+  int? _days;
+  static const _periods = <(String, int?)>[('Hoje', 0), ('7 dias', 6), ('30 dias', 29), ('Todos', null)];
+
+  ({String? from, String? to}) get _range {
+    final d = _days;
+    if (d == null) return (from: null, to: null);
+    final today = todaySaoPaulo();
+    return (from: isoDate(today.subtract(Duration(days: d))), to: isoDate(today.add(const Duration(days: 1))));
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -31,7 +47,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
       _error = null;
     });
     try {
-      final p = await EngScope.of(context).api.auditEvents(clientId: widget.clientId);
+      final r = _range;
+      final p = await EngScope.of(context).api.auditEvents(clientId: widget.clientId, from: r.from, to: r.to);
       if (mounted) {
         setState(() {
           _items = p.items;
@@ -46,7 +63,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
   Future<void> _loadMore() async {
     setState(() => _more = true);
     try {
-      final p = await EngScope.of(context).api.auditEvents(clientId: widget.clientId, cursor: _cursor);
+      final r = _range;
+      final p = await EngScope.of(context).api.auditEvents(clientId: widget.clientId, cursor: _cursor, from: r.from, to: r.to);
       setState(() {
         _items = [...?_items, ...p.items];
         _cursor = p.nextCursor;
@@ -63,21 +81,37 @@ class _ActivityScreenState extends State<ActivityScreen> {
       return ErrorStateView(message: _error!.message, requestId: _error!.requestId, offline: _error!.isNetwork, onRetry: _load);
     }
     final items = _items;
-    if (items == null) return const LoadingState();
-    if (items.isEmpty) return EmptyState(title: 'Nenhum movimento', message: widget.emptyMessage);
+    final filters = Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final (label, days) in _periods)
+        ChoiceChip(label: Text(label), selected: _days == days, onSelected: (_) {
+          if (_days == days) return;
+          _days = days;
+          _load();
+        }),
+    ]);
+    if (items == null) return Column(children: [Padding(padding: const EdgeInsets.all(16), child: filters), const Expanded(child: LoadingState())]);
+    if (items.isEmpty) {
+      return Column(children: [
+        Padding(padding: const EdgeInsets.all(16), child: filters),
+        Expanded(child: EmptyState(title: 'Nenhum movimento', message: _days == null ? widget.emptyMessage : 'Nada neste período.')),
+      ]);
+    }
+    final canOpen = EngScope.of(context).me.can('audit.view');
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
-        itemCount: items.length + (_cursor != null ? 1 : 0),
-        separatorBuilder: (_, _) => const Divider(height: 16),
+        itemCount: 1 + items.length + (_cursor != null ? 1 : 0),
+        separatorBuilder: (_, i) => i == 0 ? const SizedBox(height: 8) : const Divider(height: 16),
         itemBuilder: (context, i) {
+          if (i == 0) return filters;
+          i -= 1;
           if (i == items.length) {
             return OutlinedButton(onPressed: _more ? null : _loadMore, child: Text(_more ? 'Carregando…' : 'Carregar mais'));
           }
           final e = items[i];
           final denied = e.result != 'SUCCESS';
-          return Semantics(
+          final row = Semantics(
             container: true,
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
@@ -100,7 +134,13 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   ].join(' · '), style: const TextStyle(color: EngColors.muted, fontSize: 13)),
                 ]),
               ),
+              if (canOpen) const Padding(padding: EdgeInsets.only(left: 8), child: EngIcon('arrow', size: 18, color: EngColors.muted)),
             ]),
+          );
+          if (!canOpen) return row;
+          return InkWell(
+            onTap: () => pushScreen(context, 'Movimento', AuditEventScreen(id: e.id)),
+            child: ConstrainedBox(constraints: const BoxConstraints(minHeight: EngSize.touchTarget), child: row),
           );
         },
       ),

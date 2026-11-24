@@ -28,7 +28,10 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
   formulários, Caixas de turno no app (antes só no site), cadastro com histórico, Novo lançamento, despesas por
   categoria. Corrigidos: subcategorias em branco e estados do pedido crus no app do patrão.
   Validação: mobile-core 76/76 (10 novos), analyze limpo, telas no emulador — `docs/evidence/REDESIGN-F3-operacao-financeiro.txt`.
-  Próximo: Fase 4 (Retirada e fornecedores) — decisões em aberto: atalho "Novo atendimento" no Meu turno.
+- **Fase 4 (Retirada e fornecedores):** abas Meu turno, Pedidos, Meu caixa, Receber fornecedor e Mais; atalho
+  "Novo atendimento" no Meu turno; etapas do pedido; "Conferir diferenças" no recebimento; caixa em blocos; período
+  em Meus registros. Validação: mobile-core 79/79, apps verdes, analyze limpo, telas no emulador — `docs/evidence/REDESIGN-F4-retirada-fornecedores.txt`.
+  Próximo: Fase 5 (Entregas e frota) — em aberto: "Pedidos" no lugar de "Minha viagem" para a coordenação.
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

@@ -102,7 +102,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Prevista'), '10');
     await tester.enterText(find.widgetWithText(TextField, 'Aceita *'), '9');
-    await tester.dragUntilVisible(find.text('Salvar rascunho'), find.byType(ListView).last, const Offset(0, -300));
+    await tester.dragUntilVisible(find.text('Conferir diferenças'), find.byType(ListView).last, const Offset(0, -300));
+    await tester.tap(find.text('Conferir diferenças'));
+    await tester.pumpAndSettle();
+    expect(posted, isNull); // conferir não envia
+    expect(find.textContaining('−1'), findsOneWidget); // 9 aceitas − 10 previstas
     await tester.tap(find.text('Salvar rascunho'));
     await tester.pumpAndSettle();
 
@@ -114,7 +118,7 @@ void main() {
     // Detalhe: diferença registrada e custo oculto.
     expect(find.text('Rascunho — aguardando conferência'), findsOneWidget);
     expect(find.text('9 feixes (= 27 dúzias)'), findsOneWidget);
-    expect(find.text('−1'), findsOneWidget);
+    expect(find.textContaining('−1'), findsOneWidget);
     expect(find.text('oculto'), findsWidgets);
     expect(find.text('Confirmar entrada'), findsNothing); // sem inventory.receipts.confirm
     // Anexo: foto enviada em multipart e listada.
