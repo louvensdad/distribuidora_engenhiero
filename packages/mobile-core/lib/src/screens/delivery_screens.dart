@@ -6,7 +6,7 @@ import '../labels.dart';
 import '../scope.dart';
 import 'orders_screens.dart' show paymentStateLabels;
 import 'inventory_screens.dart' show attachmentPicker;
-import 'owner/kit.dart' show brDate;
+import 'owner/kit.dart' show brDate, reviewSheet;
 
 const tripStateLabels = {
   'DRAFT': 'Rascunho', 'ASSIGNED': 'Atribuída', 'DEPARTED': 'Em rota', 'RETURNED': 'Retornou', 'RECONCILED': 'Conferida',
@@ -50,34 +50,6 @@ Widget _formError(ApiException? e) => e == null || e.fieldErrors.isNotEmpty
             style: const TextStyle(color: EngColors.error))));
 
 const _hidden = Text('oculto', style: TextStyle(color: EngColors.muted, fontStyle: FontStyle.italic));
-
-/// Redesign v2 (desenhos de Entregas): resumo antes de gravar. Nada é enviado aqui; devolve true só se a pessoa
-/// confirmar. A validação oficial continua no servidor (erros voltam ao campo).
-Future<bool> _review(BuildContext context, {required String title, required List<(String, String)> rows, String? note,
-    required String confirm}) async =>
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (d) => SafeArea(child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-          const Text('Nada foi enviado ainda.', style: TextStyle(color: EngColors.muted)),
-          const SizedBox(height: 8),
-          for (final (k, v) in rows) _row(k, Text(v.trim().isEmpty ? '—' : v, style: const TextStyle(fontWeight: FontWeight.w600))),
-          if (note != null) ...[
-            const SizedBox(height: 10),
-            Text(note, style: const TextStyle(color: EngColors.muted, fontSize: 12)),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(confirm)),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Corrigir')),
-        ]),
-      )),
-    ) ==
-    true;
 
 /// Etapas do desenho "Minha viagem", só a partir do estado do servidor. A carga é conferida na revisão da saída;
 /// retorno e prestação vão juntos ao servidor, e a prestação só fica concluída quando a conferência a aceita.
@@ -298,7 +270,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             const SizedBox(height: 8),
             FilledButton(
                 onPressed: _busy ? null : () async {
-                  final ok = await _review(context, title: 'Conferir carga', rows: [
+                  final ok = await reviewSheet(context, title: 'Conferir carga', rows: [
                     ('Veículo', '${t.vehicleModel ?? ''} ${t.plate ?? ''}'),
                     if (t.load != null && t.capacityUnit != null)
                       ('Carga', '${formatDecimal(t.load)} de ${formatQty(t.capacity ?? '0', t.capacityUnit!)}'),
@@ -334,7 +306,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                     ? null
                     : () async {
                         final failed = t.stops.where((s) => s.state == 'FAILED' || s.state == 'PARTIAL').length;
-                        final ok = await _review(context, title: 'Revisar prestação', rows: [
+                        final ok = await reviewSheet(context, title: 'Revisar prestação', rows: [
                           ('Odômetro de chegada', _odo.text.trim().isEmpty ? '' : '${_odo.text.trim()} km'),
                           ('Pedidos concluídos', '${t.stops.where((s) => s.state == 'DELIVERED').length} de ${t.stops.length}'),
                           ('Devoluções e ocorrências', failed == 0 ? 'nenhuma' : '$failed parada(s)'),
@@ -582,7 +554,7 @@ class _StopScreenState extends State<StopScreen> {
         for (final f in _evidence) Text('Anexado: $f', style: const TextStyle(color: EngColors.green)),
         const SizedBox(height: 12),
         FilledButton(onPressed: _busy ? null : () async {
-          final ok = await _review(context, title: 'Conferir dados', rows: [
+          final ok = await reviewSheet(context, title: 'Conferir dados', rows: [
             ('Pedido', '#${o.number} ${o.customerName}'),
             ('Quem recebeu', _recipient.text.trim()),
             for (final l in o.lines) (l.productName, '${_qty[l.lineNo]!.text.trim()} ${unitLabel(l.unit)}'),
@@ -624,7 +596,7 @@ class _StopScreenState extends State<StopScreen> {
         TextField(controller: _desc, decoration: InputDecoration(labelText: 'O que aconteceu *', errorText: _fe(_incidentError, 'description'))),
         const SizedBox(height: 8),
         OutlinedButton(onPressed: _busy ? null : () async {
-          final ok = await _review(context, title: 'Revisar ocorrência', rows: [
+          final ok = await reviewSheet(context, title: 'Revisar ocorrência', rows: [
             ('Pedido', '#${o.number} ${o.customerName}'),
             ('Motivo', labelOf(incidentKindLabels, _kind)),
             ('Pedido ao escritório', const {'RESCHEDULE': 'Reagendar', 'RETURN': 'Devolver', 'NONE': 'Sem pedido'}[_action] ?? _action),
@@ -806,7 +778,7 @@ class _FuelScreenState extends State<FuelScreen> {
         ),
         const SizedBox(height: 16),
         FilledButton(onPressed: _busy ? null : () async {
-          final ok = await _review(context, title: 'Conferir custo', rows: [
+          final ok = await reviewSheet(context, title: 'Conferir custo', rows: [
             ('Veículo', v.plate),
             ('Odômetro', _odo.text.trim().isEmpty ? '' : '${_odo.text.trim()} km'),
             ('Litros', _liters.text.trim()),

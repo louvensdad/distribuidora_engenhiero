@@ -36,7 +36,10 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
   de saída, entrega, ocorrência, prestação e abastecimento. Validação: mobile-core 83/83, apps verdes, telas no
   emulador (V25 de ponta a ponta) — `docs/evidence/REDESIGN-F5-entregas-frota.txt`.
   Achado para a API: o motorista não vê o troco da entrega (resposta sem o pagamento).
-  Próximo: Fase 6 (Contador).
+- **Fase 6 (Contador):** Minha agenda (rotina contábil e quatro cartões), Guias e impostos (busca e filtro), Folha
+  (descontos e líquido), Notas fiscais e Mais (Documentos); resumo antes de salvar guia, enviar guia e enviar folha.
+  Validação: mobile-core 87/87, apps verdes, telas no emulador — `docs/evidence/REDESIGN-F6-contador.txt`.
+  Próximo: Fase 7 (Relatórios, metas e exportação).
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

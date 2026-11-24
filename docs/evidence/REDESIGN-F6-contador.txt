@@ -1,0 +1,46 @@
+Redesign v2 — Fase 6: Contador (guias, folha, notas e documentos rastreáveis) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: contador-inicio, impostos, guia, folha, notas, nota, documentos,
+atividade, mais.
+
+Abas do app Contador (apps/mobile-accountant/lib/main.dart): Minha agenda, Guias e impostos, Folha, Notas fiscais e
+Mais (rótulos curtos na barra: Agenda, Guias, Folha, Notas, Mais). Documentos foi para o Mais. Cada aba depende só de
+capacidades do servidor; sem dashboard, vendas, lucro ou saldo (teste existente mantido).
+
+Telas:
+- Minha agenda: cartão "ROTINA CONTÁBIL" com o total de pendências (soma do que o servidor devolveu) e quatro
+  cartões — guias próximas do vencimento (ordenadas, vencidas em destaque), folha em preparação, notas pendentes e
+  documentos solicitados —, cada um só com a própria permissão; "Preparar guia".
+- Guias e impostos: "Buscar, filtrar e conferir" (tributo, descrição ou competência; Todas/Pendentes) e cartões com
+  situação, tributo, competência, valor e vencimento.
+- Preparar guia: "Conferir guia" antes de salvar o rascunho (datas em dd/mm/aaaa quando completas).
+- Guia: "Enviar para aprovação" passa por um resumo com os arquivos; sem arquivo, o resumo avisa que o envio será
+  recusado (o servidor continua sendo quem recusa).
+- Folha: cartões com proventos, benefícios, descontos, líquido e encargos do servidor; "Enviar ao patrão" passa por
+  "Conferir folha" (competência, pessoas, proventos, descontos, líquido, encargos, custo total).
+- Notas fiscais: sem mudança de fluxo (emissão BLOQUEADA — provedor NÃO CONFIGURADO, já visível).
+- Mais: Documentos, Minha atividade (só com audit.view) e Minha conta.
+- Resumo antes de gravar (reviewSheet) passou para o kit comum (owner/kit.dart) e é usado por Entregas e Contador.
+
+Emulador (APK debug, pilha local, 24/11/2026), docs/evidence/telas-mobile/F6-contador-*.png, usuário contador:
+agenda (4 pendências: DAS 11/2026 vencida, DAS 12/2026 nova, folha 10/2026, nota #68), guias, conferir-guia,
+guia-rascunho (servidor gravou; histórico "Preparou guia — Contador Exemplo, App Engenheiro Contábil"),
+enviar-aprovacao-revisao (Arquivos: nenhum + aviso), envio-recusado-sem-arquivo (servidor recusou: "Anexe o arquivo
+da guia antes de enviar."), folha, conferir-folha (não enviada: "Corrigir" para não mudar os dados locais), notas, mais.
+
+Defeitos achados no emulador e corrigidos:
+- Erro do servidor mostrava o nome técnico do campo ("attachments: Arquivo da guia obrigatório").
+- Folha sem descontos nem líquido no cartão (o desenho pede os dois).
+- Texto do campo de busca de guias cortado em 360 dp; "guia(s) vencida(s)" repetido no destaque e no aviso.
+- Datas digitadas no formato AAAA-MM no resumo da guia.
+
+Validação:
+- flutter analyze (packages + 4 apps): No issues found!
+- flutter test: mobile-core 87/87 (contador_f6_test.dart: 4 novos — filtro de guias, agenda "Tudo em dia", Mais por
+  permissão, folha só enviada ao confirmar); accounting_test e contabil_test refeitos com a revisão (conferir não
+  envia; agenda por cartões, sem chamar o que não pode ver); app Contador 4 (abas do desenho e Documentos no Mais),
+  Entregas 6, Retirada 6, Patrão 3.
+
+Limitações (não alteradas nesta fase):
+- "Ajuda" e "Preferências" do Mais: sem conteúdo nem contrato; não foram criados.
+- "Minha atividade" exige audit.view (igual à Retirada e às Entregas).
+- Notas: preparação e conferência funcionam; emissão/XML dependem do provedor fiscal (NÃO CONFIGURADO).

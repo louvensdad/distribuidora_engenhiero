@@ -4,7 +4,7 @@ import 'package:engenheiro_core/engenheiro_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'accounting_test.dart' show file, login, pdf, tax;
+import 'accounting_test.dart' show confirmSheet, file, login, pdf, tax;
 import 'app_test.dart' show j;
 
 /// F13 — app Contábil: decisão do patrão volta ao contador com histórico, guia devolvida é corrigida, folha devolvida é
@@ -73,6 +73,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Valor (R\$) *'), '870,00');
     await tester.tap(find.text('Salvar correção'));
     await tester.pumpAndSettle();
+    await confirmSheet(tester, 'Salvar correção');
     final upd = posts.first;
     expect(upd.url.path, '/api/v1/tax-obligations/g1/draft');
     expect(upd.headers['If-Match'], '"3"');
@@ -81,6 +82,7 @@ void main() {
     await scrollTo(tester, find.text('Enviar para aprovação'));
     await tester.tap(find.text('Enviar para aprovação'));
     await tester.pumpAndSettle();
+    await confirmSheet(tester, 'Enviar para aprovação');
     expect(posts[1].headers['If-Match'], '"4"');
     expect(find.text('Aguardando aprovação do patrão'), findsOneWidget);
   });
@@ -107,13 +109,16 @@ void main() {
     });
     expect(paths, isNot(contains('/api/v1/payroll-runs')));
     expect(paths, isNot(contains('/api/v1/document-requests')));
-    expect(find.text('1 guia(s) vencida(s) sem pagamento registrado.'), findsOneWidget);
+    // Redesign v2: rotina contábil em destaque e cartões por assunto.
+    expect(find.text('Guias próximas do vencimento'), findsOneWidget);
+    expect(find.text('1 guia(s) vencida(s)'), findsOneWidget);
     expect(find.textContaining('VENCIDA em 20/01/2020'), findsOneWidget);
     expect(find.textContaining('ISS'), findsNothing); // paga sai da agenda
-    final das = tester.getTopLeft(find.textContaining('Guia DAS')).dy;
-    final icms = tester.getTopLeft(find.textContaining('Guia ICMS')).dy;
-    expect(das, lessThan(icms)); // por vencimento
-    expect(find.text('Rejeitada'), findsOneWidget);
+    final guias = tester.widget<Text>(find.textContaining('VENCIDA em 20/01/2020')).data!;
+    expect(guias.indexOf('DAS'), lessThan(guias.indexOf('ICMS'))); // por vencimento
+    expect(find.textContaining('Rejeitada'), findsOneWidget);
+    expect(find.text('Folha em preparação'), findsNothing); // sem payroll.view
+    expect(find.text('Documentos solicitados'), findsNothing); // sem documents.view
     expect(find.textContaining('Autorizada'), findsNothing);
     // Nada de saldo, lucro ou vendas totais na agenda.
     expect(find.textContaining('Saldo'), findsNothing);

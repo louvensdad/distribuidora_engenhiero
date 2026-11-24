@@ -40,6 +40,14 @@ Future<void> login(WidgetTester tester, Widget Function(BuildContext) screen, Li
   await tester.pumpAndSettle();
 }
 
+/// Redesign v2: confirma a folha de revisão (o envio só acontece aqui).
+Future<void> confirmSheet(WidgetTester tester, String label) async {
+  final b = find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(FilledButton, label));
+  await tester.ensureVisible(b);
+  await tester.tap(b);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('contador: prepara guia, anexa o PDF real e envia para aprovação; não vê pagar', (tester) async {
     accountingFilePicker = ({required List<String> extensions}) async => (name: 'guia.pdf', bytes: pdf, mime: 'application/pdf');
@@ -72,6 +80,9 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Valor (R\$) *'), '850,00');
     await tester.tap(find.text('Salvar rascunho'));
     await tester.pumpAndSettle();
+    expect(posts, isEmpty); // redesign v2: a conferência não envia nada
+    expect(find.text('Conferir guia'), findsOneWidget);
+    await confirmSheet(tester, 'Salvar rascunho');
     final create = posts.first as http.Request;
     expect(jsonDecode(create.body), {'kind': 'DAS', 'description': 'Simples Nacional', 'competence': '2026-11',
       'due_date': '2026-12-20', 'amount': '850.00'});
@@ -86,6 +97,8 @@ void main() {
     expect(find.text('guia.pdf — ok'), findsOneWidget);
     await tester.tap(find.text('Enviar para aprovação'));
     await tester.pumpAndSettle();
+    expect(posts, hasLength(2));
+    await confirmSheet(tester, 'Enviar para aprovação');
     expect((posts[2] as http.Request).headers['If-Match'], '"1"');
     expect(find.text('Aguardando aprovação do patrão'), findsOneWidget);
     expect(find.textContaining('Registrar pagamento'), findsNothing);

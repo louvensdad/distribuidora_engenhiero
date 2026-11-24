@@ -578,3 +578,31 @@ const genericStateLabels = {
   'DISABLED': 'Bloqueado', 'MAINTENANCE': 'Em manutenção', 'DRAFT': 'Rascunho', 'SUBMITTED': 'Aguardando aprovação',
   'RETURNED': 'Devolvida', 'ON_LEAVE': 'Afastado', 'TERMINATED': 'Desligado',
 };
+
+/// Redesign v2 (todos os apps): resumo antes de gravar. Nada é enviado aqui; devolve true só se a pessoa confirmar.
+/// A validação oficial continua no servidor (os erros voltam ao campo).
+Future<bool> reviewSheet(BuildContext context, {required String title, required List<(String, String)> rows, String? note,
+    required String confirm}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (d) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+          const Text('Nada foi enviado ainda.', style: TextStyle(color: EngColors.muted)),
+          const SizedBox(height: 8),
+          for (final (k, v) in rows) KV(k, v.trim().isEmpty ? '—' : v, strong: true),
+          if (note != null) ...[
+            const SizedBox(height: 10),
+            Text(note, style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(confirm)),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Corrigir')),
+        ]),
+      )),
+    ) ==
+    true;

@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../labels.dart';
 import '../scope.dart';
 import 'reports_screens.dart' show isoDate, todaySaoPaulo;
+import '../engenheiro_app.dart' show AccountScreen, EngTabs;
+import 'activity_screen.dart';
+import 'owner/kit.dart' show pushScreen, pushRaw, reviewSheet;
 
 /// Escolha de arquivo (PDF, imagem, CSV). Substituível em teste. O servidor confere o conteúdo de novo.
 typedef PickedFile = ({String name, Uint8List bytes, String mime});
@@ -44,6 +47,26 @@ const docKindLabels = {'GUIA': 'Guia', 'COMPROVANTE': 'Comprovante', 'FOLHA': 'F
 
 String _month(String ym) => ym.split('-').reversed.join('/');
 String _date(String iso) => iso.split('-').reversed.join('/');
+
+/// Datas digitadas (AAAA-MM ou AAAA-MM-DD) no formato brasileiro só quando completas; senão como foram digitadas.
+String _typedDate(String typed) {
+  final t = typed.trim();
+  return RegExp(r'^\d{4}-\d{2}(-\d{2})?$').hasMatch(t) ? _date(t) : t;
+}
+
+/// Redesign v2 (desenho contador-folha): resumo da folha antes de enviar ao patrão, só com os totais do servidor.
+Future<bool> _reviewPayroll(BuildContext context, PayrollRunInfo r) {
+  final t = r.totals;
+  return reviewSheet(context, title: 'Conferir folha', rows: [
+    ('Competência', _month(r.competence)),
+    ('Pessoas', '${t['people']}'),
+    ('Proventos', formatMoney(t['earnings'] as String?)),
+    ('Descontos', formatMoney(t['deductions'] as String?)),
+    ('Líquido', formatMoney(t['net_pay'] as String?)),
+    ('Encargos', formatMoney(t['employer_charges'] as String?)),
+    ('Custo total', formatMoney(t['company_cost'] as String?)),
+  ], note: 'O patrão aprova ou devolve com motivo; o pagamento é registrado por ele.', confirm: 'Enviar ao patrão');
+}
 
 Future<bool?> _push(BuildContext context, Widget child) {
   final s = EngScope.of(context);
@@ -160,7 +183,7 @@ Future<String?> _askReason(BuildContext context, {required String title, require
 Widget _err(ApiException? e) => e == null
     ? const SizedBox.shrink()
     : Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true, child: Text(
-        e.fieldErrors.isEmpty ? e.message : [e.message, for (final f in e.fieldErrors) '${f.field}: ${f.message}'].join('\n'),
+        e.fieldErrors.isEmpty ? e.message : [e.message, for (final f in e.fieldErrors) if (f.message != e.message) f.message].join('\n'),
         style: const TextStyle(color: EngColors.error))));
 
 /// Lista que carrega da API com estados de carregando/erro/vazio e "puxar para atualizar".
@@ -233,66 +256,103 @@ class AccountantAgendaScreen extends StatelessWidget {
         final pendingRuns = d.runs.where((r) => r.state != 'PAID' && r.state != 'CANCELLED').toList();
         final openReq = d.requests.where((r) => r.state == 'OPEN').toList();
         final invoices = d.invoices.where((n) => const ['DRAFT', 'REJECTED', 'UNCERTAIN'].contains(n.state)).toList();
-        if (pendingTaxes.isEmpty && pendingRuns.isEmpty && openReq.isEmpty && invoices.isEmpty) {
-          return ListView(children: const [SizedBox(height: 120), EmptyState(title: 'Nada pendente na agenda')]);
-        }
         final overdue = pendingTaxes.where((t) => t.overdueOn(today)).length;
+        final total = pendingTaxes.length + pendingRuns.length + openReq.length + invoices.length;
+        void go(String tab, String title, Widget screen) {
+          if (!EngTabs.open(context, tab)) pushScreen(context, title, screen);
+        }
+
+        // Redesign v2 (desenho contador-inicio): rotina contábil e quatro cartões, só com o que o servidor libera.
         return ListView(padding: const EdgeInsets.all(16), children: [
+          EngHeroCard(
+            eyebrow: 'ROTINA CONTÁBIL',
+            label: 'Prazos e documentos',
+            value: total == 0 ? 'Tudo em dia' : '$total pendência(s)',
+            wrapValue: true,
+          ),
+          const SizedBox(height: 12),
           if (overdue > 0)
-            Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('$overdue guia(s) vencida(s) sem pagamento registrado.',
-                style: const TextStyle(color: EngColors.error, fontWeight: FontWeight.w700)))),
-          for (final t in pendingTaxes)
-            Card(child: ListTile(
-              title: Text('Guia ${t.kind} ${_month(t.competence)} · ${formatMoney(t.amount)}'),
-              subtitle: Text('${labelOf(taxStepLabels, t.state)} · ${t.overdueOn(today) ? 'VENCIDA em' : 'vence'} ${_date(t.dueDate)}',
-                  style: t.overdueOn(today) ? const TextStyle(color: EngColors.error) : null),
+            EngNoticeCard(attention: true, title: '$overdue guia(s) vencida(s)', message: 'Sem pagamento registrado pelo patrão.',
+                onTap: () => go('guias', 'Guias e impostos', const TaxesScreen())),
+          if (me.can('taxes.view'))
+            EngNavCard(
+              icon: 'tax',
+              title: 'Guias próximas do vencimento',
+              subtitle: pendingTaxes.isEmpty ? 'Nenhuma guia pendente' : '${pendingTaxes.length} guia(s) pendente(s)',
+              detail: pendingTaxes.isEmpty
+                  ? null
+                  : [
+                      for (final t in pendingTaxes.take(3))
+                        '${t.kind} ${_month(t.competence)} · ${formatMoney(t.amount)} · '
+                            '${t.overdueOn(today) ? 'VENCIDA em' : 'vence'} ${_date(t.dueDate)}',
+                    ].join('\n'),
+              onTap: () => go('guias', 'Guias e impostos', const TaxesScreen()),
+            ),
+          if (me.can('payroll.view'))
+            EngNavCard(
+              icon: 'wallet',
+              title: 'Folha em preparação',
+              subtitle: pendingRuns.isEmpty ? 'Nenhuma folha em andamento' : '${pendingRuns.length} folha(s)',
+              detail: pendingRuns.isEmpty
+                  ? null
+                  : [for (final r in pendingRuns.take(3)) '${r.description} ${_month(r.competence)} · ${labelOf(taxStepLabels, r.state)}'].join('\n'),
+              onTap: () => go('folha', 'Folha', const PayrollScreen()),
+            ),
+          if (me.can('invoices.view'))
+            EngNavCard(
+              icon: 'invoice',
+              title: 'Notas pendentes',
+              subtitle: invoices.isEmpty ? 'Nenhuma nota a conferir' : '${invoices.length} nota(s)',
+              detail: invoices.isEmpty
+                  ? null
+                  : [for (final n in invoices.take(3)) '#${n.orderNumber} ${n.customerName} · ${labelOf(invoiceStateLabels, n.state)}'].join('\n'),
+              onTap: () => go('notas', 'Notas fiscais', const InvoicesScreen()),
+            ),
+          if (me.can('documents.view'))
+            EngNavCard(
+              icon: 'document',
+              title: 'Documentos solicitados',
+              subtitle: openReq.isEmpty ? 'Nenhum pedido aberto' : '${openReq.length} pedido(s) aberto(s)',
+              detail: openReq.isEmpty
+                  ? null
+                  : [
+                      for (final q in openReq.take(3))
+                        [q.title, if (q.dueDate != null) 'até ${_date(q.dueDate!)}'].join(' · '),
+                    ].join('\n'),
               onTap: () async {
-                await _push(context, TaxDetailScreen(id: t.id));
+                await pushScreen(context, 'Documentos', const AccountingDocumentsScreen());
                 reload();
               },
-            )),
-          for (final r in pendingRuns)
-            Card(child: ListTile(
-              title: Text('${r.description} ${_month(r.competence)}'),
-              subtitle: Text(labelOf(taxStepLabels, r.state), style: r.state == 'RETURNED' ? const TextStyle(color: EngColors.error) : null),
-              onTap: () async {
-                await _push(context, PayrollDetailScreen(id: r.id));
-                reload();
-              },
-            )),
-          for (final n in invoices)
-            Card(child: ListTile(
-              title: Text('Nota do pedido #${n.orderNumber} · ${n.customerName}'),
-              subtitle: Text(labelOf(invoiceStateLabels, n.state),
-                  style: TextStyle(color: n.state == 'REJECTED' ? EngColors.error : n.state == 'UNCERTAIN' ? EngColors.warning : null)),
-            )),
-          for (final q in openReq)
-            Card(child: ListTile(
-              title: Text('Documento solicitado: ${q.title}'),
-              subtitle: Text([
-                if (q.requestedFromName != null) 'Pedido a ${q.requestedFromName}',
-                if (q.dueDate != null) 'até ${_date(q.dueDate!)}',
-                if (q.requestedFromName == null && q.dueDate == null) 'Aberto',
-              ].join(' · ')),
-              onTap: me.can('documents.attach')
-                  ? () async {
-                      await _push(context, FulfillRequestScreen(request: q));
-                      reload();
-                    }
-                  : null,
-            )),
+            ),
+          if (me.can('taxes.create')) ...[
+            const SizedBox(height: 4),
+            FilledButton(onPressed: () async {
+              await _push(context, const TaxFormScreen());
+              reload();
+            }, child: const Text('Preparar guia')),
+          ],
         ]);
       },
     );
   }
 }
 
-/// Guias (C02/C04): lista e "Preparar guia".
-class TaxesScreen extends StatelessWidget {
+/// Guias e impostos (C02/C04; desenho contador-impostos): "Buscar, filtrar e conferir" sobre o que o servidor devolveu,
+/// cartões com tributo, competência, vencimento, valor e situação, e "Preparar guia".
+class TaxesScreen extends StatefulWidget {
   const TaxesScreen({super.key});
+  @override
+  State<TaxesScreen> createState() => _TaxesScreenState();
+}
+
+class _TaxesScreenState extends State<TaxesScreen> {
+  String _q = '';
+  bool _openOnly = false;
+
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
+    final today = isoDate(todaySaoPaulo());
     return Scaffold(
       floatingActionButton: me.can('taxes.create')
           ? FloatingActionButton.extended(
@@ -304,19 +364,51 @@ class TaxesScreen extends StatelessWidget {
       body: EngReadableWidth(child: _Loader<List<TaxInfo>>(
         load: (api) => api.taxes(),
         empty: (d) => d.isEmpty,
-        builder: (context, items, reload) => items.isEmpty
-            ? ListView(children: const [SizedBox(height: 120), EmptyState(title: 'Nenhuma guia')])
-            : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
-                for (final t in items)
-                  Card(child: ListTile(
-                    title: Text('${t.kind} · ${_month(t.competence)} · ${formatMoney(t.amount)}'),
-                    subtitle: Text('${labelOf(taxStepLabels, t.state)} · vence ${_date(t.dueDate)}'),
-                    onTap: () async {
-                      await _push(context, TaxDetailScreen(id: t.id));
-                      reload();
-                    },
-                  )),
+        builder: (context, all, reload) {
+          final q = _q.trim().toLowerCase();
+          final items = [
+            for (final t in all)
+              if ((!_openOnly || (t.state != 'PAID' && t.state != 'CANCELLED')) &&
+                  (q.isEmpty || '${t.kind} ${t.description} ${_month(t.competence)}'.toLowerCase().contains(q)))
+                t,
+          ];
+          return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: EngColors.selected, borderRadius: BorderRadius.circular(EngSize.radiusPanel)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('Buscar, filtrar e conferir', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.forest)),
+                const SizedBox(height: 10),
+                TextField(
+                  onChanged: (v) => setState(() => _q = v),
+                  decoration: const InputDecoration(labelText: 'Buscar tributo ou competência'),
+                ),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, children: [
+                  ChoiceChip(label: const Text('Todas'), selected: !_openOnly, onSelected: (_) => setState(() => _openOnly = false)),
+                  ChoiceChip(label: const Text('Pendentes'), selected: _openOnly, onSelected: (_) => setState(() => _openOnly = true)),
+                ]),
               ]),
+            ),
+            const SizedBox(height: 12),
+            if (all.isEmpty)
+              const EmptyState(title: 'Nenhuma guia')
+            else if (items.isEmpty)
+              const EngNoticeCard(title: 'Nada encontrado', message: 'Nenhuma guia com esse filtro.'),
+            for (final t in items)
+              EngNavCard(
+                icon: 'tax',
+                pill: labelOf(taxStepLabels, t.state).toUpperCase(),
+                title: '${t.kind} · ${_month(t.competence)}',
+                subtitle: '${formatMoney(t.amount)} · ${t.overdueOn(today) ? 'VENCIDA em' : 'vence'} ${_date(t.dueDate)}',
+                detail: t.description,
+                onTap: () async {
+                  await _push(context, TaxDetailScreen(id: t.id));
+                  reload();
+                },
+              ),
+          ]);
+        },
       )),
     );
   }
@@ -407,8 +499,18 @@ class _TaxFormScreenState extends State<TaxFormScreen> {
               decoration: InputDecoration(labelText: 'Valor (R\$) *', errorText: _fe(_error, 'amount'))),
           TextField(controller: _notes, decoration: const InputDecoration(labelText: 'Observação')),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _busy ? null : _save,
-              child: Text(_busy ? 'Salvando…' : widget.existing == null ? 'Salvar rascunho' : 'Salvar correção')),
+          FilledButton(onPressed: _busy ? null : () async {
+            final label = widget.existing == null ? 'Salvar rascunho' : 'Salvar correção';
+            final ok = await reviewSheet(context, title: 'Conferir guia', rows: [
+              ('Tipo de tributo', _kind),
+              ('Descrição', _desc.text.trim()),
+              ('Competência', _typedDate(_comp.text)),
+              ('Vencimento', _typedDate(_due.text)),
+              ('Valor', _amount.text.trim().isEmpty ? '' : 'R\$ ${_amount.text.trim()}'),
+              ('Observação', _notes.text.trim()),
+            ], note: 'Fica como rascunho: o arquivo da guia é anexado depois, e só então ela vai para aprovação.', confirm: label);
+            if (ok && mounted) await _save();
+          }, child: Text(_busy ? 'Salvando…' : widget.existing == null ? 'Salvar rascunho' : 'Salvar correção')),
           if (_error != null && _error!.fieldErrors.isEmpty) _err(_error),
         ])),
       );
@@ -519,7 +621,19 @@ class _TaxDetailScreenState extends State<TaxDetailScreen> {
         ],
         if (editable && me.can('taxes.request')) ...[
           const SizedBox(height: 8),
-          FilledButton(onPressed: _busy ? null : _submit, child: const Text('Enviar para aprovação')),
+          FilledButton(onPressed: _busy ? null : () async {
+            final ok = await reviewSheet(context, title: 'Enviar para aprovação', rows: [
+              ('Tributo', t.kind),
+              ('Competência', _month(t.competence)),
+              ('Vencimento', _date(t.dueDate)),
+              ('Valor', formatMoney(t.amount)),
+              ('Arquivos', t.attachments.isEmpty ? 'nenhum' : [for (final d in t.attachments) d.fileName].join(', ')),
+            ], note: t.attachments.isEmpty
+                ? 'Sem o arquivo da guia o envio é recusado: anexe a guia primeiro.'
+                : 'O patrão aprova e registra o pagamento; o app do contador não acessa a conta bancária.',
+                confirm: 'Enviar para aprovação');
+            if (ok && mounted) await _submit();
+          }, child: const Text('Enviar para aprovação')),
         ],
         if (t.state == 'APPROVED')
           const Text('O pagamento é registrado pelo patrão; a guia continua pendente até lá.', style: TextStyle(color: EngColors.muted)),
@@ -623,7 +737,8 @@ class _RunCard extends StatelessWidget {
       Text('${run.description} · ${_month(run.competence)}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
       Text(labelOf(taxStepLabels, run.state)),
       Text('Proventos ${formatMoney(t['earnings'] as String?)} · Benefícios ${formatMoney(t['benefits'] as String?)} · '
-          'Encargos ${formatMoney(t['employer_charges'] as String?)}'),
+          'Descontos ${formatMoney(t['deductions'] as String?)}'),
+      Text('Líquido ${formatMoney(t['net_pay'] as String?)} · Encargos ${formatMoney(t['employer_charges'] as String?)}'),
       Text('Custo total ${formatMoney(t['company_cost'] as String?)} · ${t['people']} pessoa(s)',
           style: const TextStyle(fontWeight: FontWeight.w700)),
       if (!run.individualVisible)
@@ -633,6 +748,7 @@ class _RunCard extends StatelessWidget {
         Padding(padding: const EdgeInsets.only(top: 8), child: FilledButton(
           onPressed: () async {
             final messenger = ScaffoldMessenger.of(context);
+            if (!await _reviewPayroll(context, run) || !context.mounted) return;
             try {
               await EngScope.of(context).api.submitPayroll(id: run.id, version: run.version);
               messenger.showSnackBar(const SnackBar(content: Text('Folha enviada ao patrão.')));
@@ -728,7 +844,10 @@ class _PayrollDetailScreenState extends State<PayrollDetailScreen> {
           const Text('Valores por pessoa: só com permissão individual do dono.', style: TextStyle(color: EngColors.muted, fontSize: 12)),
         if (open && me.can('payroll.request'))
           Padding(padding: const EdgeInsets.only(top: 12), child: FilledButton(
-            onPressed: _busy ? null : () => _act((api) => api.submitPayroll(id: r.id, version: r.version), 'Folha enviada ao patrão.'),
+            onPressed: _busy ? null : () async {
+              if (!await _reviewPayroll(context, r) || !mounted) return;
+              await _act((api) => api.submitPayroll(id: r.id, version: r.version), 'Folha enviada ao patrão.');
+            },
             child: const Text('Enviar ao patrão'),
           )),
         if (open && me.can('payroll.create'))
@@ -1189,5 +1308,25 @@ class _InvoiceCardState extends State<_InvoiceCard> {
         )),
       _err(_error),
     ])));
+  }
+}
+
+/// "Mais" do app Contador (desenho contador-mais): Documentos e a própria atividade saem das abas; cada item com a
+/// própria permissão. "Ajuda" e "Preferências" não têm conteúdo nem contrato e não foram criados.
+class AccountantMoreScreen extends StatelessWidget {
+  const AccountantMoreScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final me = EngScope.of(context).me;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      if (me.can('documents.view'))
+        EngNavCard(icon: 'document', title: 'Documentos', subtitle: 'Tipo, competência, versões, responsável e pedidos',
+            onTap: () => pushScreen(context, 'Documentos', const AccountingDocumentsScreen())),
+      if (me.can('audit.view'))
+        EngNavCard(icon: 'history', title: 'Minha atividade', subtitle: 'Guias, folhas, notas e documentos que você registrou',
+            onTap: () => pushScreen(context, 'Minha atividade', const ActivityScreen())),
+      EngNavCard(icon: 'shield', title: 'Minha conta', subtitle: '${me.displayName} · o que você pode fazer e sair',
+          onTap: () => pushRaw(context, const AccountScreen())),
+    ]);
   }
 }
