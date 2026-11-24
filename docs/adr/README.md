@@ -40,3 +40,4 @@ ou de provedores; mudanças exigem novo ADR com o modelo `docs/especificacao/tem
 | ADR-032 | IA com DeepSeek (revê D13) e distribuição dos apps por APK direto assinado pela empresa, sem loja (revê D07); iOS configurado sem publicação | ADOTADA | Ver `ADR-032.md` |
 | ADR-033 | Solicitação de desconto fora da alçada (aprovada por outra pessoa com alçada, antes de qualquer pagamento) e atualização automática das telas por marca de alteração a cada 3 s | ADOTADA (p95 2,51 s na homologação) | Ver `ADR-033.md` |
 | ADR-034 | Chave e orçamento da IA cadastrados pelo dono (testada, cifrada, nunca devolvida) e assistente interno que responde sem IA externa, com as mesmas consultas e permissões | ADOTADA | Ver `ADR-034.md` |
+| ADR-035 | Tela de login com a cara da Distribuidora (pt-BR) e "Entrar com Google" que só liga a conta existente pelo e-mail, sempre com código do autenticador depois | ADOTADA (cliente OAuth do Google: responsável) | Ver `ADR-035.md` |

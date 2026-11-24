@@ -1,0 +1,30 @@
+# ADR-035: tela de login da Distribuidora e Google com 2ª etapa (24/11/2026)
+
+$ infra/keycloak/configurar-login.sh local
+tema de login 'engenheiro' (pt-BR) aplicado
+Entrar com Google: NÃO CONFIGURADO (sem ~/.config/engenheiro/google-oidc.env) — botão não aparece
+URI de redirecionamento para cadastrar no Google Cloud: http://localhost:8180/realms/engenheiro/broker/google/endpoint
+
+$ python3 -I infra/local/e2e_login_google.py   (provedor de teste no lugar do Google; mesmos fluxos)
+PASS tela de login mostra o botão do provedor (dono)
+PASS depois do provedor, o IdP pediu o código do autenticador (2ª etapa)
+PASS login pelo provedor concluído
+PASS sessão é a do patrão (admin=True)
+PASS conta do provedor ligada ao usuário patrão existente
+PASS tela de login mostra o botão do provedor (estranho)
+PASS conta sem usuário recusada: Esta conta do Google não está ligada a nenhum usuário da Distribuidora. Peça ao dono para cadastrar o seu e-mail.
+PASS nenhum usuário criado pelo provedor
+PASS usuário e senha do patrão também pedem o código
+limpeza: provedor de teste removido; e-mail do patrão restaurado
+RESULTADO: PASS
+
+$ infra/keycloak/configurar-login.sh homologacao   (Keycloak recriado com o tema montado; dados no PostgreSQL)
+tema de login 'engenheiro' (pt-BR) aplicado
+Entrar com Google: NÃO CONFIGURADO (sem ~/.config/engenheiro/google-oidc.env) — botão não aparece
+URI de redirecionamento para cadastrar no Google Cloud: https://login.homolog.localtest.me:8443/realms/engenheiro/broker/google/endpoint
+
+$ python3 -I infra/homologacao/fumaca.py
+  ✓ logout aponta ao IdP
+  ✓ depois do logout a API recusa (HTTP 401)
+  ✓ conta do IdP sem vínculo no banco não entra (HTTP 403)
+RESULTADO: PASS

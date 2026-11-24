@@ -10,6 +10,7 @@ import urllib.parse, urllib.request
 
 API = os.environ.get("ENGENHEIRO_API", "http://localhost:8081")
 SENHA = os.environ["ENGENHEIRO_SENHA_LOCAL"]
+TOTP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../apps/web-admin/e2e/.auth/totp-patrao.txt")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -76,8 +77,13 @@ def login(username):
             s, h, page = call(op, h["Location"])
         elif s == 200 and 'name="totpSecret"' in page:
             secret = html.unescape(re.search(r'name="totpSecret"[^>]*value="([^"]+)"', page).group(1))
+            fd = os.open(TOTP_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            os.write(fd, secret.encode()); os.close(fd)
             s, h, page = call(op, form_action(page), {"totp": totp(secret), "totpSecret": secret,
                                                       "userLabel": "e2e-local", "mode": ""})
+        elif s == 200 and 'name="otp"' in page:  # autenticador já cadastrado: código da próxima janela
+            time.sleep(30 - time.time() % 30 + 1)
+            s, h, page = call(op, form_action(page), {"otp": totp(open(TOTP_FILE).read().strip()), "login": "Entrar"})
         else:
             titulo = re.search(r"<title>([^<]*)", page)
             erro = re.search(r'id="input-error[^>]*>\s*([^<]+)', page)
@@ -92,35 +98,40 @@ def cookie(jar, name):
 
 
 
-op, jar, s, loc = login("patrao")
-print(f"patrao: callback HTTP {s} -> {loc}")
-sess = cookie(jar, "ENGENHEIRO_SESSION")
-print(f"cookie de sessão: HttpOnly={sess.has_nonstandard_attr('HttpOnly')} "
-           f"SameSite={sess.get_nonstandard_attr('SameSite')}")
-api_cookies = [c for c in jar if not c.path.startswith("/realms/")]  # os do Keycloak são do IdP
-print("cookies da API: " + ", ".join(c.name for c in api_cookies)
-      + " | algum contém JWT: " + str(any(c.value.startswith("eyJ") for c in api_cookies)))
-s, _, body = call(op, API + "/api/v1/me/capabilities")
-me = json.loads(body)
-print(f"GET /api/v1/me/capabilities: HTTP {s} client={me['client_id']} admin={me['admin']} "
-           f"empresa='{me['organization']['name']}' capacidades={len(me['capabilities'])}")
-s, _, body = call(op, API + "/bff/session")
-print(f"GET /bff/session: HTTP {s} {body}")
-xsrf = cookie(jar, "XSRF-TOKEN").value
-alvo = "/api/v1/users/0193a000-0000-7000-8000-000000000a06/access-policy"
-s, h, body = call(op, API + alvo)
-etag = h.get("ETag")
-payload = json.dumps({"template": "MOTORISTA", "reason": "e2e local: reaplicar modelo"})
-s1, _, _ = call(op, API + alvo, payload, {"If-Match": etag})
-s2, _, _ = call(op, API + alvo, payload, {"If-Match": etag, "X-XSRF-TOKEN": xsrf})
-print(f"POST access-policy sem CSRF: HTTP {s1} | com CSRF: HTTP {s2}")
-s, _, body = call(op, API + "/bff/logout", "{}", {"X-XSRF-TOKEN": xsrf})
-print(f"POST /bff/logout: HTTP {s} logout_url aponta ao Keycloak="
-           f"{json.loads(body)['logout_url'].startswith('http://localhost:8180/realms/engenheiro/')}")
-s, _, _ = call(op, API + "/api/v1/me/capabilities")
-print(f"após logout /api/v1/me/capabilities: HTTP {s}")
+def main():
+    op, jar, s, loc = login("patrao")
+    print(f"patrao: callback HTTP {s} -> {loc}")
+    sess = cookie(jar, "ENGENHEIRO_SESSION")
+    print(f"cookie de sessão: HttpOnly={sess.has_nonstandard_attr('HttpOnly')} "
+               f"SameSite={sess.get_nonstandard_attr('SameSite')}")
+    api_cookies = [c for c in jar if not c.path.startswith("/realms/")]  # os do Keycloak são do IdP
+    print("cookies da API: " + ", ".join(c.name for c in api_cookies)
+          + " | algum contém JWT: " + str(any(c.value.startswith("eyJ") for c in api_cookies)))
+    s, _, body = call(op, API + "/api/v1/me/capabilities")
+    me = json.loads(body)
+    print(f"GET /api/v1/me/capabilities: HTTP {s} client={me['client_id']} admin={me['admin']} "
+               f"empresa='{me['organization']['name']}' capacidades={len(me['capabilities'])}")
+    s, _, body = call(op, API + "/bff/session")
+    print(f"GET /bff/session: HTTP {s} {body}")
+    xsrf = cookie(jar, "XSRF-TOKEN").value
+    alvo = "/api/v1/users/0193a000-0000-7000-8000-000000000a06/access-policy"
+    s, h, body = call(op, API + alvo)
+    etag = h.get("ETag")
+    payload = json.dumps({"template": "MOTORISTA", "reason": "e2e local: reaplicar modelo"})
+    s1, _, _ = call(op, API + alvo, payload, {"If-Match": etag})
+    s2, _, _ = call(op, API + alvo, payload, {"If-Match": etag, "X-XSRF-TOKEN": xsrf})
+    print(f"POST access-policy sem CSRF: HTTP {s1} | com CSRF: HTTP {s2}")
+    s, _, body = call(op, API + "/bff/logout", "{}", {"X-XSRF-TOKEN": xsrf})
+    print(f"POST /bff/logout: HTTP {s} logout_url aponta ao Keycloak="
+               f"{json.loads(body)['logout_url'].startswith('http://localhost:8180/realms/engenheiro/')}")
+    s, _, _ = call(op, API + "/api/v1/me/capabilities")
+    print(f"após logout /api/v1/me/capabilities: HTTP {s}")
 
-op, jar, s, loc = login("contador")
-s, _, body = call(op, API + "/api/v1/me/capabilities")
-print(f"contador no site do patrão: HTTP {s} {json.loads(body)['code']}")
+    op, jar, s, loc = login("contador")
+    s, _, body = call(op, API + "/api/v1/me/capabilities")
+    print(f"contador no site do patrão: HTTP {s} {json.loads(body)['code']}")
 
+
+
+if __name__ == "__main__":
+    main()

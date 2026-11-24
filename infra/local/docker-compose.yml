@@ -27,6 +27,7 @@ services:
       - "127.0.0.1:8180:8180"
     volumes:
       - ./keycloak/engenheiro-realm.json:/opt/keycloak/data/import/engenheiro-realm.json:ro
+      - ../keycloak/tema/engenheiro:/opt/keycloak/themes/engenheiro:ro   # tela de login da Distribuidora
 
 volumes:
   pgdata:

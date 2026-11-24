@@ -6,6 +6,16 @@ Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
 Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (chamada real com DeepSeek provada na homologação — ADR-032; orçamento de produção: responsável) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
 
+## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
+
+Pedido do responsável: o patrão entrar com login social e senha de 2 fatores, sem a tela padrão do Keycloak.
+- Tema `engenheiro` no IdP (pt-BR, cores do site, botão "Entrar com Google" em cima), aplicado no local e na
+  homologação (`infra/keycloak/configurar-login.sh`; Keycloak da homologação recriado com o tema montado).
+- Google: só liga a conta já existente pelo e-mail; sem conta, recusa; depois do Google, sempre o código do
+  autenticador. NÃO CONFIGURADO até existir o cliente OAuth do Google da empresa (`~/.config/engenheiro/google-oidc.env`).
+Validação: `e2e_login_google.py` (provedor de teste com os mesmos fluxos) 9/9 PASS, `e2e_login_web.py` PASS,
+fumaça da homologação PASS — `docs/evidence/F17-login-google-2fa.txt`, telas `F17-login-google.png`/`F17-login-codigo.png`.
+
 ## IA: chave pelo sistema e assistente interno (24/11/2026, ADR-034)
 
 Pedido do responsável: colocar a chave da IA pela própria gestão e, sem chave, ter um chat interno que entenda e ajude.

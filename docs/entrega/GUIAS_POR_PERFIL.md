@@ -12,8 +12,21 @@ toque em tentar de novo (o sistema não duplica).
 
 ## Dono (site + app Patrão)
 
-**Entrar:** site no endereço da empresa, ou app **Engenheiro Patrão**. Senha + código do autenticador (TOTP) no
-celular do dono.
+**Entrar:** site no endereço da empresa, ou app **Engenheiro Patrão**. Duas formas, sempre com o código de 6 dígitos
+do autenticador do celular (Google Authenticator ou Microsoft Authenticator) depois:
+- **Entrar com Google** (quando configurado): toque no botão branco, escolha a sua conta Google e digite o código.
+  Só funciona com o e-mail Google cadastrado para o dono — outra conta Google é recusada.
+- **Usuário e senha**, e o código.
+Na primeira vez o sistema mostra um código QR: no autenticador, toque em "+" e leia o QR. Depois disso, só o código.
+
+**Ligar o "Entrar com Google" (técnico, uma vez — ADR-035):**
+1. No Google Cloud Console da empresa: APIs e serviços → Tela de consentimento OAuth (tipo Externo, nome da empresa)
+   → Credenciais → Criar ID do cliente OAuth → **Aplicativo da Web**. Em "URIs de redirecionamento autorizados",
+   cole a URI que o passo 3 imprime (ex.: `https://login.<domínio>/realms/engenheiro/broker/google/endpoint`).
+2. Grave o ID e a chave secreta em `~/.config/engenheiro/google-oidc.env` (permissão 600), fora do repositório:
+   `GOOGLE_CLIENT_ID=...` e `GOOGLE_CLIENT_SECRET=...`.
+3. `infra/keycloak/configurar-login.sh <local|homologacao> --email-patrao <conta Google do dono>`.
+Sem o arquivo, o botão não aparece (NÃO CONFIGURADO) e o login segue com usuário, senha e código.
 
 **Entregar acesso a um funcionário (feito uma vez por pessoa):**
 1. Site → **Equipe → Cargos**: confira os cargos (Balconista, Recebedor, Coordenador de entregas, Motorista,
