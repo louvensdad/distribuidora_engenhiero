@@ -103,7 +103,7 @@ class EntryScreen extends StatelessWidget {
                 ],
                 FilledButton.icon(
                   onPressed: busy ? null : s.session.signIn,
-                  icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const EngIcon('shield', size: 20, color: EngColors.background),
+                  icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const EngIcon('shield', size: 20, color: EngColors.onPrimary),
                   label: Text(busy ? 'Abrindo login…' : 'Entrar com segurança'),
                 ),
                 const SizedBox(height: 16),

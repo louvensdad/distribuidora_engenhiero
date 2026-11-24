@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'tokens.dart';
 
 /// Ícones vetoriais do pacote (viewBox 24, traço 1.7, currentColor → cor do tema).
 class EngIcon extends StatelessWidget {
@@ -12,7 +13,7 @@ class EngIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? IconTheme.of(context).color ?? const Color(0xFFEDF5F7);
+    final c = color ?? IconTheme.of(context).color ?? EngColors.text;
     return SvgPicture.asset(
       'assets/icons/$name.svg',
       package: 'engenheiro_design',

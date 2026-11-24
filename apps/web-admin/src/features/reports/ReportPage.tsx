@@ -126,7 +126,7 @@ function ReportBody({ r, flat, setFlat, drill, setDrill, qs }: {
         <section className="card" aria-labelledby="titulo-qtd">
           <h2 id="titulo-qtd" className="h3">Quantidade vendida</h2>
           {r.sold.by_unit.length === 0 ? <p className="muted">Nada vendido no período.</p> : (
-            <div className="table-wrap"><table className="stack">
+            <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="titulo-qtd"><table className="stack">
               <thead><tr><th scope="col">Unidade-base</th><th scope="col" className="num">Vendida (cumprida − devolvida)</th><th scope="col" className="num">Em carteira (reservada)</th></tr></thead>
               <tbody>{r.sold.by_unit.map((u) => <tr key={u.unit}><th scope="row">{u.unit}</th>
                 <td data-label="Vendida" className="num">{formatQty(u.sold.replace(/\.?0+$/, ""), u.unit)}</td><td data-label="Em carteira" className="num">{formatQty(u.backlog.replace(/\.?0+$/, ""), u.unit)}</td></tr>)}</tbody>
@@ -136,7 +136,7 @@ function ReportBody({ r, flat, setFlat, drill, setDrill, qs }: {
         </section>
         <section className="card" aria-labelledby="titulo-comp">
           <h2 id="titulo-comp" className="h3">Comparação com {r.comparison.label}</h2>
-          <div className="table-wrap"><table className="stack">
+          <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="titulo-comp"><table className="stack">
             <thead><tr><th scope="col">Indicador</th><th scope="col" className="num">Atual</th><th scope="col" className="num">Anterior</th><th scope="col" className="num">Diferença</th><th scope="col" className="num">Variação</th></tr></thead>
             <tbody>{r.comparison.items.map((i) => {
               const f = i.key === "sold_quantity" ? formatDecimal : formatMoney;

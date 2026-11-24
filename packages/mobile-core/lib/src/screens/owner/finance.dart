@@ -62,7 +62,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
     return Scaffold(
       floatingActionButton: me.admin
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Nova conta'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Nova conta', submitLabel: 'Criar conta', fields: const [
@@ -137,7 +137,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
     return Scaffold(
       floatingActionButton: me.admin
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Transferir'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Transferência entre contas', submitLabel: 'Transferir', fields: const [
@@ -188,7 +188,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Scaffold(
       floatingActionButton: me.can('expenses.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Lançar despesa'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Lançar despesa', submitLabel: 'Lançar', fields: const [

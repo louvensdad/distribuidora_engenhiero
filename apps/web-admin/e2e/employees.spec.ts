@@ -27,7 +27,8 @@ test("cargo, funcionário, conta real no provedor e desligamento", async ({ page
   await page.getByLabel("Função / atividades").fill("Balcão da manhã e conferência do caixa");
   await page.getByLabel("Jornada").fill("Seg a sáb, 6h às 14h");
   await page.getByLabel("Salário base (R$)").fill("2.150,00");
-  await page.getByLabel("CPF").fill("000000000" + String(Math.floor(Math.random() * 90) + 10));
+  // CPF fictício único: 9 dígitos aleatórios (com só 90 valores, execuções antigas no banco local colidiam).
+  await page.getByLabel("CPF").fill("00" + String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, "0"));
   await page.getByRole("button", { name: "Cadastrar funcionário" }).click();
   await expect(page.getByRole("heading", { name: nome })).toBeVisible();
   await expect(page.getByText("R$ 2.150,00")).toBeVisible();

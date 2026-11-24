@@ -158,7 +158,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
     return Scaffold(
       floatingActionButton: me.can('$res.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: Text(_cust ? 'Novo cliente' : 'Novo fornecedor'),
               onPressed: () async {
                 final r = await openForm(context, title: _cust ? 'Novo cliente' : 'Novo fornecedor', fields: _fields(null),
@@ -208,7 +208,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return Scaffold(
       floatingActionButton: me.can('catalog.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Novo produto'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Novo produto', fields: const [
@@ -362,7 +362,7 @@ class _LossesScreenState extends State<LossesScreen> {
     return Scaffold(
       floatingActionButton: me.can('inventory.losses.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Registrar perda'),
               onPressed: () async {
                 final r = await _pickProductAndForm(context, 'Registrar perda', const [
@@ -413,7 +413,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     return Scaffold(
       floatingActionButton: me.can('inventory.losses.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Registrar contagem'),
               onPressed: () async {
                 final r = await _pickProductAndForm(context, 'Ajuste de contagem', const [
@@ -457,7 +457,7 @@ class _FleetScreenState extends State<FleetScreen> {
     return Scaffold(
       floatingActionButton: me.can('vehicles.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Novo veículo'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Novo veículo', fields: const [

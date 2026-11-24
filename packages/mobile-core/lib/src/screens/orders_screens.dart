@@ -246,7 +246,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 final created = await _push(context, NewOrderScreen(type: widget.type == 'DELIVERY' ? 'DELIVERY' : 'PICKUP'));
                 if (created == true) _load();
               },
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Novo pedido'),
             )
           : null,

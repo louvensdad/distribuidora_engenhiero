@@ -149,7 +149,7 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
       floatingActionButton: me.can('inventory.receipts.create')
           ? FloatingActionButton.extended(
               onPressed: () => _open(const NewReceiptScreen()),
-              icon: const EngIcon('box', color: EngColors.background),
+              icon: const EngIcon('box', color: EngColors.onPrimary),
               label: const Text('Receber mercadoria'),
             )
           : null,

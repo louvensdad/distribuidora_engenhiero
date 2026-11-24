@@ -259,7 +259,7 @@ class _GoalsAdminScreenState extends State<GoalsAdminScreen> {
     return Scaffold(
       floatingActionButton: me.can('goals.create')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Nova meta'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Nova meta', fields: _fields(null),

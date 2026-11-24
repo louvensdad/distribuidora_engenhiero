@@ -297,7 +297,7 @@ class TaxesScreen extends StatelessWidget {
       floatingActionButton: me.can('taxes.create')
           ? FloatingActionButton.extended(
               onPressed: () => _push(context, const TaxFormScreen()),
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Preparar guia'),
             )
           : null,

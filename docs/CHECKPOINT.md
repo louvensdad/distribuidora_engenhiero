@@ -1,10 +1,25 @@
 # Checkpoint
 
-Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento — parte independente concluída; lacunas da verificação de 24/11 fechadas)
+Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fase 1 do pacote concluída — ADR-036)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)
 Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
 Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (chamada real com DeepSeek provada na homologação — ADR-032; orçamento de produção: responsável) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
+
+## Redesign v2 — Fase 0 e Fase 1 do pacote (24/11/2026, ADR-036)
+
+Pedido do responsável: aplicar o pacote `Engenheiro_Design_Completo` (102 telas), uma fase por vez; adotar o tema claro.
+- **Fase 0 (inventário):** `docs/redesign/F0_INVENTARIO_REDESIGN.md` liga as 102 telas do catálogo ao código atual
+  (EXISTE/PARCIAL/NOVA), lista funções que o pacote não desenha e contratos ausentes (Notificações, Configurações).
+- **Fase 1 (tema e componentes):** tema claro nos 4 apps e no site com os tokens do pacote (`docs/redesign/tokens.json`),
+  toque de 48 px, fonte do sistema, marca nova, `EngHeroCard`/`EngPill` e `.hero`/`.pill`; estados com as cores novas.
+  Achados corrigidos: botões pequenos com 40 px no celular; tabelas roláveis de `/reports` sem foco de teclado.
+- ADR-036 **adotada em parte**: abas novas de Retirada/Entregas/Contador e barra lateral do site ficam para as fases
+  4, 5, 6 e 9 do pacote. Em aberto: Entregas para a coordenação e atalho de Atendimento na Retirada.
+Validação: flutter test (design 40, core 58, apps 18), analyze limpo, Vitest 77/77, build, Playwright `redesign` 14/14
+(320/390/768/1440, axe AA, sem rolagem lateral, toque >= 48), suíte completa 240 + correção do employees.spec —
+`docs/evidence/REDESIGN-F1-tema.txt`, telas `docs/evidence/telas-web/F1R-*.png` e `telas-mobile/F1R-*.png`.
+Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homologação.
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

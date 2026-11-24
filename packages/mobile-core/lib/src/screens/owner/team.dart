@@ -393,7 +393,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     return Scaffold(
       floatingActionButton: me.can('users.edit_draft')
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Novo funcionário'),
               onPressed: () async {
                 final pos = await _positions(context);
@@ -542,7 +542,7 @@ class _PositionsScreenState extends State<PositionsScreen> {
     return Scaffold(
       floatingActionButton: edit
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Novo cargo'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Novo cargo', fields: _fields(null),
@@ -661,7 +661,7 @@ class _BranchesScreenState extends State<BranchesScreen> {
     return Scaffold(
       floatingActionButton: me.admin
           ? FloatingActionButton.extended(
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Nova unidade'),
               onPressed: () async {
                 final r = await openForm(context, title: 'Nova unidade', fields: const [FieldSpec('name', 'Nome', required: true)],

@@ -1,0 +1,57 @@
+Redesign v2 — Fase 1 (tema claro, toque 48 px, componentes comuns e estados) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Pilha local (Postgres + Keycloak + API :8081 + Vite :4200 + emulador engenheiro_api36).
+
+== packages/mobile-design: flutter test (contraste dos tokens WCAG AA e toque 48)
+40 testes: All tests passed! (inclui "toque mínimo 48 e texto mínimo 12" e onPrimary/forest/lime >= 4,5:1)
+
+== flutter analyze packages apps/mobile-owner apps/mobile-counter apps/mobile-delivery apps/mobile-accountant
+No issues found!
+
+== flutter test por pacote
+packages/mobile-core 58/58 · apps/mobile-owner 3/3 · apps/mobile-counter 6/6 · apps/mobile-delivery 6/6 · apps/mobile-accountant 3/3
+
+== apps/web-admin
+tsc --noEmit: sem erros · vitest: 18 arquivos, 77/77 · vite build: ok
+
+== Playwright --project=redesign (e2e/redesign-tema.spec.ts): 320, 390, 768 e 1440 px
+Por rota: sessão do patrão visível, sem rolagem horizontal, axe WCAG 2.1 AA sem violações (contraste incluso),
+e em 320/390 px nenhum botão/aba/campo com menos de 48 px.
+Running 14 tests using 1 worker
+  ✓   1 [setup] › e2e/auth.setup.ts:4:1 › login do patrão (Keycloak + TOTP + PKCE) (1.4s)
+  ✓   2 [redesign] › e2e/redesign-tema.spec.ts:13:1 › tela de entrada (sem sessão) no tema claro (3.2s)
+  ✓   3 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /overview (5.7s)
+  ✓   4 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /overview/sectors (6.2s)
+  ✓   5 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /overview/approvals (7.4s)
+  ✓   6 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /sales/orders (7.8s)
+  ✓   7 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /sales/orders/new (5.6s)
+  ✓   8 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /operation/stock (13.9s)
+  ✓   9 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /finance/expenses (6.6s)
+  ✓  10 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /finance/closing (7.6s)
+  ✓  11 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /finance/taxes (7.6s)
+  ✓  12 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /reports (6.8s)
+  ✓  13 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /team/access (5.3s)
+  ✓  14 [redesign] › e2e/redesign-tema.spec.ts:28:3 › tema claro em /intelligence (5.5s)
+  14 passed (1.5m)
+
+Achados corrigidos durante a fase:
+- .btn-small com 40 px no celular (/overview/sectors): 48 px em <= 720 px e em toque.
+- /reports a 768 px: tabelas com rolagem própria sem foco de teclado (axe scrollable-region-focusable): tabIndex e
+  role=region com o título da seção.
+
+== Playwright suíte completa (todas as larguras)
+240 passed, 2 skipped, 1 failed: employees.spec.ts (CPF sorteado entre só 90 valores colidia com execuções antigas
+no banco local — defeito do teste, anterior ao redesign). Corrigido (9 dígitos aleatórios): --repeat-each=5 → 6 passed.
+Reexecução employees + layout (todas as larguras) depois da correção de e-mail opcional: 201 passed.
+As capturas que a suíte já gravava em docs/evidence/telas-web/ foram regravadas e agora estão no tema claro.
+
+== Apps no emulador (infra/local/e2e_login_mobile.sh, campos achados pelo resource-id)
+Retirada (balcao), Entregas (motorista.a), Contábil (contador): login concluído, capturas
+docs/evidence/telas-mobile/F1R-retirada.png, F1R-entregas.png, F1R-contabil.png.
+Patrão no emulador: não capturado (exige TOTP no Custom Tab; o patrão foi conferido pelo site).
+
+== Ambiente local (sem segredos)
+Keycloak local tinha perdido as senhas dos usuários fictícios e o e-mail opcional (container recriado na ADR-035):
+infra/local/definir-senhas-locais.sh (autorizado pelo responsável; o TOTP do patrão LOCAL foi zerado e recadastrado
+pelo teste) e infra/local/definir-provisionamento-local.sh.
+
+Não executado: iOS (sem macOS); tablet físico; leitor de tela real (TalkBack/NVDA) — só verificação automática axe.

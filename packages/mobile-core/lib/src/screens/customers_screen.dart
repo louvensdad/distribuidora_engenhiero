@@ -68,7 +68,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     builder: (_) => EngScope(config: s.config, session: s.session, child: const NewCustomerScreen())));
                 if (created == true) _load();
               },
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Novo cliente'),
             )
           : null,

@@ -104,7 +104,7 @@ class OfflineBanner extends StatelessWidget {
           color: EngColors.warning,
           padding: const EdgeInsets.all(8),
           child: const Text('SEM CONEXÃO — nada é confirmado até a conexão voltar.',
-              textAlign: TextAlign.center, style: TextStyle(color: EngColors.background, fontWeight: FontWeight.w600)),
+              textAlign: TextAlign.center, style: TextStyle(color: EngColors.onPrimary, fontWeight: FontWeight.w600)),
         ),
       );
 }

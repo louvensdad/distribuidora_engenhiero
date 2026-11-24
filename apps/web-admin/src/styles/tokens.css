@@ -1,16 +1,24 @@
+/* Redesign v2 (ADR-036): tema claro. Mesmos valores de packages/mobile-design/lib/src/tokens.dart
+   e de docs/redesign/tokens.json. Textos sobre background/surface passam de 4,5:1. */
 :root {
-  --eng-background: #09131C;
-  --eng-surface: #11232F;
-  --eng-surfaceRaised: #1A3040;
-  --eng-border: #2A4354;
-  --eng-text: #EDF5F7;
-  --eng-muted: #A3BAC8;
-  --eng-green: #B3F18A;
-  --eng-cyan: #67D7E8;
-  --eng-violet: #A9B4FA;
-  --eng-warning: #E8BE75;
-  --eng-error: #FA9A9A;
-  --eng-radius: 16px;
+  --eng-background: #F4F6F2;
+  --eng-surface: #FFFFFF;
+  --eng-surfaceRaised: #E8EFE5;
+  --eng-border: #DBE3D8;
+  --eng-text: #19372A;
+  --eng-muted: #5C7065;
+  --eng-green: #256848;
+  --eng-forest: #183E2B;
+  --eng-lime: #C2EF87;
+  --eng-cyan: #1B7186;
+  --eng-violet: #5B4FB3;
+  --eng-warning: #8A5B1A;
+  --eng-error: #B73B45;
+  --eng-onPrimary: #FFFFFF;
+  --eng-selected: #E6F0DF;
+  --eng-radius: 20px;
+  --eng-radius-hero: 26px;
   --eng-space: 8px;
+  --eng-touch: 48px;
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

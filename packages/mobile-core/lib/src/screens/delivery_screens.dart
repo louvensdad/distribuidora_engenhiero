@@ -95,7 +95,7 @@ class _TripsScreenState extends State<TripsScreen> {
                 }
                 _load();
               },
-              icon: const EngIcon('plus', color: EngColors.background),
+              icon: const EngIcon('plus', color: EngColors.onPrimary),
               label: const Text('Organizar viagem'),
             )
           : null,
