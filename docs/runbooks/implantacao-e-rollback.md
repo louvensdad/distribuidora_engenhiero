@@ -117,3 +117,7 @@ públicas (o truststore de homologação é refeito por `preparar.sh`).
    cria o client de serviço e a conta do dono (senha temporária em `~/.config/engenheiro/producao/senha-inicial-patrao`).
 3. Operação no servidor: `ssh -i ~/.ssh/engenheiro_vps_ed25519 root@179.236.91.37`, pasta `/opt/engenheiro`,
    `docker compose --env-file .env ps|logs <serviço>`. Rollback: `implantar.sh <commit anterior>` (schema só expande).
+4. Backup (uma vez): `infra/producao/instalar-backup.sh`. Diário no servidor (`systemctl status engenheiro-backup`),
+   cópia aqui em `~/.local/state/engenheiro/backups-producao` (`systemctl --user status engenheiro-copiar-backups`).
+   Ensaio mensal: `infra/producao/testar-restauracao.sh` (restaura num Postgres descartável e compara com o manifesto).
+   Restauração real no servidor: decifrar aqui e seguir `backup-e-restauracao.md` com o projeto `engenheiro-prod`.

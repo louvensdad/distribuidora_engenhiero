@@ -13,7 +13,9 @@ Hostinger KVM 2 (Ubuntu 26.04), borda Caddy com Let's Encrypt, firewall 22/80/44
 logs. Realm sem pessoas fictícias; empresa, matriz e dono criados pelo bootstrap (variável retirada); primeiro acesso
 do dono pede autenticador e troca de senha. Scripts: `infra/producao/preparar.sh` e `infra/producao/implantar.sh`.
 Conferido por HTTPS público: certificados, redirecionamentos, BFF, emissor, administração do IdP fechada (404).
-Pendente: backup diário cifrado fora do VPS, cliente OAuth do Google, APKs de produção, SSH só por chave.
+Backup diário cifrado (chave pública; servidor não decifra) com cópia diária fora do VPS e ensaio de restauração
+PASS (`infra/producao/instalar-backup.sh`, `testar-restauracao.sh`). Pendente: chave de backup e `servidor.env` no
+cofre, cliente OAuth do Google, APKs de produção, SSH só por chave.
 
 ## Login social — Google sobre o usuário interno (30/11/2026, ADR-037)
 
