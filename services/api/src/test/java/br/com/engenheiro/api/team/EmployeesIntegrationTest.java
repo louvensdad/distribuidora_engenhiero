@@ -251,6 +251,7 @@ class EmployeesIntegrationTest {
         assertThat(issued.status()).as(issued.body()).isEqualTo(201);
         assertThat(issued.json().path("account_status").asString()).isEqualTo("AWAITING_APPROVAL");
         String firstLink = issued.json().path("link").asString();
+        assertThat(firstLink).startsWith("http://localhost:4200/primeiro-acesso/#");
         String inviteId = issued.json().path("id").asString();
         String firstToken = firstLink.substring(firstLink.indexOf('#') + 1);
         Api.Res landing = api.post("/api/v1/public/team-invites/inspect", null, Map.of("token", firstToken), null);

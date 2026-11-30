@@ -1,0 +1,26 @@
+Fatia: convites no App Patrão e retorno por link absoluto
+Data: 30/11/2026 America/Sao_Paulo
+
+API
+Comando: cd services/api && ./mvnw -q -Dtest=EmployeesIntegrationTest,OpenApiContractTest test
+Resultado Surefire: 7 testes, 0 falhas/erros. O contrato inclui link absoluto derivado de ENGENHEIRO_WEB_APP_URL.
+Banco de teste: PostgreSQL/Testcontainers; produção não acessada.
+
+Web
+Comando: cd apps/web-admin && npm test && npm run typecheck
+Resultado: 22 arquivos, 98 testes PASS; typecheck PASS.
+
+App Patrão
+Comando: cd packages/mobile-core && flutter test --no-pub
+Resultado: 98 testes PASS.
+Caso novo: `test/team_invites_test.dart` confere estado de aprovação e chamada autorizada da rota de aprovação.
+
+Mudanças
+- Tela do App Patrão lista convites/pré-cadastros, cria convites, copia e substitui links, cancela e aprova primeiro acesso.
+- API retorna link absoluto a partir do endereço web configurado; a web evita duplicar a origem e o mobile copia o endereço diretamente.
+- Google continua opcional e só aparece quando configurado; conta Google sem vínculo prévio segue recusada pelo fluxo Keycloak (ADR-037).
+
+Pendências
+- Envio do próprio convite por e-mail ainda não está integrado; nenhuma configuração SMTP de aplicação foi encontrada.
+- SMTP do Keycloak é necessário para verificação de e-mail; não foi enviado e-mail real nesta validação.
+- Google para identidade nova, recuperação/segurança de conta, perfil personalizado, homologação e implantação da V20 seguem pendentes.

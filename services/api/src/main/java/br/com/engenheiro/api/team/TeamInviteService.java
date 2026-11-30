@@ -8,6 +8,7 @@ import br.com.engenheiro.api.identityaccess.domain.RoleTemplate;
 import br.com.engenheiro.api.shared.ids.Ids;
 import br.com.engenheiro.api.shared.web.ApiException;
 import br.com.engenheiro.api.shared.web.ErrorCode;
+import br.com.engenheiro.api.shared.security.WebLoginProperties;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.security.MessageDigest;
@@ -31,15 +32,17 @@ public class TeamInviteService {
     private final AuditService audit;
     private final Clock clock;
     private final FirstAccessIdentityProvider identityProvider;
+    private final WebLoginProperties webLogin;
     private final SecureRandom random = new SecureRandom();
 
     public TeamInviteService(JdbcClient jdbc, AuthorizationService authz, AuditService audit, Clock clock,
-                             FirstAccessIdentityProvider identityProvider) {
+                             FirstAccessIdentityProvider identityProvider, WebLoginProperties webLogin) {
         this.jdbc = jdbc;
         this.authz = authz;
         this.audit = audit;
         this.clock = clock;
         this.identityProvider = identityProvider;
+        this.webLogin = webLogin;
     }
 
     public record Draft(String display_name, String email, String role_template) { }
@@ -98,7 +101,7 @@ public class TeamInviteService {
         event(actor, id, "invite.issued", "Perfil=" + template.name() + "; destinatário=" + (email == null ? "não definido" : "definido"));
         // Token em fragmento para não ser enviado ao servidor em requests, referers ou logs HTTP.
         return new InviteView(id, name, email, template.name(), template.clients().stream().sorted().toList(),
-                accountStatus, "PENDING", expires, "/primeiro-acesso/#" + token);
+                accountStatus, "PENDING", expires, inviteLink(token));
     }
 
     @Transactional(readOnly = true)
@@ -160,7 +163,7 @@ public class TeamInviteService {
                 : java.util.Arrays.stream(json.replace("[", "").replace("]", "").replace("\"", "").split(","))
                     .filter(s -> !s.isBlank()).toList();
         return new InviteView(id, (String) current[0], (String) current[1], (String) current[2], clients,
-                (String) current[4], "PENDING", expires, "/primeiro-acesso/#" + token);
+                (String) current[4], "PENDING", expires, inviteLink(token));
     }
 
     /** Conteúdo mínimo da etapa pública de boas-vindas. Nunca devolve e-mail, perfil ou dados da operação. */
@@ -363,5 +366,12 @@ public class TeamInviteService {
     private static byte[] sha256(String value) {
         try { return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)); }
         catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    private String inviteLink(String token) {
+        String appUrl = webLogin.appUrl();
+        if (appUrl == null || appUrl.isBlank()) throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
+                "Endereço do site não configurado para montar o convite.");
+        return java.net.URI.create(appUrl).resolve("/primeiro-acesso/#" + token).toString();
     }
 }

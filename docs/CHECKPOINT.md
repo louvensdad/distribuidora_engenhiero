@@ -17,13 +17,18 @@ reaplica o perfil, apps e escopo preparados e revoga políticas anteriores. Não
 implementado: o link continua copiável. A criação depende do Keycloak Admin API; a verificação depende do SMTP estar
 configurado no Keycloak.
 
-Validação no commit `f4a7be9`: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS; web — 96 testes
-PASS. Nesta continuação: EmployeesIntegrationTest + OpenApiContractTest — 7 PASS; web — 98 PASS e typecheck PASS.
-Evidências em `docs/evidence/CONVITES-FATIA-1.txt` e `docs/evidence/CONVITES-FATIA-2.txt`.
+Continuação: link agora é absoluto usando `ENGENHEIRO_WEB_APP_URL`; a web mantém retorno pós-login, e o App Patrão possui
+lista de convites, criação, copiar/substituir link, cancelar e aprovar. A tela mobile usa os mesmos endpoints e controles
+server-side; a edição de perfis/permissões permanece na tela separada já existente.
+
+Validação no commit `f4a7be9`: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS. Nesta continuação:
+EmployeesIntegrationTest + OpenApiContractTest — 7 PASS; web — 98 PASS e typecheck PASS; mobile-core — 98 testes PASS,
+incluindo widget de aprovação no App Patrão. Evidências em `docs/evidence/CONVITES-FATIA-1.txt`, `...FATIA-2.txt` e
+`...FATIA-3.txt`.
 
 Ainda faltam para o pedido amplo: cadastro novo com Google sem vínculo prévio; envio do convite por e-mail; edição completa de
 apps/unidade/setor/escopo e perfil customizado; recusa e histórico detalhado; Minha Conta/segurança; paridade integral no
-App Patrão e nos aplicativos móveis; fluxo de recuperação de acesso; homologação. A
+recusa e histórico detalhado; Minha Conta/segurança; fluxo de recuperação de acesso; homologação. A
 migration V20 ainda não foi implantada; produção não foi acessada nem alterada.
 
 Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 a 3 do pacote concluídas — ADR-036)

@@ -85,7 +85,7 @@ function InvitesPanel() {
       {(i.invite_status === "PENDING" || i.invite_status === "IN_PROGRESS") && <button className="btn btn-small" onClick={async () => {
         try {
           const next = await api.post<Invite>(`/api/v1/team/invites/${i.id}/replace`, {});
-          const link = window.location.origin + next.data.link;
+          const link = inviteUrl(next.data.link);
           await navigator.clipboard.writeText(link);
           window.alert("Novo convite copiado. O link anterior foi invalidado.");
           reload();
@@ -112,12 +112,12 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   return <div className="dialog-backdrop"><div className="dialog card" role="dialog" aria-modal="true" aria-labelledby="invite-title">
     <h2 id="invite-title" className="h3">{result ? "Cadastro preparado" : "Convidar pessoa"}</h2>
     {result ? <>
-      {result.link ? <><p>Quem receber este link poderá iniciar o cadastro. Sem destinatário definido, confira os dados e aprove a ativação antes de liberar o acesso.</p>
+        {result.link ? <><p>Quem receber este link poderá iniciar o cadastro. Sem destinatário definido, confira os dados e aprove a ativação antes de liberar o acesso.</p>
         {result.role_template === "ADMIN" && <p className="notice">Patrão concede acesso completo à empresa e precisa de aprovação de outro patrão ativo.</p>}
-        <label className="field"><span>Link individual (copie agora)</span><input readOnly value={window.location.origin + result.link} onFocus={(e) => e.currentTarget.select()} /></label>
+        <label className="field"><span>Link individual (copie agora)</span><input readOnly value={inviteUrl(result.link)} onFocus={(e) => e.currentTarget.select()} /></label>
         <button type="button" className="btn btn-small" onClick={async () => {
-          try { await navigator.clipboard.writeText(window.location.origin + result.link); }
-          catch { window.prompt("Copie o link individual do convite", window.location.origin + result.link); }
+          try { await navigator.clipboard.writeText(inviteUrl(result.link)); }
+          catch { window.prompt("Copie o link individual do convite", inviteUrl(result.link)); }
         }}>Copiar link</button>
       </> : <p>Pré-cadastro salvo sem acesso. Configure o perfil e os acessos antes de emitir um convite.</p>}
       <div className="actions"><button className="btn btn-primary" onClick={onClose}>Concluir</button></div>
@@ -132,6 +132,11 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
       <div className="actions"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy || !name.trim()}>{busy ? "Salvando…" : role ? "Preparar convite" : "Salvar pré-cadastro"}</button></div>
     </form>}
   </div></div>;
+}
+
+function inviteUrl(link: string | null) {
+  if (!link) return "";
+  return /^https?:\/\//i.test(link) ? link : window.location.origin + link;
 }
 
 function StatusDialog({ user, onClose }: { user: UserView; onClose: (changed: boolean) => void }) {

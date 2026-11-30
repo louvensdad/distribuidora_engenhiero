@@ -40,6 +40,7 @@ class TeamHubScreen extends StatelessWidget {
         onTap: () => pushScreen(context, title, screen)));
     return ListView(padding: const EdgeInsets.all(16), children: [
       if (me.can('users.view')) item('lock', 'Pessoas e acessos', 'Escolher acesso a dedo, bloquear conta', const PeopleAccessScreen()),
+      if (me.admin) item('users', 'Convites e pré-cadastros', 'Preparar o acesso e acompanhar primeiro acesso', const TeamInvitesScreen()),
       if (me.can('users.view')) item('users', 'Funcionários', 'Cadastro, cargo, desligamento e conta de acesso', const EmployeesScreen()),
       if (me.can('users.view')) item('shield', 'Cargos', 'Funções e modelo de acesso sugerido', const PositionsScreen()),
       if (me.can('users.view')) item('clock', 'Folgas e férias', 'Calendário por setor e pedidos', const AbsencesScreen()),
@@ -48,6 +49,107 @@ class TeamHubScreen extends StatelessWidget {
     ]);
   }
 }
+
+/// Convites no App Patrão usam as mesmas rotas e regras da web; o token só aparece na resposta de criação/substituição.
+class TeamInvitesScreen extends StatefulWidget {
+  const TeamInvitesScreen({super.key});
+  @override
+  State<TeamInvitesScreen> createState() => _TeamInvitesScreenState();
+}
+
+class _TeamInvitesScreenState extends State<TeamInvitesScreen> {
+  Key _key = UniqueKey();
+
+  Future<void> _create(BuildContext context) async {
+    final r = await openForm(context, title: 'Convidar pessoa',
+      intro: 'O perfil Patrão concede controle total e exige aprovação de outro patrão ativo.', fields: const [
+        FieldSpec('display_name', 'Nome', required: true),
+        FieldSpec('email', 'E-mail (opcional)'),
+        FieldSpec('role_template', 'Perfil', kind: FieldKind.select, options: {
+          'ADMIN': 'Patrão — acesso completo', 'BALCAO': 'Retirada', 'RECEBIMENTO': 'Recebimentos de fornecedores',
+          'COORDENADOR_ENTREGAS': 'Entregas e frota', 'MOTORISTA': 'Motorista', 'CONTADOR': 'Contador',
+        }),
+      ], submit: (api, value, key) => api.sendJson('POST', '/api/v1/team/invites', value, idempotencyKey: key));
+    if (r == null || !context.mounted) return;
+    setState(() => _key = UniqueKey());
+    final link = strOrNull(r['link']);
+    if (link != null && link.isNotEmpty) await _showInviteLink(context, link);
+  }
+
+  Future<void> _showInviteLink(BuildContext context, String link) async {
+    await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Convite individual'), content: SelectableText(link),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Fechar')),
+        FilledButton.icon(icon: const Icon(Icons.copy), label: const Text('Copiar link'), onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: link));
+          if (dialog.mounted) Navigator.pop(dialog);
+          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copiado.')));
+        }),
+      ],
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    floatingActionButton: FloatingActionButton.extended(onPressed: () => _create(context),
+      icon: const Icon(Icons.person_add_alt_1), label: const Text('Convidar pessoa')),
+    body: JsonView(key: _key, load: (api) => api.getJson('/api/v1/team/invites'), builder: (context, data, reload) {
+      final invites = items(data);
+      return [
+        const EngPageHeader(eyebrow: 'EQUIPE', title: 'Convites e pré-cadastros'),
+        const Text('O link é individual e pode ser aberto novamente até a conclusão ou validade expirar.',
+            style: TextStyle(color: EngColors.muted)),
+        if (invites.isEmpty) const EngNoticeCard(title: 'Nenhum convite', message: 'Convites e pré-cadastros aparecerão aqui.'),
+        for (final invite in invites)
+          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(str(invite['display_name']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('${labelOf(templateLabels, str(invite['role_template']))} · ${_inviteAccountLabel(str(invite['account_status']))}',
+                style: const TextStyle(color: EngColors.muted)),
+            if (invite['invite_status'] != null) Text('Convite: ${_inviteStatusLabel(str(invite['invite_status']))}'),
+            if (invite['expires_at'] != null) Text('Válido até ${brDateTime(invite['expires_at'])}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+            Wrap(spacing: 4, runSpacing: 4, children: [
+              if (invite['invite_status'] == 'PENDING' || invite['invite_status'] == 'IN_PROGRESS') ...[
+                TextButton.icon(onPressed: () async {
+                  final next = await runCommand(context, (api) => api.sendJson('POST', '/api/v1/team/invites/${invite['id']}/replace', {}), ok: 'Convite substituído.');
+                  final url = strOrNull(next?['link']);
+                  if (url != null && url.isNotEmpty && context.mounted) await _showInviteLink(context, url);
+                  reload();
+                }, icon: const Icon(Icons.refresh), label: const Text('Substituir link')),
+                TextButton.icon(onPressed: () async {
+                  final ok = await runCommand(context, (api) => api.sendJson('POST', '/api/v1/team/invites/${invite['id']}/cancel', {}), ok: 'Convite cancelado.');
+                  if (ok != null) reload();
+                }, icon: const Icon(Icons.cancel_outlined), label: const Text('Cancelar')),
+              ],
+              if (invite['invite_status'] == 'COMPLETED' && invite['account_status'] == 'AWAITING_APPROVAL')
+                FilledButton.tonalIcon(onPressed: () async {
+                  final sure = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+                    title: const Text('Aprovar primeiro acesso?'),
+                    content: Text('${invite['display_name']} receberá o perfil ${labelOf(templateLabels, str(invite['role_template']))}.'),
+                    actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Voltar')),
+                      FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Aprovar'))],
+                  ));
+                  if (sure != true || !context.mounted) return;
+                  final ok = await runCommand(context, (api) => api.sendJson('POST', '/api/v1/team/invites/${invite['id']}/approve', {}), ok: 'Acesso aprovado.');
+                  if (ok != null) reload();
+                }, icon: const Icon(Icons.verified_user_outlined), label: const Text('Aprovar acesso')),
+            ]),
+          ]))),
+      ];
+    }),
+  );
+}
+
+String _inviteAccountLabel(String status) => const {
+  'INCOMPLETE': 'Cadastro incompleto', 'AWAITING_FIRST_ACCESS': 'Aguardando primeiro acesso',
+  'AWAITING_APPROVAL': 'Aguardando aprovação', 'ACTIVE': 'Ativo', 'BLOCKED': 'Bloqueado',
+}[status] ?? status;
+
+String _inviteStatusLabel(String status) => const {
+  'PENDING': 'Pendente', 'IN_PROGRESS': 'Em andamento', 'COMPLETED': 'Concluído',
+  'EXPIRED': 'Expirado', 'CANCELLED': 'Cancelado',
+}[status] ?? status;
 
 /// Equipe (redesign v2, desenho patrao-equipe): "Buscar, filtrar e conferir" por nome e situação; cada pessoa em um
 /// cartão com cargo, setor, unidade e situação; tocar abre o mapa de acessos. Os aplicativos liberados aparecem no mapa
