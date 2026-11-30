@@ -20,9 +20,11 @@ docker image inspect "engenheiro-api:$C" "engenheiro-site:$C" >/dev/null || { ec
 echo "1/5 arquivos em $R"
 "${SSH[@]}" "mkdir -p $R/keycloak && chmod 700 $R"
 tar -C infra -cf - producao/docker-compose.yml producao/Caddyfile producao/postgres-init.sh keycloak/tema keycloak/configurar-login.sh \
-  | "${SSH[@]}" "tar -C /tmp -xf - && cp /tmp/producao/* $R/ && rm -rf $R/keycloak/tema && cp -r /tmp/keycloak/tema $R/keycloak/ \
+  | "${SSH[@]}" "tar -C /tmp -xf - && cp /tmp/producao/* $R/ && mkdir -p $R/keycloak/tema && rsync -a --delete /tmp/keycloak/tema/ $R/keycloak/tema/ \
                  && cp /tmp/keycloak/configurar-login.sh $R/ && chmod +x $R/configurar-login.sh $R/postgres-init.sh && rm -rf /tmp/producao /tmp/keycloak"
 "${SSH[@]}" "umask 077; cat > $R/engenheiro-realm.json && chmod 644 $R/engenheiro-realm.json" < "$P/engenheiro-realm.json"
+# O tema é atualizado NO LUGAR (rsync): apagar e recriar a pasta deixaria o Keycloak preso à pasta antiga
+# (montagem por inode) e a tela de login cairia no visual padrão — achado na conferência dos APKs de produção.
 # .env do servidor = segredos + commit (+ segredo do provisionamento quando já existir). Nada é impresso.
 { grep -v '^ENGENHEIRO_COMMIT=' "$P/servidor.env"; echo "ENGENHEIRO_COMMIT=$C"; } | "${SSH[@]}" "umask 077; cat > $R/.env"
 
