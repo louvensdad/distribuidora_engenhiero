@@ -1,0 +1,62 @@
+ADR-039 — Convites, primeiro acesso e gestão de contas — evidências (30/11/2026, America/Sao_Paulo)
+Commits: 835d7a7 (implementação), 7d91d4a (Mailpit da homologação sem porta publicada). Sem segredos, tokens ou senhas.
+
+1) Testes automatizados (desenvolvimento)
+- API, suíte completa (PostgreSQL/Testcontainers): Tests run: 231, Failures: 0, Errors: 0 (inclui TeamInviteIntegrationTest, 12)
+- Site: 22 arquivos, 101 testes PASS; tsc --noEmit PASS
+- Mobile: mobile-core 99, mobile-auth 6, mobile-api 6, mobile-design 42; apps 3/6/6/4 PASS; flutter analyze sem avisos
+
+2) Ponta a ponta real LOCAL (Keycloak + API + Postgres + Mailpit locais): infra/local/e2e_convites.py → 21/21 PASS
+
+3) Conferência manual no navegador (local, http://localhost:4200)
+- Patrão criou convite "Bruno Convidado" (perfil Patrão, sem aprovação prévia): aviso de acesso completo exibido;
+  link mostrado uma vez; e-mail SENT; histórico com autor real
+- Primeiro acesso: boas-vindas e dados+privacidade em 375 px (celular); retomada após recarregar em 768 px (tablet)
+  voltou à etapa 3; código lido no Mailpit; senha e conferência em desktop ("Patrão — acesso completo à empresa");
+  conclusão → "Aguardando aprovação"
+- Link reaberto: "Este convite já foi utilizado. Entre com sua conta." + "Ir para o login"
+- Aprovação pelo patrão: estado "Ativo", histórico "Patrão Fictício — Aprovou primeiro acesso"
+- Minha conta: "Trocar e-mail" pede reautenticação (senha + código) e abre a tela do IdP; cancelar volta com
+  "E-mail: alteração cancelada; nada mudou."; "Encerrar as outras" deixou só a sessão atual
+- Ajuste visual: rádios/caixas alinhados ao texto (antes esticados pela altura mínima de 48 px dos campos)
+
+4) HOMOLOGAÇÃO (borda TLS, forma da produção)
+- infra/operacao/implantar.sh 835d7a7: fumaça FALHOU por 1 item ("só a borda TLS publica porta") — o Mailpit novo
+  publicava 127.0.0.1:8026. Corrigido em 7d91d4a (Mailpit sem porta; lido por docker exec).
+  Observação: a V20 já tinha sido aplicada pela tentativa; o rollback deixou a API anterior no ar sobre o schema 20.
+- infra/operacao/implantar.sh 7d91d4a → "✓ 7d91d4aa1a7d no ar: prontidão e fumaça PASS (15 s); schema 20"
+- configurar-email.sh homologacao → Keycloak com SMTP mailpit:1025; configurar-login.sh homologacao → UPDATE_EMAIL ligado
+- python3 -I infra/homologacao/convites.py:
+  Convites e primeiro acesso — HOMOLOGAÇÃO https://gestao.homolog.localtest.me:8443
+    ✓ patrão entra no site (senha + código)
+    ✓ pré-cadastro só com nome: sem acesso nem link
+    ✓ convite com link individual (HTTPS)
+    ✓ e-mail do convite enviado ao SMTP da homologação (Mailpit) com o link
+    ✓ abrir o link não consome o convite
+    ✓ abrir de novo: continua válido
+    ✓ destinatário errado não usa convite direcionado
+    ✓ primeiro acesso concluído (ACTIVE)
+    ✓ link já utilizado depois de concluir
+    ✓ pessoa nova entra no app Retirada com a própria senha e o perfil preparado
+    ✓ patrão sem destinatário: conferência mostra acesso completo e aguarda aprovação
+    ✓ novo patrão cadastra a verificação em 2 etapas no primeiro login
+    ✓ antes da aprovação: sem acesso a dados
+    ✓ patrão atual aprova (versão conferida)
+    ✓ novo patrão tem o mesmo acesso completo do patrão atual
+    ✓ 4 conclusões ao mesmo tempo → 1 sucesso ([200, 409, 409, 409]), 1 conta
+    ✓ e-mail com conta existente: nada é criado
+    ✓ conta existente vinculada sem duplicar
+    ✓ nenhum token de convite em auditoria/histórico
+    ✓ "Esqueci a senha" envia o e-mail de redefinição ao SMTP da homologação
+  limpeza: contas de teste @convite.teste removidas do Keycloak da homologação
+  RESULTADO: PASS
+
+5) O que é captura e o que é real
+- E-mail local e de homologação: CAPTURADO pelo Mailpit (prova o envio ao SMTP, não a entrega). Produção: NÃO CONFIGURADO
+  até existir ~/.config/engenheiro/producao/smtp.env e as variáveis de e-mail da API; sem SMTP o link segue copiável.
+- Google: NÃO CONFIGURADO (sem cliente OAuth). Nenhum teste deste arquivo usa Google real.
+
+6) Não conferido manualmente
+- Telas de convite do App Patrão no emulador (só testes de widget)
+- Primeiro acesso pela homologação no navegador (o script cobre a API pública; a tela foi conferida no local)
+- Produção: nada implantado (aguarda decisão do responsável)

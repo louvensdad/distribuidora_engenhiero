@@ -44,3 +44,4 @@ ou de provedores; mudanças exigem novo ADR com o modelo `docs/especificacao/tem
 | ADR-036 | Redesign v2: tema claro, toque de 48 px, novas abas de Retirada, Entregas e Contador e barra lateral no site, sem remover recursos | ADOTADA em parte (tema claro e Fase 1; abas novas nas fases seguintes) | Ver `ADR-036.md` |
 | ADR-037 | Login social sobre o usuário interno: sem vínculo pelo e-mail, Minha conta, sessões e bloqueio | ADOTADA (pedido do responsável) | Ver `ADR-037.md`; substitui a decisão 3 do ADR-035 |
 | ADR-038 | Produção no VPS da Hostinger com borda Caddy (HTTPS automático) | ADOTADA (pedido do responsável) | Ver `ADR-038.md` |
+| ADR-039 | Convites, primeiro acesso por código de e-mail, aprovação por versão do acesso e Minha conta | ADOTADA (pedido do responsável); homologação PASS | Ver `ADR-039.md` |

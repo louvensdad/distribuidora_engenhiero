@@ -1,35 +1,24 @@
 # Checkpoint
 
-## Convites, primeiro acesso e contas — implementação em andamento (30/11/2026)
+## Convites, primeiro acesso e contas — homologação PASS (30/11/2026, ADR-039)
 
-Inventário feito antes das alterações. A base já usa Keycloak como provedor único, autorização por capacidade no servidor,
-perfis operacionais em `RoleTemplate`, administração de vínculos em `AccessAdministrationService` e telas de equipe no
-site e no App Patrão. Já existiam alterações locais do responsável e trabalho não rastreado de V20; foram preservados.
-Não houve conexão a banco de produção nem mudança de dados de produção.
+Commits `835d7a7` + `7d91d4a`. Pré-cadastro só com nome (sem acesso); convite com token de uso único guardado como
+hash (SHA-256), validade, copiar/reenviar (invalida o anterior)/cancelar; e-mail do convite só com SMTP configurado.
+Primeiro acesso em etapas (boas-vindas · dados + código por e-mail + privacidade · senha · conferência · conclusão),
+abrir o link não consome o convite, conclusão atômica (uma conta só). Sem destinatário ou perfil Patrão: aprovação de
+um patrão ativo, ligada à versão do acesso; patrão novo cadastra a 2ª etapa. Conta já existente: nada é criado, conclui
+autenticada. Autenticação recente para mudanças de patrão; último patrão protegido. Minha conta: nome, senha, 2 etapas,
+troca de e-mail confirmada no novo endereço, encerrar outras sessões. Telas no site e no App Patrão.
 
-Implementado: migration V20 aditiva; pré-cadastro e convites com token aleatório, hash persistido e validade de sete dias;
-substituição/cancelamento sem texto aberto do token; cadastro por senha criada pela própria pessoa no Keycloak; pedido de
-verificação de e-mail pelo SMTP do Keycloak; conclusão com e-mail autenticado/verificado e consumo atômico sob bloqueio
-da linha; convite concluído fica inválido, aguardando aprovação sem membership ativo para perfil Patrão; aprovação por
-outro patrão ativa o vínculo; a tela distingue link usado, expirado, cancelado e em andamento. O login retorna ao link
-do convite; Google aparece somente quando configurado e só entra em identidade já vinculada no Keycloak. A aprovação
-reaplica o perfil, apps e escopo preparados e revoga políticas anteriores. O convite também pode ser enviado por SMTP
-opcional da API após o commit; sem `SPRING_MAIL_HOST` e `ENGENHEIRO_MAIL_FROM`, a interface informa que o e-mail não
-está configurado e mantém o link copiável. Falhas de envio não desfazem o convite; o status é persistido sem registrar
-o link em auditoria/logs. A criação depende do Keycloak Admin API; a verificação depende do SMTP configurado no Keycloak.
+Provas (`docs/evidence/ADR039-convites-primeiro-acesso.txt`): API 231 PASS; site 101 PASS; mobile PASS; e2e local 21/21;
+conferência manual no navegador (celular, tablet, desktop); homologação: implantação 7d91d4a com fumaça PASS (schema 20)
+e `infra/homologacao/convites.py` 20/20 PASS. E-mail local/homologação é CAPTURADO pelo Mailpit (não entregue).
 
-Continuação: link agora é absoluto usando `ENGENHEIRO_WEB_APP_URL`; a web mantém retorno pós-login, e o App Patrão possui
-lista de convites, criação, copiar/substituir link, cancelar e aprovar. A tela mobile usa os mesmos endpoints e controles
-server-side; a edição de perfis/permissões permanece na tela separada já existente.
-
-Validação no commit `f4a7be9`: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS. Continuação:
-EmployeesIntegrationTest + OpenApiContractTest — 7 PASS; web — 98 PASS e typecheck PASS; mobile-core — 98 testes PASS,
-incluindo widget de aprovação no App Patrão. Com envio SMTP opcional: mesmos testes focados — 7 PASS; web — 98 PASS e
-typecheck PASS; mobile-core — 98 PASS. Contrato JSON válido.
-
-Ainda faltam para o pedido amplo: cadastro novo com Google sem vínculo prévio; edição completa de apps/unidade/setor/escopo
-e perfil customizado; recusa e histórico detalhado; Minha Conta/segurança; fluxo de recuperação de acesso; homologação.
-A migration V20 ainda não foi implantada por esta implementação; produção não foi alterada.
+Pendente: produção NÃO implantada (aguarda o responsável); SMTP de produção NÃO CONFIGURADO (dependência externa;
+sem ele o link segue copiável e "Esqueci a senha" não aparece); App Patrão sem conferência manual no emulador.
+Implantar em produção: `infra/producao/implantar.sh` com o commit validado, depois `configurar-login.sh producao` e,
+com `smtp.env`, `configurar-email.sh producao`. Rollback: reimplantar o commit anterior; a V20 é aditiva (tabelas
+novas), o código anterior convive com ela; restaurar backup só se necessário.
 
 Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 a 3 do pacote concluídas — ADR-036)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)
