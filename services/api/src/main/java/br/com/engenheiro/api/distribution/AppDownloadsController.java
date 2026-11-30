@@ -10,6 +10,7 @@ import br.com.engenheiro.api.shared.web.ErrorCode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -33,7 +34,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Página "Aplicativos": cada pessoa com vínculo ativo vê e baixa SÓ os APKs dos apps liberados para ela. Os arquivos
+ * Área "Aplicativos": patrão vê e baixa os quatro; as demais pessoas com vínculo ativo, SÓ os apps liberados para elas
+ * (a mesma regra vale no download). Os arquivos
  * ficam fora da imagem, numa pasta só de leitura publicada pela operação (APKs assinados + manifesto.json gerado por
  * construir_apps.sh); a chave de assinatura nunca passa por aqui. Sem a pasta, fica NÃO CONFIGURADO.
  */
@@ -53,13 +55,15 @@ public class AppDownloadsController {
     private static final MediaType APK = MediaType.parseMediaType("application/vnd.android.package-archive");
 
     public record AppDownload(String client_id, String name, String package_name, String version, Integer build,
-                              Long size_bytes, String sha256, String certificate_sha256, boolean available) {
+                              Long size_bytes, String sha256, String certificate_sha256, Instant published_at,
+                              boolean available) {
     }
 
     public record AppDownloads(String status, List<AppDownload> items) {
     }
 
-    private record Published(String version, int build, Path file, String sha256, String certificate) {
+    private record Published(String version, int build, Path file, String sha256, String certificate,
+                             Instant publishedAt) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -78,7 +82,7 @@ public class AppDownloadsController {
     @GetMapping("/api/v1/app-downloads")
     public ResponseEntity<AppDownloads> list(Actor actor) {
         Map<String, Published> published = published();
-        Set<String> allowed = identity.clientsOf(actor.membershipId());
+        Set<String> allowed = allowed(actor);
         List<AppDownload> items = new ArrayList<>();
         APPS.forEach((client, app) -> {
             if (!allowed.contains(client)) {
@@ -86,9 +90,9 @@ public class AppDownloadsController {
             }
             Published p = published.get(app[0]);
             items.add(p == null
-                    ? new AppDownload(client, app[1], app[0], null, null, null, null, null, false)
+                    ? new AppDownload(client, app[1], app[0], null, null, null, null, null, null, false)
                     : new AppDownload(client, app[1], app[0], p.version(), p.build(), size(p.file()), p.sha256(),
-                                      p.certificate(), true));
+                                      p.certificate(), p.publishedAt(), true));
         });
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new AppDownloads(dir.isBlank() ? "NAO_CONFIGURADO" : "CONFIGURADO", items));
@@ -100,7 +104,7 @@ public class AppDownloadsController {
         if (app == null) {
             throw ApiException.notFound();
         }
-        if (!identity.clientsOf(actor.membershipId()).contains(clientId)) {
+        if (!allowed(actor).contains(clientId)) {
             audit.recordIndependently(entry(actor, "apps.download", clientId, "DENIED", "aplicativo não liberado"));
             throw ApiException.forbidden();
         }
@@ -138,13 +142,28 @@ public class AppDownloadsController {
                 Path f = base.resolve(file).normalize();
                 if (f.startsWith(base) && Files.isRegularFile(f)) {
                     out.put(n.path("app").asString(), new Published(n.path("versao").asString(), n.path("build").asInt(),
-                            f, n.path("sha256").asString(), n.path("certificado_sha256").asString()));
+                            f, n.path("sha256").asString(), n.path("certificado_sha256").asString(),
+                            publishedAt(n.path("publicado_em").asString(""), f)));
                 }
             }
         } catch (IOException | JacksonException e) {
             return Map.of();
         }
         return out;
+    }
+
+    /** Patrão: os quatro (distribui aos aparelhos da equipe). Demais: só os apps do próprio vínculo. */
+    private Set<String> allowed(Actor actor) {
+        return actor.admin() ? APPS.keySet() : identity.clientsOf(actor.membershipId());
+    }
+
+    /** Data gravada por publicar_apps.sh; sem ela, a data do arquivo publicado. */
+    private static Instant publishedAt(String iso, Path f) {
+        try {
+            return iso.isBlank() ? Files.getLastModifiedTime(f).toInstant() : Instant.parse(iso);
+        } catch (IOException | java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     private static long size(Path f) {

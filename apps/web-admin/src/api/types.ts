@@ -700,6 +700,7 @@ export interface AppDownload {
   size_bytes: number | null;
   sha256: string | null;
   certificate_sha256: string | null;
+  published_at: string | null;
   available: boolean;
 }
 

@@ -44,7 +44,8 @@ class AppDownloadsIntegrationTest {
             String file = a[0] + "-0.1.0+90-producao.apk";
             Files.writeString(dir.resolve(file), "APK-FALSO-" + a[1]);
             m.append(m.length() > 1 ? "," : "").append("""
-                    {"app":"%s","versao":"0.1.0","build":90,"arquivo":"%s","sha256":"abc","certificado_sha256":"c8"}"""
+                    {"app":"%s","versao":"0.1.0","build":90,"arquivo":"%s","sha256":"abc","certificado_sha256":"c8",
+                     "publicado_em":"2026-11-30T17:40:00Z"}"""
                     .formatted(a[0], file));
         }
         // Entrada maliciosa: caminho fora da pasta é ignorado.
@@ -85,21 +86,32 @@ class AppDownloadsIntegrationTest {
     }
 
     @Test
-    void patraoVeSoOAppPatraoEContabilNaoPublicadoFicaIndisponivel() {
+    void patraoVeEBaixaOsQuatroEOQueNaoFoiPublicadoFicaEmPreparacao() {
         Person patrao = fx.person(org, org.branch1(), RoleTemplate.ADMIN, "Patrão Downloads");
         Api.Res r = api.get("/api/v1/app-downloads", patrao.token());
         List<String> clients = r.json().path("items").valueStream().map(i -> i.path("client_id").asString()).toList();
-        assertThat(clients).containsExactly(AppClients.GESTAO);   // o site não é APK
-        assertThat(api.getBytes("/api/v1/app-downloads/engenheiro-gestao/apk", patrao.token()).body())
-                .isEqualTo("APK-FALSO-patrao");
+        assertThat(clients).containsExactly(AppClients.GESTAO, AppClients.RETIRADA, AppClients.ENTREGAS,
+                AppClients.CONTABIL);
+        assertThat(r.json().path("items").get(0).path("published_at").asString()).isEqualTo("2026-11-30T17:40:00Z");
+        assertThat(r.json().path("items").get(3).path("available").asBoolean()).isFalse();   // caminho inválido ignorado
+        for (String[] a : new String[][] {{"engenheiro-gestao", "patrao"}, {"engenheiro-retirada", "retirada"},
+                                          {"engenheiro-entregas", "entregas"}}) {
+            assertThat(api.getBytes("/api/v1/app-downloads/" + a[0] + "/apk", patrao.token()).body())
+                    .isEqualTo("APK-FALSO-" + a[1]);
+        }
+        assertThat(api.getBytes("/api/v1/app-downloads/engenheiro-contabil/apk", patrao.token()).status())
+                .isEqualTo(404);
         assertThat(api.getBytes("/api/v1/app-downloads/nao-existe/apk", patrao.token()).status()).isEqualTo(404);
+    }
 
+    @Test
+    void contadorPeloSiteVeSoOContabil() {
         Person contador = fx.person(org, org.branch1(), RoleTemplate.CONTADOR, "Contador Downloads");
-        Api.Res c = api.get("/api/v1/app-downloads", TestJwt.token(contador.subject(), AppClients.WEB));
+        String web = TestJwt.token(contador.subject(), AppClients.WEB);
+        Api.Res c = api.get("/api/v1/app-downloads", web);
+        assertThat(c.json().path("items").size()).isEqualTo(1);
         assertThat(c.json().path("items").get(0).path("client_id").asString()).isEqualTo(AppClients.CONTABIL);
-        assertThat(c.json().path("items").get(0).path("available").asBoolean()).isFalse();   // caminho inválido ignorado
-        assertThat(api.getBytes("/api/v1/app-downloads/engenheiro-contabil/apk",
-                TestJwt.token(contador.subject(), AppClients.WEB)).status()).isEqualTo(404);
+        assertThat(api.getBytes("/api/v1/app-downloads/engenheiro-retirada/apk", web).status()).isEqualTo(403);
     }
 
     @Test

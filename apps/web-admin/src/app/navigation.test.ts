@@ -4,17 +4,17 @@ import { LEGACY_PATHS, TABS, activeTab, firstAllowedPath, visibleTabs } from "./
 const can = (list: string[]) => (c: string) => list.includes(c);
 
 describe("barra lateral por capacidade (redesign v2, ADR-036 item 4)", () => {
-  it("patrão vê os 16 itens na ordem do pacote", () => {
+  it("patrão vê os 16 itens do pacote e Aplicativos", () => {
     const all = ["admin", "dashboard.view", "orders.pickup.view", "customers.view", "suppliers.view", "inventory.stock.view", "trips.view",
       "vehicles.view", "company_cash.view", "taxes.view", "reports.view", "users.view", "permissions.view", "audit.view", "ai.view"];
     expect(visibleTabs(can(all)).map((t) => t.label)).toEqual([
       "Visão geral", "Central", "Pedidos", "Clientes", "Fornecedores", "Estoque", "Entregas", "Frota", "Financeiro", "Contabilidade",
-      "Relatórios", "Equipe", "Acessos", "Histórico", "IA", "Configurações"]);
+      "Relatórios", "Equipe", "Acessos", "Histórico", "IA", "Aplicativos", "Configurações"]);
   });
 
   it("perfil operacional não vê visão geral, relatórios, equipe nem configurações", () => {
     const balcao = ["orders.pickup.view", "customers.view", "inventory.stock.view"];
-    expect(visibleTabs(can(balcao)).map((t) => t.label)).toEqual(["Pedidos", "Clientes", "Estoque"]);
+    expect(visibleTabs(can(balcao)).map((t) => t.label)).toEqual(["Pedidos", "Clientes", "Estoque", "Aplicativos"]);
     expect(firstAllowedPath(can(balcao))).toBe("/sales/orders");
     // Ranking de clientes exige relatórios: some da seção Clientes para quem não pode.
     expect(visibleTabs(can(balcao)).find((t) => t.id === "customers")!.subtabs.map((s) => s.id)).toEqual(["customers"]);

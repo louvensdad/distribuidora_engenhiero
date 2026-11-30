@@ -11237,6 +11237,13 @@
           },
           "available": {
             "type": "boolean"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -23855,7 +23862,7 @@
     },
     "/api/v1/app-downloads": {
       "get": {
-        "summary": "Aplicativos Android liberados para a própria pessoa (qualquer vínculo ativo, inclusive pelo site)",
+        "summary": "Aplicativos Android: patrão vê os quatro; demais, só os liberados (inclusive pelo site)",
         "responses": {
           "200": {
             "description": "OK",

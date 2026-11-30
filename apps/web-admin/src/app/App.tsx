@@ -55,7 +55,7 @@ import { SectorsPage } from "../features/central/SectorsPage";
 import { SearchPage } from "../features/central/SearchPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { peekReturn, takeReturn } from "../session/returnPath";
-import { AppsPage } from "../features/apps/AppsPage";
+import { AppsArea, AppsPage } from "../features/apps/AppsPage";
 import { PublicInvitePage } from "../features/team/PublicInvitePage";
 
 const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
@@ -95,6 +95,7 @@ const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
   "/team/access": AccessMapPage,
   "/team/audit": AuditPage,
   "/settings": SettingsPage,
+  "/aplicativos": AppsArea,
 };
 
 export function App() {
@@ -102,11 +103,14 @@ export function App() {
   const { state, can } = useSession();
   if (location.pathname.replace(/\/+$/, "") === "/primeiro-acesso") return <PublicInvitePage />;
   if (location.pathname.replace(/\/+$/, "") === "/recuperar-acesso") return <RecoveryPage />;
-  if (location.pathname.replace(/\/+$/, "") === "/aplicativos") return <AppsPage />;
-  // Quem entrou pela página de aplicativos sem acesso ao site (balconista, motorista, contador) volta para ela.
-  if (state.kind === "forbidden" && peekReturn() === "/aplicativos") {
+  // Aplicativos: dentro do site para quem o usa; fora dele (sem login, ou conta sem o site do patrão) a mesma área
+  // avulsa. Quem entrou pelo QR/página de um app volta para ela depois do login.
+  const appsPath = /^\/aplicativos(\/|$)/.test(location.pathname);
+  if (appsPath && (state.kind === "anonymous" || state.kind === "forbidden")) return <AppsPage />;
+  const back = peekReturn();
+  if (state.kind === "forbidden" && back && /^\/aplicativos(\/|$)/.test(back)) {
     takeReturn();
-    return <Navigate to="/aplicativos" replace />;
+    return <Navigate to={back} replace />;
   }
   if (state.kind !== "ready") return <EntryPage state={state} />;
   return <ReadyApp can={can} />;
@@ -144,6 +148,7 @@ function ReadyApp({ can }: { can: (c: string) => boolean }) {
         {Object.entries(LEGACY_PATHS).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
         <Route path="/search" element={<SearchPage />} />
         <Route path="/minha-conta" element={<AccountPage />} />
+        <Route path="/aplicativos/:clientId" element={<AppsArea />} />
         <Route path="/team/invites/new" element={<Guard anyOf={["admin"]}><InviteFormPage /></Guard>} />
         <Route path="/team/invites/:id" element={<Guard anyOf={["admin"]}><InviteDetailPage /></Guard>} />
         <Route path="/team/invites/:id/editar" element={<Guard anyOf={["admin"]}><InviteFormPage /></Guard>} />

@@ -7,7 +7,7 @@ export interface SubTab {
   id: string;
   label: string;
   path: string;
-  /** Basta uma destas capacidades. */
+  /** Basta uma destas capacidades. Vazio = qualquer pessoa que entrou no site (o servidor filtra o conteúdo). */
   anyOf: string[];
   /** Fase do roteiro que entrega a função; ausente = implementada. */
   pendingPhase?: string;
@@ -124,6 +124,10 @@ export const TABS: Tab[] = [
     subtabs: [{ id: "ai", label: "IA da gestão", path: "/intelligence", anyOf: ["ai.view"] }],
   },
   {
+    id: "apps", label: "Aplicativos", icon: "export", path: "/aplicativos",
+    subtabs: [{ id: "apps", label: "Aplicativos", path: "/aplicativos", anyOf: [] }],
+  },
+  {
     id: "settings", label: "Configurações", icon: "settings", path: "/settings",
     subtabs: [
       { id: "settings", label: "Configurações", path: "/settings", anyOf: SETTINGS_CAPS },
@@ -150,11 +154,16 @@ export function activeTab(tabs: Tab[], pathname: string): Tab | undefined {
 }
 
 export function visibleTabs(can: (c: string) => boolean): Tab[] {
-  return TABS.map((t) => ({ ...t, subtabs: t.subtabs.filter((s) => s.anyOf.some(can)) })).filter(
+  return TABS.map((t) => ({ ...t, subtabs: t.subtabs.filter((s) => allows(s.anyOf, can)) })).filter(
     (t) => t.subtabs.length > 0,
   );
 }
 
 export function firstAllowedPath(can: (c: string) => boolean): string | null {
-  return visibleTabs(can)[0]?.subtabs[0]?.path ?? null;
+  // Item aberto a todos (Aplicativos) não vira página inicial: sem nenhuma capacidade, o site segue "sem acesso".
+  const t = visibleTabs(can).find((x) => x.subtabs.some((s) => s.anyOf.length > 0));
+  return t?.subtabs.find((s) => s.anyOf.length > 0)?.path ?? null;
 }
+
+/** Regra de exibição de uma subseção: lista vazia vale para todos. */
+export const allows = (anyOf: string[], can: (c: string) => boolean) => anyOf.length === 0 || anyOf.some(can);
