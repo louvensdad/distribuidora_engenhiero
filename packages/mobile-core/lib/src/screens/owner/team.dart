@@ -108,6 +108,8 @@ class _TeamInvitesScreenState extends State<TeamInvitesScreen> {
             Text('${labelOf(templateLabels, str(invite['role_template']))} · ${_inviteAccountLabel(str(invite['account_status']))}',
                 style: const TextStyle(color: EngColors.muted)),
             if (invite['invite_status'] != null) Text('Convite: ${_inviteStatusLabel(str(invite['invite_status']))}'),
+            if (invite['email_delivery_status'] != null && invite['email_delivery_status'] != 'NOT_REQUESTED')
+              Text(_inviteEmailStatusLabel(str(invite['email_delivery_status'])), style: const TextStyle(color: EngColors.muted, fontSize: 12)),
             if (invite['expires_at'] != null) Text('Válido até ${brDateTime(invite['expires_at'])}', style: const TextStyle(color: EngColors.muted, fontSize: 12)),
             Wrap(spacing: 4, runSpacing: 4, children: [
               if (invite['invite_status'] == 'PENDING' || invite['invite_status'] == 'IN_PROGRESS') ...[
@@ -150,6 +152,13 @@ String _inviteStatusLabel(String status) => const {
   'PENDING': 'Pendente', 'IN_PROGRESS': 'Em andamento', 'COMPLETED': 'Concluído',
   'EXPIRED': 'Expirado', 'CANCELLED': 'Cancelado',
 }[status] ?? status;
+
+String _inviteEmailStatusLabel(String status) => const {
+  'NOT_CONFIGURED': 'E-mail não configurado; link copiável',
+  'QUEUED': 'Envio de e-mail pendente',
+  'SENT': 'Convite enviado por e-mail',
+  'FAILED': 'Falha no envio; copie o link',
+}[status] ?? 'E-mail não solicitado';
 
 /// Equipe (redesign v2, desenho patrao-equipe): "Buscar, filtrar e conferir" por nome e situação; cada pessoa em um
 /// cartão com cargo, setor, unidade e situação; tocar abre o mapa de acessos. Os aplicativos liberados aparecem no mapa

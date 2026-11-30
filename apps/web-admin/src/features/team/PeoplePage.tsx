@@ -65,7 +65,8 @@ export function PeoplePage() {
 }
 
 type Invite = { id: string; display_name: string; email: string | null; role_template: string | null;
-  clients: string[]; account_status: string; invite_status: string | null; expires_at: string | null; link: string | null };
+  clients: string[]; account_status: string; invite_status: string | null; expires_at: string | null; link: string | null;
+  email_delivery_status: "NOT_REQUESTED" | "NOT_CONFIGURED" | "QUEUED" | "SENT" | "FAILED" };
 
 function InvitesPanel() {
   const [res, reload] = useResource<Invite[]>("/api/v1/team/invites");
@@ -79,6 +80,7 @@ function InvitesPanel() {
     <ul>{res.data.map((i) => <li key={i.id}>{i.display_name} · {i.role_template ?? "Sem perfil"} · {accountLabels[i.account_status] ?? i.account_status}
       {i.invite_status && <> · Convite: {inviteLabels[i.invite_status] ?? i.invite_status}</>}
       {i.expires_at && <span className="muted"> · válido até {new Date(i.expires_at).toLocaleString("pt-BR")}</span>}
+      {i.email_delivery_status !== "NOT_REQUESTED" && <span className="muted"> · {({ NOT_CONFIGURED: "E-mail não configurado; link copiável", QUEUED: "Envio de e-mail pendente", SENT: "Convite enviado por e-mail", FAILED: "Falha no envio; copie o link" } as const)[i.email_delivery_status] ?? ""}</span>}
       {i.invite_status === "PENDING" && <button className="btn btn-small" onClick={async () => {
         try { await api.post(`/api/v1/team/invites/${i.id}/cancel`, {}); reload(); } catch { reload(); }
       }}>Cancelar</button>}

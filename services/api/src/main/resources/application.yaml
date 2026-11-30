@@ -101,6 +101,9 @@ engenheiro:
     authorization-uri: ${engenheiro.security.oidc.issuer}/protocol/openid-connect/auth
     token-uri: ${ENGENHEIRO_OIDC_TOKEN_URI:${engenheiro.security.oidc.issuer}/protocol/openid-connect/token}
     end-session-uri: ${engenheiro.security.oidc.issuer}/protocol/openid-connect/logout
+  # SMTP opcional para enviar o próprio convite; sem remetente e SPRING_MAIL_HOST, o link segue copiável.
+  mail:
+    from: ${ENGENHEIRO_MAIL_FROM:}
 
 management:
   endpoints:

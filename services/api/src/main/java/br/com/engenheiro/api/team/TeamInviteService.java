@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,23 +34,28 @@ public class TeamInviteService {
     private final Clock clock;
     private final FirstAccessIdentityProvider identityProvider;
     private final WebLoginProperties webLogin;
+    private final TeamInviteEmailSender emailSender;
+    private final ApplicationEventPublisher events;
     private final SecureRandom random = new SecureRandom();
 
     public TeamInviteService(JdbcClient jdbc, AuthorizationService authz, AuditService audit, Clock clock,
-                             FirstAccessIdentityProvider identityProvider, WebLoginProperties webLogin) {
+                             FirstAccessIdentityProvider identityProvider, WebLoginProperties webLogin,
+                             TeamInviteEmailSender emailSender, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.authz = authz;
         this.audit = audit;
         this.clock = clock;
         this.identityProvider = identityProvider;
         this.webLogin = webLogin;
+        this.emailSender = emailSender;
+        this.events = events;
     }
 
     public record Draft(String display_name, String email, String role_template) { }
     public record Landing(String status, String organization_name, String prepared_name) { }
     public record InviteView(UUID id, String display_name, String email, String role_template,
                              List<String> clients, String account_status, String invite_status,
-                             Instant expires_at, String link) { }
+                             Instant expires_at, String link, String email_delivery_status) { }
     public record IdentityProof(String issuer, String subject, String email, boolean email_verified) { }
     public record StartResult(String status) { }
 
@@ -73,7 +79,7 @@ public class TeamInviteService {
                     .param("id", id).param("org", actor.organizationId()).param("branch", actor.branchId())
                     .param("by", actor.userId()).param("name", name).param("email", email).update();
             event(actor, id, "preregistration.created", "Cadastro incompleto; sem acesso preparado.");
-            return new InviteView(id, name, email, null, List.of(), "INCOMPLETE", null, null, null);
+            return new InviteView(id, name, email, null, List.of(), "INCOMPLETE", null, null, null, "NOT_REQUESTED");
         }
         RoleTemplate template;
         try {
@@ -90,18 +96,22 @@ public class TeamInviteService {
                 .reduce((a, b) -> a + "," + b).orElse("") + "]";
         // Link sem destinatário definido depende de conferência/aprovação para qualquer perfil.
         String accountStatus = template.admin() || email == null ? "AWAITING_APPROVAL" : "AWAITING_FIRST_ACCESS";
+        String delivery = email == null ? "NOT_REQUESTED" : (emailSender.configured() ? "QUEUED" : "NOT_CONFIGURED");
         jdbc.sql("""
                 INSERT INTO team_invites (id, organization_id, branch_id, prepared_by, display_name, email,
-                role_template, clients, sector, account_status, invite_status, token_hash, expires_at)
-                VALUES (:id,:org,:branch,:by,:name,:email,:role,CAST(:clients AS jsonb),:sector,:account,'PENDING',:hash,:expires)""")
+                role_template, clients, sector, account_status, invite_status, token_hash, expires_at, email_delivery_status)
+                VALUES (:id,:org,:branch,:by,:name,:email,:role,CAST(:clients AS jsonb),:sector,:account,'PENDING',:hash,:expires,:delivery)""")
                 .param("id", id).param("org", actor.organizationId()).param("branch", actor.branchId())
                 .param("by", actor.userId()).param("name", name).param("email", email)
                 .param("role", template.name()).param("clients", clientsJson).param("sector", template.sector().name())
-                .param("account", accountStatus).param("hash", digest).param("expires", Timestamp.from(expires)).update();
+                .param("account", accountStatus).param("hash", digest).param("expires", Timestamp.from(expires))
+                .param("delivery", delivery).update();
         event(actor, id, "invite.issued", "Perfil=" + template.name() + "; destinatário=" + (email == null ? "não definido" : "definido"));
         // Token em fragmento para não ser enviado ao servidor em requests, referers ou logs HTTP.
+        String link = inviteLink(token);
+        if ("QUEUED".equals(delivery)) publishEmail(id, email, name, actor.organizationId(), link);
         return new InviteView(id, name, email, template.name(), template.clients().stream().sorted().toList(),
-                accountStatus, "PENDING", expires, inviteLink(token));
+                accountStatus, "PENDING", expires, link, delivery);
     }
 
     @Transactional(readOnly = true)
@@ -109,7 +119,7 @@ public class TeamInviteService {
         authz.requireAdmin(actor, "team.invite");
         return jdbc.sql("""
                 SELECT id, display_name, email, role_template, clients::text AS clients,
-                account_status, invite_status, expires_at FROM team_invites WHERE organization_id=:org
+                account_status, invite_status, expires_at, email_delivery_status FROM team_invites WHERE organization_id=:org
                 ORDER BY created_at DESC""").param("org", actor.organizationId()).query((rs, n) -> {
             String json = rs.getString("clients");
             List<String> clients = (json == null || json.equals("[]")) ? List.of()
@@ -119,7 +129,8 @@ public class TeamInviteService {
             String status = rs.getString("invite_status");
             if ("PENDING".equals(status) && expiry != null && expiry.isBefore(clock.instant())) status = "EXPIRED";
             return new InviteView(rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("email"),
-                    rs.getString("role_template"), clients, rs.getString("account_status"), status, expiry, null);
+                    rs.getString("role_template"), clients, rs.getString("account_status"), status, expiry, null,
+                    rs.getString("email_delivery_status"));
         }).list();
     }
 
@@ -139,11 +150,12 @@ public class TeamInviteService {
     public InviteView replace(Actor actor, UUID id) {
         authz.requireAdmin(actor, "team.invite");
         var current = jdbc.sql("""
-                SELECT display_name, email, role_template, clients::text AS clients, account_status, invite_status
+                SELECT display_name, email, role_template, clients::text AS clients, account_status, invite_status, organization_id
                   FROM team_invites WHERE id=:id AND organization_id=:org FOR UPDATE
                 """).param("id", id).param("org", actor.organizationId()).query((rs, n) -> new Object[] {
                     rs.getString("display_name"), rs.getString("email"), rs.getString("role_template"),
-                    rs.getString("clients"), rs.getString("account_status"), rs.getString("invite_status")
+                    rs.getString("clients"), rs.getString("account_status"), rs.getString("invite_status"),
+                    rs.getObject("organization_id", UUID.class)
                 }).optional().orElseThrow(ApiException::notFound);
         String status = (String) current[5];
         if (!"PENDING".equals(status) && !"IN_PROGRESS".equals(status)) {
@@ -153,17 +165,21 @@ public class TeamInviteService {
         random.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         Instant expires = clock.instant().plus(VALIDITY);
+        String email = (String) current[1];
+        String delivery = email == null ? "NOT_REQUESTED" : (emailSender.configured() ? "QUEUED" : "NOT_CONFIGURED");
         jdbc.sql("""
                 UPDATE team_invites SET token_hash=:hash, invite_status='PENDING', expires_at=:expires,
-                       updated_at=now() WHERE id=:id
-                """).param("hash", sha256(token)).param("expires", Timestamp.from(expires)).param("id", id).update();
+                       email_delivery_status=:delivery, updated_at=now() WHERE id=:id
+                """).param("hash", sha256(token)).param("expires", Timestamp.from(expires)).param("delivery", delivery).param("id", id).update();
         event(actor, id, "invite.replaced", "Convite substituído; o anterior foi invalidado.");
         String json = (String) current[3];
         List<String> clients = json == null || json.equals("[]") ? List.of()
                 : java.util.Arrays.stream(json.replace("[", "").replace("]", "").replace("\"", "").split(","))
                     .filter(s -> !s.isBlank()).toList();
-        return new InviteView(id, (String) current[0], (String) current[1], (String) current[2], clients,
-                (String) current[4], "PENDING", expires, inviteLink(token));
+        String link = inviteLink(token);
+        if ("QUEUED".equals(delivery)) publishEmail(id, email, (String) current[0], (UUID) current[6], link);
+        return new InviteView(id, (String) current[0], email, (String) current[2], clients,
+                (String) current[4], "PENDING", expires, link, delivery);
     }
 
     /** Conteúdo mínimo da etapa pública de boas-vindas. Nunca devolve e-mail, perfil ou dados da operação. */
@@ -373,5 +389,11 @@ public class TeamInviteService {
         if (appUrl == null || appUrl.isBlank()) throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
                 "Endereço do site não configurado para montar o convite.");
         return java.net.URI.create(appUrl).resolve("/primeiro-acesso/#" + token).toString();
+    }
+
+    private void publishEmail(UUID id, String recipient, String name, UUID organizationId, String link) {
+        String company = jdbc.sql("SELECT name FROM organizations WHERE id=:id")
+                .param("id", organizationId).query(String.class).single();
+        events.publishEvent(new TeamInviteEmailQueued(id, recipient, name, company, link));
     }
 }

@@ -6429,9 +6429,10 @@
           "account_status": { "type": "string", "enum": ["INCOMPLETE", "AWAITING_FIRST_ACCESS", "AWAITING_APPROVAL", "ACTIVE", "BLOCKED"] },
           "invite_status": { "type": ["string", "null"], "enum": ["PENDING", "IN_PROGRESS", "COMPLETED", "EXPIRED", "CANCELLED", null] },
           "expires_at": { "type": ["string", "null"], "format": "date-time" },
-          "link": { "type": ["string", "null"] }
+          "link": { "type": ["string", "null"] },
+          "email_delivery_status": { "type": "string", "enum": ["NOT_REQUESTED", "NOT_CONFIGURED", "QUEUED", "SENT", "FAILED"] }
         },
-        "required": ["id", "display_name", "email", "role_template", "clients", "account_status", "invite_status", "expires_at", "link"]
+        "required": ["id", "display_name", "email", "role_template", "clients", "account_status", "invite_status", "expires_at", "link", "email_delivery_status"]
       },
       "CreateTeamInvite": {
         "type": "object",

@@ -23,6 +23,8 @@ CREATE TABLE team_invites (
     membership_id uuid REFERENCES memberships(id),
     approved_by uuid REFERENCES app_users(id),
     approved_at timestamptz,
+    email_delivery_status text NOT NULL DEFAULT 'NOT_REQUESTED'
+        CHECK (email_delivery_status IN ('NOT_REQUESTED','NOT_CONFIGURED','QUEUED','SENT','FAILED')),
     CHECK ((invite_status IS NULL AND token_hash IS NULL AND expires_at IS NULL)
         OR (invite_status IS NOT NULL AND token_hash IS NOT NULL AND expires_at IS NOT NULL))
 );

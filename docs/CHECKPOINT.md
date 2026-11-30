@@ -13,23 +13,23 @@ verificação de e-mail pelo SMTP do Keycloak; conclusão com e-mail autenticado
 da linha; convite concluído fica inválido, aguardando aprovação sem membership ativo para perfil Patrão; aprovação por
 outro patrão ativa o vínculo; a tela distingue link usado, expirado, cancelado e em andamento. O login retorna ao link
 do convite; Google aparece somente quando configurado e só entra em identidade já vinculada no Keycloak. A aprovação
-reaplica o perfil, apps e escopo preparados e revoga políticas anteriores. Não há envio do convite por e-mail
-implementado: o link continua copiável. A criação depende do Keycloak Admin API; a verificação depende do SMTP estar
-configurado no Keycloak.
+reaplica o perfil, apps e escopo preparados e revoga políticas anteriores. O convite também pode ser enviado por SMTP
+opcional da API após o commit; sem `SPRING_MAIL_HOST` e `ENGENHEIRO_MAIL_FROM`, a interface informa que o e-mail não
+está configurado e mantém o link copiável. Falhas de envio não desfazem o convite; o status é persistido sem registrar
+o link em auditoria/logs. A criação depende do Keycloak Admin API; a verificação depende do SMTP configurado no Keycloak.
 
 Continuação: link agora é absoluto usando `ENGENHEIRO_WEB_APP_URL`; a web mantém retorno pós-login, e o App Patrão possui
 lista de convites, criação, copiar/substituir link, cancelar e aprovar. A tela mobile usa os mesmos endpoints e controles
 server-side; a edição de perfis/permissões permanece na tela separada já existente.
 
-Validação no commit `f4a7be9`: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS. Nesta continuação:
+Validação no commit `f4a7be9`: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS. Continuação:
 EmployeesIntegrationTest + OpenApiContractTest — 7 PASS; web — 98 PASS e typecheck PASS; mobile-core — 98 testes PASS,
-incluindo widget de aprovação no App Patrão. Evidências em `docs/evidence/CONVITES-FATIA-1.txt`, `...FATIA-2.txt` e
-`...FATIA-3.txt`.
+incluindo widget de aprovação no App Patrão. Com envio SMTP opcional: mesmos testes focados — 7 PASS; web — 98 PASS e
+typecheck PASS; mobile-core — 98 PASS. Contrato JSON válido.
 
-Ainda faltam para o pedido amplo: cadastro novo com Google sem vínculo prévio; envio do convite por e-mail; edição completa de
-apps/unidade/setor/escopo e perfil customizado; recusa e histórico detalhado; Minha Conta/segurança; paridade integral no
-recusa e histórico detalhado; Minha Conta/segurança; fluxo de recuperação de acesso; homologação. A
-migration V20 ainda não foi implantada; produção não foi acessada nem alterada.
+Ainda faltam para o pedido amplo: cadastro novo com Google sem vínculo prévio; edição completa de apps/unidade/setor/escopo
+e perfil customizado; recusa e histórico detalhado; Minha Conta/segurança; fluxo de recuperação de acesso; homologação.
+A migration V20 ainda não foi implantada por esta implementação; produção não foi alterada.
 
 Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 a 3 do pacote concluídas — ADR-036)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)

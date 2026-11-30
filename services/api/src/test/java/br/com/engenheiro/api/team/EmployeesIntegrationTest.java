@@ -243,6 +243,11 @@ class EmployeesIntegrationTest {
         assertThat(draft.json().path("account_status").asString()).isEqualTo("INCOMPLETE");
         assertThat(draft.json().path("invite_status").isNull()).isTrue();
         assertThat(draft.json().path("link").isNull()).isTrue();
+        assertThat(draft.json().path("email_delivery_status").asText()).isEqualTo("NOT_REQUESTED");
+        Api.Res noMail = api.post("/api/v1/team/invites", patrao.token(), Map.of("display_name", "Pessoa com e-mail",
+                "email", "pessoa@example.com", "role_template", "BALCAO"), null);
+        assertThat(noMail.status()).as(noMail.body()).isEqualTo(201);
+        assertThat(noMail.json().path("email_delivery_status").asText()).isEqualTo("NOT_CONFIGURED");
         assertThat(jdbc.sql("SELECT count(*) FROM memberships WHERE organization_id=:o")
                 .param("o", org.id()).query(Long.class).single()).isEqualTo(3L);
 
