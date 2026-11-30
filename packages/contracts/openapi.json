@@ -6388,6 +6388,61 @@
           "items"
         ]
       },
+      "InspectTeamInvite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "token": { "type": "string", "minLength": 43, "maxLength": 43 } },
+        "required": ["token"]
+      },
+      "StartTeamInvite": {
+        "type": "object", "additionalProperties": false,
+        "properties": { "token": { "type": "string", "minLength": 43, "maxLength": 43 }, "confirmed_name": { "type": "string", "minLength": 1, "maxLength": 160 }, "email": { "type": "string", "format": "email" }, "password": { "type": "string", "minLength": 12, "maxLength": 128 }, "password_confirmation": { "type": "string", "minLength": 12, "maxLength": 128 } },
+        "required": ["token", "confirmed_name", "email", "password", "password_confirmation"]
+      },
+      "CompleteTeamInvite": {
+        "type": "object", "additionalProperties": false,
+        "properties": { "token": { "type": "string", "minLength": 43, "maxLength": 43 } }, "required": ["token"]
+      },
+      "TeamInviteStartResult": {
+        "type": "object", "additionalProperties": false,
+        "properties": { "status": { "type": "string", "enum": ["VERIFICATION_SENT", "EXISTING_ACCOUNT_LOGIN_REQUIRED"] } }, "required": ["status"]
+      },
+      "TeamInviteLanding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": { "type": "string", "enum": ["READY", "IN_PROGRESS", "USED", "CANCELLED", "EXPIRED", "UNAVAILABLE"] },
+          "organization_name": { "type": ["string", "null"] },
+          "prepared_name": { "type": ["string", "null"] }
+        },
+        "required": ["status", "organization_name", "prepared_name"]
+      },
+      "TeamInvite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "display_name": { "type": "string" },
+          "email": { "type": ["string", "null"], "format": "email" },
+          "role_template": { "type": ["string", "null"] },
+          "clients": { "type": "array", "items": { "type": "string" } },
+          "account_status": { "type": "string", "enum": ["INCOMPLETE", "AWAITING_FIRST_ACCESS", "AWAITING_APPROVAL", "ACTIVE", "BLOCKED"] },
+          "invite_status": { "type": ["string", "null"], "enum": ["PENDING", "IN_PROGRESS", "COMPLETED", "EXPIRED", "CANCELLED", null] },
+          "expires_at": { "type": ["string", "null"], "format": "date-time" },
+          "link": { "type": ["string", "null"] }
+        },
+        "required": ["id", "display_name", "email", "role_template", "clients", "account_status", "invite_status", "expires_at", "link"]
+      },
+      "CreateTeamInvite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "display_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "email": { "type": ["string", "null"], "format": "email" },
+          "role_template": { "type": ["string", "null"] }
+        },
+        "required": ["display_name"]
+      },
       "Absence": {
         "type": "object",
         "additionalProperties": false,
@@ -17611,6 +17666,92 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/public/team-invites/inspect": {
+      "post": {
+        "summary": "Valida convite e devolve somente empresa e nome preparado para boas-vindas",
+        "security": [],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InspectTeamInvite" } } } },
+        "responses": {
+          "200": { "description": "Convite válido, expirado ou indisponível; sem dados internos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TeamInviteLanding" } } } },
+          "400": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v1/public/team-invites/start": {
+      "post": {
+        "summary": "Inicia primeiro acesso e envia verificação pelo Keycloak quando o SMTP estiver configurado",
+        "security": [],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartTeamInvite" } } } },
+        "responses": { "200": { "description": "Verificação enviada ou login de conta existente necessário", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TeamInviteStartResult" } } } }, "409": { "$ref": "#/components/responses/Problem" }, "422": { "$ref": "#/components/responses/Problem" }, "503": { "$ref": "#/components/responses/Problem" } }
+      }
+    },
+    "/api/v1/public/team-invites/complete": {
+      "post": {
+        "summary": "Consome convite após autenticação e verificação do e-mail",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CompleteTeamInvite" } } } },
+        "responses": { "200": { "description": "Acesso ativo ou aguardando aprovação" }, "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } }
+      }
+    },
+    "/api/v1/team/invites": {
+      "get": {
+        "summary": "Lista convites e pré-cadastros da equipe",
+        "x-capability": "admin",
+        "responses": {
+          "200": {
+            "description": "Lista sem segredos dos convites",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/TeamInvite" } } } }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "summary": "Cria pré-cadastro ou emite convite individual",
+        "x-capability": "admin",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateTeamInvite" } } } },
+        "responses": {
+          "201": { "description": "Pré-cadastro ou convite; link aparece somente nesta resposta", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TeamInvite" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v1/team/invites/{id}/cancel": {
+      "post": {
+        "summary": "Cancela convite ainda não concluído e invalida seu segredo",
+        "x-capability": "admin",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "204": { "description": "Convite cancelado" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v1/team/invites/{id}/replace": {
+      "post": {
+        "summary": "Substitui convite; o segredo anterior deixa de valer",
+        "x-capability": "admin",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "Novo link individual, exibido somente nesta resposta", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TeamInvite" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v1/team/invites/{id}/approve": {
+      "post": {
+        "summary": "Aprova ativação pendente por patrão ativo",
+        "x-capability": "admin",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "204": { "description": "Acesso ativado" }, "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } }
       }
     },
     "/api/v1/team/calendar": {

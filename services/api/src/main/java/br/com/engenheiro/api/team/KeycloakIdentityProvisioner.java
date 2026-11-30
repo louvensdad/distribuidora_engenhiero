@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * permite retomar com segurança uma criação cuja resposta se perdeu.
  */
 @Component
-public class KeycloakIdentityProvisioner implements IdentityProvisioner {
+public class KeycloakIdentityProvisioner implements IdentityProvisioner, FirstAccessIdentityProvider {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
     private final String issuer;
@@ -111,6 +111,46 @@ public class KeycloakIdentityProvisioner implements IdentityProvisioner {
             throw new UsernameTaken();
         }
         throw new Unavailable("provedor respondeu " + r.statusCode() + reason(r.body()));
+    }
+
+    @Override
+    public Registration register(String email, String displayName, String inviteId, String password) {
+        if (!configured()) throw new Unavailable("provedor de identidade não configurado");
+        String tok = token();
+        String safeName = idpName(displayName, email);
+        String[] parts = safeName.split(" ", 2);
+        Map<String, Object> body = Map.of("username", email, "email", email, "emailVerified", false,
+                "firstName", parts[0], "lastName", parts.length > 1 ? parts[1] : parts[0], "enabled", true,
+                "attributes", Map.of("engenheiro_team_invite_id", List.of(inviteId)),
+                "credentials", List.of(Map.of("type", "password", "value", password, "temporary", false)));
+        HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users"))
+                .header("Authorization", "Bearer " + tok).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
+        if (response.statusCode() == 201) {
+            String location = response.headers().firstValue("Location").orElseThrow(() -> new Unavailable("provedor não retornou a identidade"));
+            return new Registration(issuer, location.substring(location.lastIndexOf('/') + 1), false);
+        }
+        if (response.statusCode() == 409) {
+            HttpResponse<String> found = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users?exact=true&briefRepresentation=false&email=" + enc(email)))
+                    .header("Authorization", "Bearer " + tok).GET());
+            for (JsonNode user : JSON.readTree(found.body())) {
+                JsonNode refs = user.path("attributes").path("engenheiro_team_invite_id");
+                if (refs.isArray() && refs.size() > 0 && inviteId.equals(refs.get(0).asString()))
+                    return new Registration(issuer, user.path("id").asString(), false);
+            }
+            return new Registration(issuer, "", true);
+        }
+        throw new Unavailable("provedor de identidade respondeu " + response.statusCode());
+    }
+
+    @Override
+    public void sendVerification(String subject) {
+        String tok = token();
+        HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users/" + enc(subject)
+                        + "/execute-actions-email?lifespan=604800"))
+                .header("Authorization", "Bearer " + tok).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("[\"VERIFY_EMAIL\"]")));
+        if (response.statusCode() / 100 != 2) throw new Unavailable("envio de verificação de e-mail não configurado ou indisponível");
     }
 
     /**

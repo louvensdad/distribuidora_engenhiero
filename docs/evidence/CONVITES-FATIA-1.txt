@@ -1,0 +1,33 @@
+Fatia: convites e igualdade do papel Patrão
+Data: 30/11/2026 America/Sao_Paulo
+
+API
+Comando: cd services/api && ./mvnw -q test
+Ambiente: PostgreSQL descartável via Testcontainers; nenhum banco de produção foi acessado.
+Resultado (Surefire): suíte completa, 40 classes, 221 testes, 0 falhas, 0 erros, 0 ignorados. Inclui conclusão única,
+convite marcado como utilizado e patrão sem API até aprovação por outro patrão.
+
+Web
+Comando: cd apps/web-admin && npm test -- --run src/features/team/PeoplePage.test.tsx src/features/team/PublicInvitePage.test.tsx
+Resultado no primeiro foco: 2 arquivos, 4 testes PASS.
+Comando: cd apps/web-admin && npm run typecheck
+Resultado: PASS (tsc sem erros).
+Comando: cd apps/web-admin && npm test
+Resultado: 22 arquivos, 96 testes PASS.
+Comando: cd apps/web-admin && npm run build
+Resultado: PASS (218 módulos); Vite emitiu aviso de chunk acima de 500 kB.
+
+Cobertura exercitada
+- Pré-cadastro sem perfil não emite link nem token e fica sem situação de convite.
+- Convite sem destinatário para Patrão aguarda aprovação.
+- Substituição invalida o hash anterior; cancelamento mantém apenas o hash (nunca utilizável) para reconhecer a situação.
+- Três patrões recebem o mesmo conjunto de capacidades; um pode administrar outro.
+- Política DENY personalizada que reduziria o perfil Patrão é recusada.
+- UI exibe a situação da conta separada da situação do convite e cria pré-cadastro apenas com nome.
+- A página pública confere token sem consumi-lo e não mostra dados de operação quando inválido.
+- Keycloak cria identidade com senha escolhida pela pessoa; verificação de e-mail só é considerada efetiva após claim `email_verified` autenticado. O convidado pode retomar o link em andamento.
+- Consumo do convite fica atômico no servidor; aprovação é ação autenticada separada e o link usado mostra a orientação de login.
+
+Limites: o envio de e-mail do convite ainda não existe; o link é copiável. A verificação exige SMTP configurado no Keycloak.
+Google no próprio fluxo, retorno automático pós-login, recusas, gestão de segurança/Minha Conta, paridade móvel e validação
+em homologação continuam pendentes. V20 ainda não foi implantada.

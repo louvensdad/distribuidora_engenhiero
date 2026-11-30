@@ -1,5 +1,28 @@
 # Checkpoint
 
+## Convites, primeiro acesso e contas — implementação em andamento (30/11/2026)
+
+Inventário feito antes das alterações. A base já usa Keycloak como provedor único, autorização por capacidade no servidor,
+perfis operacionais em `RoleTemplate`, administração de vínculos em `AccessAdministrationService` e telas de equipe no
+site e no App Patrão. Já existiam alterações locais do responsável e trabalho não rastreado de V20; foram preservados.
+Não houve conexão a banco de produção nem mudança de dados de produção.
+
+Implementado: migration V20 aditiva; pré-cadastro e convites com token aleatório, hash persistido e validade de sete dias;
+substituição/cancelamento sem texto aberto do token; cadastro por senha criada pela própria pessoa no Keycloak; pedido de
+verificação de e-mail pelo SMTP do Keycloak; conclusão com e-mail autenticado/verificado e consumo atômico sob bloqueio
+da linha; convite concluído fica inválido, aguardando aprovação sem membership ativo para perfil Patrão; aprovação por
+outro patrão ativa o vínculo; a tela distingue link usado, expirado, cancelado e em andamento. Os demais patrões mantêm
+permissões equivalentes. Não há envio do convite por e-mail implementado: o link continua copiável. A criação depende do
+Keycloak Admin API; a verificação depende do SMTP estar configurado no Keycloak.
+
+Validação: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS; web — 96 testes PASS, typecheck e
+build PASS (aviso Vite de chunk >500 kB). Evidência em `docs/evidence/CONVITES-FATIA-1.txt`.
+
+Ainda faltam para o pedido amplo: convite por Google no primeiro acesso; envio do convite por e-mail; edição completa de
+apps/unidade/setor/escopo e perfil customizado; recusa e histórico detalhado; Minha Conta/segurança; paridade integral no
+App Patrão e nos aplicativos móveis; fluxo de recuperação de acesso e retomada automática após login; homologação. A
+migration V20 ainda não foi implantada; produção não foi acessada nem alterada.
+
 Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 a 3 do pacote concluídas — ADR-036)
 Agente e repositório: Claude Code (Opus 5.5) — `/home/louvens/Ivan/distribuidora-engenheiro` (fechamento iniciado pelo Antigravity em `b4567a4`, completado e corrigido em seguida)
 Branch e commit atual: `main` — ver `git log -1`

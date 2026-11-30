@@ -91,10 +91,26 @@ public class AccessAdministrationService {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Não é possível remover o último administrador.");
         }
 
-        List<GrantSpec> grants = cmd.grants() != null ? cmd.grants() : templateGrants(template);
-        List<FieldSpec> fields = cmd.fields() != null ? cmd.fields() : templateFields(template);
-        Set<String> clients = cmd.clients() != null ? cmd.clients()
-                : template != null ? template.clients() : repo.clientsOf(target.membershipId());
+        List<GrantSpec> grants;
+        List<FieldSpec> fields;
+        Set<String> clients;
+        if (makeAdmin) {
+            // Patrão é um papel uniforme e completo; regras explícitas DENY não podem reduzir esse acesso.
+            if ((cmd.grants() != null && !cmd.grants().isEmpty())
+                    || (cmd.fields() != null && !cmd.fields().isEmpty())
+                    || (cmd.clients() != null && !cmd.clients().equals(RoleTemplate.ADMIN.clients()))) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR,
+                        "O perfil Patrão tem acesso completo uniforme. Use outro perfil para limitar acessos.");
+            }
+            grants = List.of();
+            fields = List.of();
+            clients = RoleTemplate.ADMIN.clients();
+        } else {
+            grants = cmd.grants() != null ? cmd.grants() : templateGrants(template);
+            fields = cmd.fields() != null ? cmd.fields() : templateFields(template);
+            clients = cmd.clients() != null ? cmd.clients()
+                    : template != null ? template.clients() : repo.clientsOf(target.membershipId());
+        }
         validate(actor, grants, fields, clients);
 
         PolicyView before = new PolicyView(target, repo.clientsOf(target.membershipId()),

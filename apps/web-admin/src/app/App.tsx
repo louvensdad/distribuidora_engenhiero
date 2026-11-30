@@ -52,6 +52,7 @@ import { SectorsPage } from "../features/central/SectorsPage";
 import { SearchPage } from "../features/central/SearchPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { takeReturn } from "../session/returnPath";
+import { PublicInvitePage } from "../features/team/PublicInvitePage";
 
 const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
   "/overview": OverviewPage,
@@ -93,7 +94,9 @@ const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
 };
 
 export function App() {
+  const location = useLocation();
   const { state, can } = useSession();
+  if (location.pathname.replace(/\/+$/, "") === "/primeiro-acesso") return <PublicInvitePage />;
   if (state.kind !== "ready") return <EntryPage state={state} />;
   return <ReadyApp can={can} />;
 }

@@ -11,6 +11,7 @@ export function PeoplePage() {
   const { can, me } = useSession();
   const [res, reload] = useResource<Page<UserView>>("/api/v1/users");
   const [editing, setEditing] = useState<UserView | null>(null);
+  const [showInvite, setShowInvite] = useState(false);
 
   if (res.status === "loading") return <LoadingState />;
   if (res.status === "forbidden") return <ForbiddenState />;
@@ -24,7 +25,9 @@ export function PeoplePage() {
           <h1 id="titulo-pessoas">Pessoas</h1>
           <p className="muted">{people.length} {people.length === 1 ? "pessoa vinculada" : "pessoas vinculadas"} à empresa.</p>
         </div>
+        {me?.admin && <button className="btn btn-primary" onClick={() => setShowInvite(true)}>Convidar pessoa</button>}
       </header>
+      {me?.admin && <InvitesPanel />}
       {people.length === 0 ? (
         <EmptyState title="Ninguém vinculado ainda" />
       ) : (
@@ -56,8 +59,79 @@ export function PeoplePage() {
         </div>
       )}
       {editing && <StatusDialog user={editing} onClose={(changed) => { setEditing(null); if (changed) reload(); }} />}
+      {showInvite && <InviteDialog onClose={() => setShowInvite(false)} />}
     </section>
   );
+}
+
+type Invite = { id: string; display_name: string; email: string | null; role_template: string | null;
+  clients: string[]; account_status: string; invite_status: string | null; expires_at: string | null; link: string | null };
+
+function InvitesPanel() {
+  const [res, reload] = useResource<Invite[]>("/api/v1/team/invites");
+  if (res.status === "loading") return <p className="muted" role="status">Carregando convites…</p>;
+  if (res.status === "forbidden") return null;
+  if (res.status === "error") return <ErrorState error={res.error} onRetry={reload} />;
+  if (!res.data.length) return <p className="muted">Nenhum convite ou pré-cadastro.</p>;
+  const inviteLabels: Record<string, string> = { PENDING: "Pendente", IN_PROGRESS: "Em andamento", COMPLETED: "Concluído", EXPIRED: "Expirado", CANCELLED: "Cancelado" };
+  const accountLabels: Record<string, string> = { INCOMPLETE: "Cadastro incompleto", AWAITING_FIRST_ACCESS: "Aguardando primeiro acesso", AWAITING_APPROVAL: "Aguardando aprovação", ACTIVE: "Ativo", BLOCKED: "Bloqueado" };
+  return <div className="card" aria-label="Convites e pré-cadastros"><h2 className="h3">Convites e pré-cadastros</h2>
+    <ul>{res.data.map((i) => <li key={i.id}>{i.display_name} · {i.role_template ?? "Sem perfil"} · {accountLabels[i.account_status] ?? i.account_status}
+      {i.invite_status && <> · Convite: {inviteLabels[i.invite_status] ?? i.invite_status}</>}
+      {i.expires_at && <span className="muted"> · válido até {new Date(i.expires_at).toLocaleString("pt-BR")}</span>}
+      {i.invite_status === "PENDING" && <button className="btn btn-small" onClick={async () => {
+        try { await api.post(`/api/v1/team/invites/${i.id}/cancel`, {}); reload(); } catch { reload(); }
+      }}>Cancelar</button>}
+      {(i.invite_status === "PENDING" || i.invite_status === "IN_PROGRESS") && <button className="btn btn-small" onClick={async () => {
+        try {
+          const next = await api.post<Invite>(`/api/v1/team/invites/${i.id}/replace`, {});
+          const link = window.location.origin + next.data.link;
+          await navigator.clipboard.writeText(link);
+          window.alert("Novo convite copiado. O link anterior foi invalidado.");
+          reload();
+        } catch { window.alert("Não foi possível substituir ou copiar o convite. Verifique a conexão e tente novamente."); reload(); }
+      }}>Reenviar / substituir</button>}
+      {i.invite_status === "COMPLETED" && i.account_status === "AWAITING_APPROVAL" && <button className="btn btn-small btn-primary" onClick={async () => {
+        if (!window.confirm(`Aprovar ${i.display_name} com o perfil ${i.role_template === "ADMIN" ? "Patrão (acesso completo)" : i.role_template}?`)) return;
+        try { await api.post(`/api/v1/team/invites/${i.id}/approve`, {}); reload(); }
+        catch { window.alert("Não foi possível aprovar. Atualize a lista e confira a situação."); reload(); }
+      }}>Aprovar ativação</button>}
+    </li>)}</ul></div>;
+}
+
+function InviteDialog({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [role, setRole] = useState("");
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [result, setResult] = useState<Invite | null>(null);
+  const submit = async () => {
+    setBusy(true); setError("");
+    try { const r = await api.post<Invite>("/api/v1/team/invites", { display_name: name, email: email || null, role_template: role || null });
+      setResult(r.data);
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Não foi possível salvar. Verifique a conexão e tente novamente."); }
+    finally { setBusy(false); }
+  };
+  return <div className="dialog-backdrop"><div className="dialog card" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+    <h2 id="invite-title" className="h3">{result ? "Cadastro preparado" : "Convidar pessoa"}</h2>
+    {result ? <>
+      {result.link ? <><p>Quem receber este link poderá iniciar o cadastro. Sem destinatário definido, confira os dados e aprove a ativação antes de liberar o acesso.</p>
+        {result.role_template === "ADMIN" && <p className="notice">Patrão concede acesso completo à empresa e precisa de aprovação de outro patrão ativo.</p>}
+        <label className="field"><span>Link individual (copie agora)</span><input readOnly value={window.location.origin + result.link} onFocus={(e) => e.currentTarget.select()} /></label>
+        <button type="button" className="btn btn-small" onClick={async () => {
+          try { await navigator.clipboard.writeText(window.location.origin + result.link); }
+          catch { window.prompt("Copie o link individual do convite", window.location.origin + result.link); }
+        }}>Copiar link</button>
+      </> : <p>Pré-cadastro salvo sem acesso. Configure o perfil e os acessos antes de emitir um convite.</p>}
+      <div className="actions"><button className="btn btn-primary" onClick={onClose}>Concluir</button></div>
+    </> : <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <label className="field"><span>Nome</span><input required autoFocus maxLength={160} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="field"><span>E-mail (opcional)</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <label className="field"><span>Perfil</span><select value={role} onChange={(e) => setRole(e.target.value)}><option value="">Salvar como cadastro incompleto</option>
+        <option value="ADMIN">Patrão · acesso completo</option><option value="BALCAO">Retirada</option><option value="RECEBIMENTO">Recebimentos de fornecedores</option><option value="COORDENADOR_ENTREGAS">Entregas e frota</option><option value="MOTORISTA">Motorista</option><option value="CONTADOR">Contador</option></select></label>
+      {role === "ADMIN" && <p className="notice">Este perfil concede controle total da empresa, igual para todos os patrões. A ativação exige aprovação de outro patrão.</p>}
+      {role && !email && <p className="notice">Sem destinatário definido: quem receber o link poderá iniciar o cadastro, sujeito à conferência e aprovação.</p>}
+      {error && <p role="alert" className="notice notice-error">{error}</p>}
+      <div className="actions"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={busy || !name.trim()}>{busy ? "Salvando…" : role ? "Preparar convite" : "Salvar pré-cadastro"}</button></div>
+    </form>}
+  </div></div>;
 }
 
 function StatusDialog({ user, onClose }: { user: UserView; onClose: (changed: boolean) => void }) {

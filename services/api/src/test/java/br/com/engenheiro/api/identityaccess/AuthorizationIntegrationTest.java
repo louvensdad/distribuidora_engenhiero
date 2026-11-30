@@ -189,6 +189,39 @@ class AuthorizationIntegrationTest {
     }
 
     @Test
+    void multiplosPatroesTemPoderIgualEPerfilCompletoNaoAceitaReducaoCustomizada() {
+        Person segundo = fx.person(org, org.branch1(), RoleTemplate.ADMIN, "Sócio Dois");
+        Person terceiro = fx.person(org, org.branch1(), RoleTemplate.ADMIN, "Sócio Três");
+        Api.Res principalCaps = api.get("/api/v1/me/capabilities", patrao.token());
+        Api.Res segundoCaps = api.get("/api/v1/me/capabilities", segundo.token());
+        assertThat(segundoCaps.status()).isEqualTo(200);
+        assertThat(caps(segundoCaps)).contains("dashboard.view", "reports.view", "permissions.edit_draft", "audit.view");
+        assertThat(caps(segundoCaps)).containsExactlyElementsOf(caps(principalCaps));
+
+        // Um patrão administra outro patrão e mantém o mesmo papel uniforme.
+        Api.Res policy = api.get("/api/v1/users/" + patrao.userId() + "/access-policy", segundo.token());
+        Map<String, Object> edit = new LinkedHashMap<>();
+        edit.put("template", "ADMIN");
+        edit.put("reason", "revisão entre sócios");
+        Api.Res unchanged = api.post("/api/v1/users/" + patrao.userId() + "/access-policy", segundo.token(), edit,
+                policy.header("ETag"));
+        assertThat(unchanged.status()).as(unchanged.body()).isEqualTo(200);
+
+        // Não pode aplicar um DENY personalizado que reduza o perfil Patrão.
+        Map<String, Object> reduced = policy(List.of(), RoleTemplate.ADMIN.clients(), "tentativa de reduzir patrão");
+        reduced.put("grants", List.of(Map.of("resource", "dashboard", "action", "view", "scope", "ORGANIZATION",
+                "effect", "DENY")));
+        String current = api.get("/api/v1/users/" + patrao.userId() + "/access-policy", segundo.token()).header("ETag");
+        Api.Res denied = api.post("/api/v1/users/" + patrao.userId() + "/access-policy", segundo.token(), reduced, current);
+        assertThat(denied.status()).isEqualTo(422);
+
+        // Qualquer patrão pode bloquear outro; restam dois patrões ativos, protegendo a empresa.
+        assertThat(api.post("/api/v1/users/" + terceiro.userId() + "/status", segundo.token(),
+                Map.of("status", "DISABLED", "reason", "saída do sócio"), "\"1\"").status()).isEqualTo(200);
+        assertThat(api.get("/api/v1/users", patrao.token()).json().path("items").size()).isEqualTo(5);
+    }
+
+    @Test
     void versaoDesatualizadaRetorna412() {
         Api.Res r = api.post("/api/v1/users/" + balcao.userId() + "/access-policy", patrao.token(),
                 policy(List.of(), Set.of(AppClients.RETIRADA), "teste"), "\"999\"");
