@@ -34,6 +34,14 @@ public class ActorResolver {
     }
 
     public Result resolve(Jwt jwt, String requestedOrganization) {
+        return resolve(jwt, requestedOrganization, true);
+    }
+
+    /**
+     * {@code requireClient=false} só para a página de aplicativos (baixar os APKs liberados): qualquer vínculo ativo
+     * entra, mesmo sem o client por onde chegou (ex.: balconista pelo site), e a rota não expõe dado da empresa.
+     */
+    public Result resolve(Jwt jwt, String requestedOrganization, boolean requireClient) {
         String clientId = jwt.getClaimAsString("azp");
         if (clientId == null || !AppClients.ALL.contains(clientId)) {
             return new Result.Rejected("client desconhecido", null, null);
@@ -59,7 +67,7 @@ public class ActorResolver {
                     null, null);
         }
         MembershipRow m = chosen.get();
-        if (!repo.clientsOf(m.membershipId()).contains(clientId)) {
+        if (requireClient && !repo.clientsOf(m.membershipId()).contains(clientId)) {
             return new Result.Rejected("aplicativo não liberado para o vínculo", m.userId(), m.organizationId());
         }
         return new Result.Resolved(new Actor(m.userId(), m.displayName(), m.membershipId(), m.version(),

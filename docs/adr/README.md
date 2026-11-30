@@ -45,3 +45,4 @@ ou de provedores; mudanças exigem novo ADR com o modelo `docs/especificacao/tem
 | ADR-037 | Login social sobre o usuário interno: sem vínculo pelo e-mail, Minha conta, sessões e bloqueio | ADOTADA (pedido do responsável) | Ver `ADR-037.md`; substitui a decisão 3 do ADR-035 |
 | ADR-038 | Produção no VPS da Hostinger com borda Caddy (HTTPS automático) | ADOTADA (pedido do responsável) | Ver `ADR-038.md` |
 | ADR-039 | Convites, primeiro acesso por código de e-mail, aprovação por versão do acesso e Minha conta | ADOTADA (pedido do responsável); homologação PASS | Ver `ADR-039.md` |
+| ADR-040 | APKs de release distribuídos pela página /aplicativos (só apps liberados; arquivos fora da imagem) | ADOTADA (pedido do responsável) | Ver `ADR-040.md` |

@@ -21,3 +21,13 @@ export function takeReturn(): string | null {
     return null;
   }
 }
+
+/** Consulta sem consumir (a página de aplicativos decide antes do site estar liberado). */
+export function peekReturn(): string | null {
+  try {
+    const p = sessionStorage.getItem(KEY);
+    return isSafeReturn(p) ? p : null;
+  } catch {
+    return null;
+  }
+}

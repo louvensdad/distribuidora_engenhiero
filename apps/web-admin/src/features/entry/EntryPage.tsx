@@ -56,6 +56,7 @@ export function EntryPage({ state }: { state: Exclude<SessionState, { kind: "rea
             <Icon name="lock" size={28} />
             <h2>Esta conta não tem acesso ao site do patrão</h2>
             <p>Use o aplicativo do seu setor ou peça liberação ao administrador.</p>
+            <a className="btn btn-primary" href="/aplicativos">Baixar os aplicativos liberados para você</a>
             {state.requestId && <p className="muted small">Código: <code>{state.requestId}</code></p>}
             <button className="btn" onClick={() => void logout()}>Sair desta conta</button>
           </div>

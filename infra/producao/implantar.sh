@@ -18,7 +18,7 @@ set -a; . "$P/servidor.env"; set +a
 docker image inspect "engenheiro-api:$C" "engenheiro-site:$C" >/dev/null || { echo "construa antes: infra/operacao/construir.sh $C"; exit 2; }
 
 echo "1/5 arquivos em $R"
-"${SSH[@]}" "mkdir -p $R/keycloak && chmod 700 $R"
+"${SSH[@]}" "mkdir -p $R/keycloak $R/aplicativos && chmod 700 $R && chmod 755 $R/aplicativos"
 tar -C infra -cf - producao/docker-compose.yml producao/Caddyfile producao/postgres-init.sh keycloak/tema keycloak/configurar-login.sh \
   | "${SSH[@]}" "tar -C /tmp -xf - && cp /tmp/producao/* $R/ && mkdir -p $R/keycloak/tema && rsync -a --delete /tmp/keycloak/tema/ $R/keycloak/tema/ \
                  && cp /tmp/keycloak/configurar-login.sh $R/ && chmod +x $R/configurar-login.sh $R/postgres-init.sh && rm -rf /tmp/producao /tmp/keycloak"

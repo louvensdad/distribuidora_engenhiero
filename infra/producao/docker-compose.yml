@@ -71,9 +71,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       ENGENHEIRO_IA_ORCAMENTO_USD: ${ENGENHEIRO_IA_ORCAMENTO_USD:-0}
+      # Página /aplicativos: APKs assinados publicados por infra/producao/publicar_apps.sh (só leitura; nunca a chave).
+      ENGENHEIRO_APP_DOWNLOADS_DIR: /dados/aplicativos
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC -Dfile.encoding=UTF-8"
     volumes:
       - objetos:/dados/objetos
+      - ./aplicativos:/dados/aplicativos:ro
     depends_on:
       postgres: {condition: service_healthy}
     mem_limit: 1536m

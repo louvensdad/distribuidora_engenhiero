@@ -35,6 +35,8 @@ public class ActorFilter extends OncePerRequestFilter {
     /** Sessão do IdP (claim "sid") desta chamada: "Minha conta" marca a sessão atual. */
     public static final String SESSION_ID_ATTRIBUTE = ActorFilter.class.getName() + ".sid";
     public static final String ORGANIZATION_HEADER = "X-Organization-Id";
+    /** Baixar os aplicativos liberados: vale para qualquer vínculo ativo, sem exigir o client de origem. */
+    public static final String APP_DOWNLOADS_PREFIX = "/api/v1/app-downloads";
 
     private final ActorResolver resolver;
     private final AuditService audit;
@@ -77,7 +79,8 @@ public class ActorFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        Result result = resolver.resolve(jwt, request.getHeader(ORGANIZATION_HEADER));
+        Result result = resolver.resolve(jwt, request.getHeader(ORGANIZATION_HEADER),
+                !request.getRequestURI().startsWith(APP_DOWNLOADS_PREFIX));
         switch (result) {
             case Result.Resolved r -> {
                 // Sessão encerrada em "Minha conta" ou pelo bloqueio: o token ainda é válido, mas não vale mais aqui.

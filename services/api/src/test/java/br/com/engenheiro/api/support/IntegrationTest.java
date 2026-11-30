@@ -27,7 +27,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "engenheiro.ia.provedor=teste", "engenheiro.ia.anthropic.api-key=",
         "engenheiro.ia.segredo-cifra=segredo-de-cifra-dos-testes-com-mais-de-32-caracteres",
         // SMTP de teste (TestMailSender captura; nada sai da máquina).
-        "spring.mail.host=smtp.teste.invalid", "engenheiro.mail.from=nao-responda@teste.invalid"})
+        "spring.mail.host=smtp.teste.invalid", "engenheiro.mail.from=nao-responda@teste.invalid",
+        // Página de aplicativos: APKs falsos escritos pelo próprio teste.
+        "engenheiro.app-downloads.dir=${java.io.tmpdir}/engenheiro-teste-apps"})
 @Import(IntegrationTest.Config.class)
 public @interface IntegrationTest {
 

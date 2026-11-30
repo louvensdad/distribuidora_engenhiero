@@ -54,7 +54,8 @@ import { ApprovalsPage } from "../features/central/ApprovalsPage";
 import { SectorsPage } from "../features/central/SectorsPage";
 import { SearchPage } from "../features/central/SearchPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
-import { takeReturn } from "../session/returnPath";
+import { peekReturn, takeReturn } from "../session/returnPath";
+import { AppsPage } from "../features/apps/AppsPage";
 import { PublicInvitePage } from "../features/team/PublicInvitePage";
 
 const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
@@ -101,6 +102,12 @@ export function App() {
   const { state, can } = useSession();
   if (location.pathname.replace(/\/+$/, "") === "/primeiro-acesso") return <PublicInvitePage />;
   if (location.pathname.replace(/\/+$/, "") === "/recuperar-acesso") return <RecoveryPage />;
+  if (location.pathname.replace(/\/+$/, "") === "/aplicativos") return <AppsPage />;
+  // Quem entrou pela página de aplicativos sem acesso ao site (balconista, motorista, contador) volta para ela.
+  if (state.kind === "forbidden" && peekReturn() === "/aplicativos") {
+    takeReturn();
+    return <Navigate to="/aplicativos" replace />;
+  }
   if (state.kind !== "ready") return <EntryPage state={state} />;
   return <ReadyApp can={can} />;
 }

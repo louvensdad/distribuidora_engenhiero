@@ -689,3 +689,21 @@ export interface AiQuestion {
   input_tokens: number; output_tokens: number; cache_read_tokens: number; cost_usd: string; latency_ms: number | null;
   error_code: string | null; cutoff_at: string; created_at: string; client_id: string;
 }
+
+/** Página "Aplicativos": só os apps liberados para a pessoa. */
+export interface AppDownload {
+  client_id: string;
+  name: string;
+  package_name: string;
+  version: string | null;
+  build: number | null;
+  size_bytes: number | null;
+  sha256: string | null;
+  certificate_sha256: string | null;
+  available: boolean;
+}
+
+export interface AppDownloads {
+  status: "CONFIGURADO" | "NAO_CONFIGURADO";
+  items: AppDownload[];
+}

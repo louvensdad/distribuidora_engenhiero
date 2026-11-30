@@ -80,6 +80,11 @@ export function AccountPage() {
 
       <div className="cards-grid">
         <ProfileCard onDone={(t) => setNotice({ ok: true, text: t })} />
+        <section className="card" aria-labelledby="titulo-aplicativos">
+          <h2 id="titulo-aplicativos">Aplicativos para Android</h2>
+          <p className="muted small">Baixe os aplicativos liberados para a sua conta. Cada pessoa da equipe vê só os dela no mesmo endereço.</p>
+          <a className="btn btn-small" href="/aplicativos">Abrir a página de aplicativos</a>
+        </section>
         <section className="card" aria-labelledby="titulo-seguranca">
           <h2 id="titulo-seguranca">Segurança</h2>
           <p className="muted small">Estas alterações acontecem na tela de login da empresa: o sistema nunca vê sua senha. Pode ser pedido que você entre de novo.</p>

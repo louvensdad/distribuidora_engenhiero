@@ -11180,6 +11180,87 @@
             ]
           }
         }
+      },
+      "AppDownload": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "name",
+          "package_name",
+          "available"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "enum": [
+              "engenheiro-gestao",
+              "engenheiro-retirada",
+              "engenheiro-entregas",
+              "engenheiro-contabil"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "package_name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "build": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certificate_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AppDownloads": {
+        "type": "object",
+        "required": [
+          "status",
+          "items"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "CONFIGURADO",
+              "NAO_CONFIGURADO"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppDownload"
+            }
+          }
+        }
       }
     }
   },
@@ -23760,6 +23841,83 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-capability": "autenticado"
+      }
+    },
+    "/api/v1/app-downloads": {
+      "get": {
+        "summary": "Aplicativos Android liberados para a própria pessoa (qualquer vínculo ativo, inclusive pelo site)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDownloads"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-capability": "autenticado"
+      }
+    },
+    "/api/v1/app-downloads/{clientId}/apk": {
+      "get": {
+        "summary": "Baixar o APK assinado de um app liberado (auditado)",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "APK",
+            "content": {
+              "application/vnd.android.package-archive": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           },
           "429": {

@@ -104,6 +104,10 @@ engenheiro:
   # SMTP opcional para enviar o próprio convite; sem remetente e SPRING_MAIL_HOST, o link segue copiável.
   mail:
     from: ${ENGENHEIRO_MAIL_FROM:}
+  # Página "Aplicativos": pasta só de leitura com os APKs assinados e o manifesto.json (construir_apps.sh). Vazio = NÃO
+  # CONFIGURADO (a página lista os apps liberados, sem arquivo para baixar).
+  app-downloads:
+    dir: ${ENGENHEIRO_APP_DOWNLOADS_DIR:}
 
 management:
   endpoints:

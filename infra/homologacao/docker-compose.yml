@@ -70,6 +70,7 @@ services:
       SPRING_MAIL_HOST: mailpit
       SPRING_MAIL_PORT: "1025"
       ENGENHEIRO_MAIL_FROM: nao-responda@homologacao.invalid
+      ENGENHEIRO_APP_DOWNLOADS_DIR: /dados/aplicativos
       JAVA_TOOL_OPTIONS: >-
         -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC -Dfile.encoding=UTF-8
         -Djavax.net.ssl.trustStore=/tls/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12
@@ -77,6 +78,7 @@ services:
     volumes:
       - objetos:/dados/objetos
       - ${HOMOLOG_DIR}/tls/truststore.p12:/tls/truststore.p12:ro
+      - ${HOMOLOG_DIR}/aplicativos:/dados/aplicativos:ro
     depends_on:
       postgres: {condition: service_healthy}
     networks: [interna]
