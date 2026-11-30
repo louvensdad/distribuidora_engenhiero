@@ -6,6 +6,22 @@ Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
 Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (chamada real com DeepSeek provada na homologação — ADR-032; orçamento de produção: responsável) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
 
+## Login social — Google sobre o usuário interno (30/11/2026, ADR-037)
+
+Pedido do responsável: Google no site e nos 4 apps, preservando usuário e senha, sem cadastro público nem vínculo
+pelo e-mail. O Keycloak segue o único provedor; o Google só entra em conta **já vinculada em Minha conta** (pessoa
+autenticada, ação `idp_link`); conta Google sem vínculo → "Convite necessário". Mesmas permissões/unidade/apps do
+usuário interno; forma de entrada no histórico (`auth.login` PASSWORD/GOOGLE); sessões e dispositivos com
+encerramento imediato; bloqueio desliga a conta no IdP e recusa tokens já emitidos; desvincular só com senha.
+- Código: API (`identityaccess/idp`, `LoginSessionService`, `LoginAccountController`, `SocialLoginRequests`, V19),
+  site (`/minha-conta`, entrada com Google), apps (`mobile-auth` idpHint/linkProvider, `AccountScreen`),
+  `infra/keycloak/configurar-login.sh` (fluxo `google-sem-vinculo`, claim `idp`, eventos, papéis), runbook
+  `docs/runbooks/login-google.md`, `infra/keycloak/google-oidc.env.example`, `infra/local/google_falso.py`.
+- Validação: API 218/218, Vitest 91/91, mobile-core 97/97 + pacotes/apps, e2e 32/32 no Keycloak local, navegador
+  real, emulador (debug) e APK de release assinado na homologação — `docs/evidence/ADR037-login-social.txt`.
+- Pendente: cliente OAuth do Google (conta do proprietário), domínio/HTTPS de produção (D07/D09), implantar a API
+  nova na homologação, decisão da 2ª etapa para funcionários (ADR-037 item 9). Commit próprio, separado da Fase 9 (que segue não commitada).
+
 ## Redesign v2 — Fase 0 e Fase 1 do pacote (24/11/2026, ADR-036)
 
 Pedido do responsável: aplicar o pacote `Engenheiro_Design_Completo` (102 telas), uma fase por vez; adotar o tema claro.

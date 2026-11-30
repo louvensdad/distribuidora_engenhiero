@@ -13,8 +13,11 @@ import 'package:retirada/main.dart';
 /// tablet com trilho lateral; nenhum seletor de perfil/patrão/contador no código do app.
 class _Auth implements Authenticator {
   @override
-  Future<TokenSet> login() async =>
+  Future<TokenSet> login({String? idpHint}) async =>
       TokenSet(accessToken: 't', expiresAt: DateTime.now().add(const Duration(hours: 1)), refreshToken: 'r', idToken: 'i');
+  @override
+  Future<TokenSet> linkProvider(String provider) => login();
+
   @override
   Future<TokenSet> refresh(String refreshToken) async => throw RefreshRejected();
   @override
@@ -51,7 +54,7 @@ Future<void> _open(WidgetTester tester, Map<String, dynamic> me, Size size) asyn
   );
   await tester.pumpWidget(EngenheiroApp(config: config, session: session));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Entrar com segurança'));
+  await tester.tap(find.text('Entrar com usuário e senha'));
   await tester.pumpAndSettle();
 }
 

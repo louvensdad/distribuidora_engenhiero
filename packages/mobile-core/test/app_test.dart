@@ -11,11 +11,21 @@ import 'package:http/testing.dart';
 class FakeAuth implements Authenticator {
   int logins = 0;
   bool cancel = false;
+  String? lastHint;
+  final links = <String>[];
   @override
-  Future<TokenSet> login() async {
+  Future<TokenSet> login({String? idpHint}) async {
+    lastHint = idpHint;
     if (cancel) throw LoginCancelled();
     logins++;
     return TokenSet(accessToken: 'tok', expiresAt: DateTime.now().add(const Duration(hours: 1)), refreshToken: 'r', idToken: 'i');
+  }
+
+  @override
+  Future<TokenSet> linkProvider(String provider) async {
+    if (cancel) throw LoginCancelled();
+    links.add(provider);
+    return TokenSet(accessToken: 'tok2', expiresAt: DateTime.now().add(const Duration(hours: 1)), refreshToken: 'r2', idToken: 'i2');
   }
 
   @override
@@ -71,7 +81,7 @@ void main() {
     await pump(tester, (_) async => j(500, {}));
     expect(find.text('Engenheiro Retirada'), findsOneWidget);
     expect(find.text(engBrandLegalName), findsOneWidget);
-    expect(find.text('Entrar com segurança'), findsOneWidget);
+    expect(find.text('Entrar com usuário e senha'), findsOneWidget);
   });
 
   testWidgets('login abre o shell só com destinos permitidos e rotula módulo pendente', (tester) async {
@@ -86,7 +96,7 @@ void main() {
       }
       return j(404, {'status': 404, 'code': 'NOT_FOUND'});
     });
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     expect(auth.logins, 1);
 
@@ -106,27 +116,27 @@ void main() {
 
   testWidgets('conta não liberada para este app (403) mostra sem acesso e permite sair', (tester) async {
     await pump(tester, (r) async => j(403, {'status': 403, 'code': 'FORBIDDEN', 'request_id': 'rid-1'}));
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     expect(find.textContaining('não tem acesso ao Engenheiro Retirada'), findsOneWidget);
     expect(find.textContaining('rid-1'), findsOneWidget);
     await tester.tap(find.text('Sair desta conta'));
     await tester.pumpAndSettle();
-    expect(find.text('Entrar com segurança'), findsOneWidget);
+    expect(find.text('Entrar com usuário e senha'), findsOneWidget);
   });
 
   testWidgets('login cancelado volta à entrada sem erro', (tester) async {
     final (auth, _) = await pump(tester, (_) async => j(500, {}));
     auth.cancel = true;
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
-    expect(find.text('Entrar com segurança'), findsOneWidget);
+    expect(find.text('Entrar com usuário e senha'), findsOneWidget);
     expect(find.textContaining('Não foi possível'), findsNothing);
   });
 
   testWidgets('sem nenhuma função liberada não mostra navegação', (tester) async {
     await pump(tester, (r) async => j(200, meJson(const [])));
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.textContaining('ainda não tem nenhuma função liberada'), findsOneWidget);
@@ -139,7 +149,7 @@ void main() {
     await pump(tester, (r) async => r.url.path == '/api/v1/me/capabilities'
         ? j(200, meJson(['customers.view', 'orders.pickup.view']))
         : j(200, {'items': [], 'next_cursor': null}));
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
@@ -150,5 +160,94 @@ void main() {
     expect(
         () => AppConfig(appName: 'x', applicationId: 'x', clientId: 'x', audienceDescription: 'x', destinations: [for (var i = 0; i < 6; i++) d(i)]),
         throwsA(isA<AssertionError>()));
+  });
+
+  // ---------------------------------------------------------------- login social (ADR-037)
+  testWidgets('Google configurado: entrada mostra "Entrar com Google" e usa o IdP com a dica do Google', (tester) async {
+    final (auth, _) = await pump(tester, (r) async {
+      if (r.url.path == '/api/v1/login-options') return j(200, {'google': 'CONFIGURADO'});
+      if (r.url.path == '/api/v1/me/capabilities') return j(200, meJson(['customers.view']));
+      if (r.url.path == '/api/v1/customers') return j(200, {'items': [], 'next_cursor': null});
+      return j(404, {'status': 404, 'code': 'NOT_FOUND'});
+    });
+    expect(find.text('Entrar com Google'), findsOneWidget);
+    expect(find.text('Entrar com usuário e senha'), findsOneWidget);
+    await tester.tap(find.text('Entrar com Google'));
+    await tester.pumpAndSettle();
+    expect(auth.lastHint, 'google');
+    expect(find.byType(NavigationBar), findsNothing); // um destino só: sem barra, mas já no app
+    expect(find.text('Entrar com Google'), findsNothing);
+  });
+
+  testWidgets('Google NÃO CONFIGURADO: só usuário e senha (nada simulado)', (tester) async {
+    await pump(tester, (r) async => r.url.path == '/api/v1/login-options'
+        ? j(200, {'google': 'NAO_CONFIGURADO'})
+        : j(404, {'status': 404, 'code': 'NOT_FOUND'}));
+    expect(find.text('Entrar com Google'), findsNothing);
+    expect(find.text('Entrar com usuário e senha'), findsOneWidget);
+  });
+
+  testWidgets('cancelar no Google volta à entrada com mensagem útil', (tester) async {
+    final (auth, _) = await pump(tester, (r) async => r.url.path == '/api/v1/login-options'
+        ? j(200, {'google': 'CONFIGURADO'})
+        : j(404, {'status': 404, 'code': 'NOT_FOUND'}));
+    auth.cancel = true;
+    await tester.tap(find.text('Entrar com Google'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Convite necessário'), findsOneWidget);
+    expect(find.text('Entrar com usuário e senha'), findsOneWidget);
+  });
+
+  testWidgets('Minha conta: vincula o Google pelo IdP, confirma na API, lista e encerra sessões', (tester) async {
+    var linked = false;
+    final paths = <String>[];
+    Map<String, dynamic> methods() => {'status': 'CONFIGURADO', 'password': true,
+      'social': [{'provider': 'google', 'status': 'CONFIGURADO', 'linked': linked, 'email': linked ? 'balcao@gmail.com' : null}]};
+    final (auth, _) = await pump(tester, (r) async {
+      paths.add('${r.method} ${r.url.path}');
+      switch (r.url.path) {
+        case '/api/v1/me/capabilities':
+          return j(200, meJson(['customers.view']));
+        case '/api/v1/customers':
+          return j(200, {'items': [], 'next_cursor': null});
+        case '/api/v1/me/login-methods':
+          return j(200, methods());
+        case '/api/v1/me/login-methods/google/confirm-link':
+          linked = true;
+          return j(200, methods());
+        case '/api/v1/me/sessions':
+          return j(200, [
+            {'id': 's1', 'started_at': '2026-11-30T10:00:00Z', 'last_access_at': '2026-11-30T11:00:00Z',
+              'clients': ['engenheiro-retirada'], 'method': 'PASSWORD', 'current': true},
+            {'id': 's2', 'started_at': '2026-11-29T10:00:00Z', 'last_access_at': '2026-11-29T11:00:00Z',
+              'clients': ['engenheiro-retirada'], 'method': 'GOOGLE', 'current': false},
+          ]);
+        case '/api/v1/me/sessions/s2/end':
+          return http.Response('', 204);
+      }
+      return j(404, {'status': 404, 'code': 'NOT_FOUND'});
+    });
+    await tester.tap(find.text('Entrar com usuário e senha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Minha conta'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Não vinculada'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('Entrou com Google'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Esta sessão'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('vincular-google')), -200, scrollable: find.byType(Scrollable).first);
+
+    await tester.tap(find.byKey(const Key('vincular-google')));
+    await tester.pumpAndSettle();
+    expect(auth.links, ['google']);
+    expect(paths, contains('POST /api/v1/me/login-methods/google/confirm-link'));
+    expect(find.textContaining('balcao@gmail.com'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('Conta Google vinculada'), -200, scrollable: find.byType(Scrollable).first);
+
+    await tester.scrollUntilVisible(find.text('Encerrar todas'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Encerrar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Encerrar'));
+    await tester.pumpAndSettle();
+    expect(paths, contains('POST /api/v1/me/sessions/s2/end'));
   });
 }

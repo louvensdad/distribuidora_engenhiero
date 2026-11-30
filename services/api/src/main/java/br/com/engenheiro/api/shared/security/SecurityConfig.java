@@ -2,6 +2,7 @@ package br.com.engenheiro.api.shared.security;
 
 import br.com.engenheiro.api.audit.AuditService;
 import br.com.engenheiro.api.identityaccess.application.ActorResolver;
+import br.com.engenheiro.api.identityaccess.application.LoginSessionService;
 import br.com.engenheiro.api.shared.web.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLEncoder;
@@ -57,11 +58,12 @@ public class SecurityConfig {
                             JwtDecoder jwtDecoder, WebLoginProperties web, JsonMapper json,
                             ObjectProvider<ClientRegistrationRepository> registrations,
                             ObjectProvider<OAuth2AuthorizedClientRepository> authorizedClients,
-                            ObjectProvider<OAuth2AuthorizedClientManager> clientManager) throws Exception {
+                            ObjectProvider<OAuth2AuthorizedClientManager> clientManager,
+                            LoginSessionService loginSessions) throws Exception {
         http
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers("/bff/session").permitAll()
+                        .requestMatchers("/bff/session", "/api/v1/login-options").permitAll()
                         // Avisos de provedores: sem sessão/token; a autorização é a assinatura conferida no serviço.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/webhooks/payments/*").permitAll()
                         .requestMatchers("/api/**").authenticated()
@@ -80,7 +82,8 @@ public class SecurityConfig {
                                 problems.write(res, ErrorCode.UNAUTHENTICATED, "Credencial ausente ou inválida."))
                         .accessDeniedHandler((req, res, ex) ->
                                 problems.write(res, ErrorCode.FORBIDDEN, "Acesso negado.")))
-                .addFilterAfter(new ActorFilter(resolver, audit, problems, jwtDecoder, clientManager.getIfAvailable()),
+                .addFilterAfter(new ActorFilter(resolver, audit, problems, jwtDecoder, clientManager.getIfAvailable(),
+                        loginSessions),
                         BearerTokenAuthenticationFilter.class);
 
         ClientRegistrationRepository repo = registrations.getIfAvailable();
@@ -91,9 +94,13 @@ public class SecurityConfig {
             http.oauth2Login(l -> l
                     .clientRegistrationRepository(repo)
                     .authorizedClientRepository(authorizedClients.getObject())
-                    .authorizationEndpoint(ep -> ep.authorizationRequestResolver(pkce))
-                    .successHandler((req, res, auth) -> res.sendRedirect(web.appUrl()))
-                    .failureHandler((req, res, ex) -> res.sendRedirect(web.appUrl() + "?login=falhou")));
+                    .authorizationEndpoint(ep -> ep.authorizationRequestResolver(new SocialLoginRequests(pkce)))
+                    .successHandler((req, res, auth) -> res.sendRedirect(web.appUrl()
+                            + (SocialLoginRequests.linking(req)
+                            ? "minha-conta?vinculo=" + SocialLoginRequests.linkOutcome(req) : "")))
+                    .failureHandler((req, res, ex) -> res.sendRedirect(web.appUrl()
+                            + (SocialLoginRequests.linking(req) ? "minha-conta?vinculo=" : "?login=")
+                            + SocialLoginRequests.outcome(ex))));
             http.logout(l -> l
                     .logoutUrl("/bff/logout")
                     .invalidateHttpSession(true)

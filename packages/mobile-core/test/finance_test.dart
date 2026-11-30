@@ -45,7 +45,7 @@ void main() {
                 builder: (_) => const FinanceSummaryScreen())]),
         session: session));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     expect(find.text('Lucro do período'), findsOneWidget);
     expect(find.text('R\$ 9.500,00'), findsOneWidget);

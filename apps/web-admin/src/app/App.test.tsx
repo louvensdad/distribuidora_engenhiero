@@ -22,9 +22,29 @@ describe("site do patrão", () => {
   it("sem sessão mostra a entrada segura apontando para o login do servidor", async () => {
     mockFetch({ "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro" } } });
     renderAt("/");
-    const link = await screen.findByRole("link", { name: /entrar com segurança/i });
+    const link = await screen.findByRole("link", { name: /entrar com usuário e senha/i });
     expect(link).toHaveAttribute("href", "/oauth2/authorization/engenheiro");
     expect(screen.getByRole("heading", { name: "Distribuidora de Cana Engenheiro Ltda" })).toBeInTheDocument();
+    // Google não configurado no IdP: o botão não aparece (NÃO CONFIGURADO, nada simulado).
+    expect(screen.queryByRole("link", { name: /entrar com google/i })).not.toBeInTheDocument();
+  });
+
+  it("Google configurado: 'Entrar com Google' vai ao login do servidor com idp=google (ADR-037)", async () => {
+    mockFetch({ "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false,
+      login_url: "/oauth2/authorization/engenheiro", google_login: "CONFIGURADO" } } });
+    renderAt("/");
+    const google = await screen.findByRole("link", { name: /entrar com google/i });
+    expect(google).toHaveAttribute("href", "/oauth2/authorization/engenheiro?idp=google");
+    expect(screen.getByRole("link", { name: /entrar com usuário e senha/i })).toBeInTheDocument();
+  });
+
+  it("volta do Google cancelada ou com erro mostra mensagem útil", async () => {
+    window.history.replaceState(null, "", "/?login=cancelado");
+    mockFetch({ "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false,
+      login_url: "/oauth2/authorization/engenheiro", google_login: "CONFIGURADO" } } });
+    renderAt("/");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/entrada cancelada\. nada foi alterado/i);
+    window.history.replaceState(null, "", "/");
   });
 
   it("login web não configurado aparece explicitamente", async () => {

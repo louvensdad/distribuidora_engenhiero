@@ -33,9 +33,11 @@ public class AccessAdministrationService {
     private final AuthorizationService authz;
     private final AuditService audit;
     private final Clock clock;
+    private final LoginSessionService loginSessions;
 
     public AccessAdministrationService(IdentityRepository repo, AuthorizationService authz, AuditService audit,
-                                       Clock clock) {
+                                       Clock clock, LoginSessionService loginSessions) {
+        this.loginSessions = loginSessions;
         this.repo = repo;
         this.authz = authz;
         this.audit = audit;
@@ -152,6 +154,10 @@ public class AccessAdministrationService {
         audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
                 actor.clientId(), "membership.status", "membership", target.membershipId().toString(), "SUCCESS",
                 reason, Map.of("before", target.status(), "after", status), "api"));
+        if (!status.equals(target.status())) {
+            // Bloqueio vale para senha E Google: encerra as sessões e desliga a conta no IdP (ADR-037).
+            loginSessions.onStatusChanged(actor, targetUserId, "ACTIVE".equals(status));
+        }
         return repo.findMembership(actor.organizationId(), targetUserId).orElseThrow();
     }
 

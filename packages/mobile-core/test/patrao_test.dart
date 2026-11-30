@@ -29,7 +29,10 @@ Future<void> loginOwner(
       baseUrl: Uri.parse('http://api.teste.invalid'),
       tokenProvider: tokens,
       httpClient: MockClient(
-        (r) async => r.url.path == '/api/v1/me/capabilities'
+        // Consulta pública da tela de entrada (ADR-037): respondida aqui, fora do servidor de cada teste.
+        (r) async => r.url.path == '/api/v1/login-options'
+            ? j(200, {'google': 'NAO_CONFIGURADO'})
+            : r.url.path == '/api/v1/me/capabilities'
             ? j(200, {
                 ...meJson(caps, client: 'engenheiro-gestao'),
                 'admin': admin,
@@ -56,7 +59,7 @@ Future<void> loginOwner(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Entrar com segurança'));
+  await tester.tap(find.text('Entrar com usuário e senha'));
   await tester.pumpAndSettle();
 }
 

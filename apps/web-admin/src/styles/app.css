@@ -345,3 +345,12 @@ a.kpi:hover, a.kpi:focus-visible { border-color: var(--eng-green); }
 .pill-warn { background: #F8EFDF; color: var(--eng-warning); }
 .pill-error { background: #FBECEC; color: var(--eng-error); }
 @media (max-width: 720px) { .hero-value { font-size: 28px; } }
+
+/* Minha conta (ADR-037): listas simples de formas de entrada e sessões. */
+.plain-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.plain-list > li { padding-bottom: 12px; border-bottom: 1px solid var(--eng-border); display: grid; gap: 6px; justify-items: start; }
+.plain-list > li:last-child { border-bottom: 0; }
+.btn-google { background: #fff; color: #1f1f1f; border-color: #747775; font-weight: 600; }
+.btn-google:hover:not(:disabled) { background: #f2f2f2; }
+.entry-or { display: flex; align-items: center; gap: 12px; color: var(--eng-muted); font-size: 13px; margin: 4px 0; }
+.entry-or::before, .entry-or::after { content: ""; flex: 1; border-top: 1px solid var(--eng-border); }

@@ -26,7 +26,13 @@ tocar() {
 
 $A shell am force-stop com.android.chrome; $A shell am force-stop "$1"
 $A shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 5
-$A shell input tap 540 1438; sleep 9                      # "Entrar com segurança" do app
+# "Entrar com usuário e senha" do app: desce quando "Entrar com Google" aparece em cima (ADR-037).
+if curl -fsS http://localhost:8081/api/v1/login-options 2>/dev/null | grep -q '"CONFIGURADO"'; then
+  $A shell input tap 540 1666
+else
+  $A shell input tap 540 1438
+fi
+sleep 9
 tocar username; sleep 1; $A shell input text "$2"; sleep 1
 tocar password; sleep 1; $A shell input text "$(cat ~/.config/engenheiro/senha-local)"; sleep 1
 $A shell input keyevent 4; sleep 1                        # fecha o teclado antes de achar o botão
@@ -58,7 +64,7 @@ sleep 12
 $A shell dumpsys activity activities | grep -m1 topResumedActivity
 # Só guarda a captura se o login passou: app em primeiro plano E fora da tela de entrada.
 if $A shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q "$1/" \
-   && ! { $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; $A shell cat /sdcard/u.xml | grep -q 'Entrar com segurança'; }; then
+   && ! { $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; $A shell cat /sdcard/u.xml | grep -q 'Entrar com usuário e senha'; }; then
   $A exec-out screencap -p > docs/evidence/telas-mobile/$3.png
 else
   echo "login não concluiu (app fora do primeiro plano ou ainda na tela de entrada): captura não salva"; exit 1

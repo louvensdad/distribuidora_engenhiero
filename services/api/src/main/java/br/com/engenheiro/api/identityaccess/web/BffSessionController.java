@@ -1,5 +1,6 @@
 package br.com.engenheiro.api.identityaccess.web;
 
+import br.com.engenheiro.api.identityaccess.application.LoginSessionService;
 import br.com.engenheiro.api.shared.security.WebLoginProperties;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class BffSessionController {
     private final WebLoginProperties web;
+    private final LoginSessionService logins;
 
-    public BffSessionController(WebLoginProperties web) {
+    public BffSessionController(WebLoginProperties web, LoginSessionService logins) {
         this.web = web;
+        this.logins = logins;
     }
 
     @GetMapping("/bff/session")
@@ -33,6 +36,7 @@ public class BffSessionController {
         body.put("authenticated", authenticated);
         if (web.configured()) {
             body.put("login_url", "/oauth2/authorization/" + WebLoginProperties.REGISTRATION_ID);
+            body.put("google_login", logins.googleStatus());
         }
         if (authenticated && auth.getPrincipal() instanceof OidcUser user) {
             body.put("display_name", user.getFullName() != null ? user.getFullName() : user.getSubject());

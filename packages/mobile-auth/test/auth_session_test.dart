@@ -8,7 +8,10 @@ class FakeAuth implements Authenticator {
   DateTime now = DateTime(2026, 11, 14, 12);
 
   @override
-  Future<TokenSet> login() async => TokenSet(accessToken: 'a0', expiresAt: now.add(const Duration(minutes: 5)), refreshToken: 'r0', idToken: 'id0');
+  Future<TokenSet> login({String? idpHint}) async => TokenSet(accessToken: 'a0', expiresAt: now.add(const Duration(minutes: 5)), refreshToken: 'r0', idToken: 'id0');
+
+  @override
+  Future<TokenSet> linkProvider(String provider) => login();
 
   @override
   Future<TokenSet> refresh(String refreshToken) async {

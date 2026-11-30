@@ -27,7 +27,7 @@ export function Shell() {
         </div>
         {searchable && <GlobalSearch />}
         <div className="user">
-          <span className="user-name">{me?.user.display_name}</span>
+          <NavLink to="/minha-conta" className="user-name" title="Minha conta: formas de entrada e sessões">{me?.user.display_name}</NavLink>
           <button
             className="btn btn-ghost"
             disabled={leaving}

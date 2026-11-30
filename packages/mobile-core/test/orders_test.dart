@@ -65,7 +65,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(EngenheiroApp(config: balcao(), session: session));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     expect(find.text('#1047 Ana Santos'), findsOneWidget);
     await tester.tap(find.text('#1047 Ana Santos'));
@@ -118,7 +118,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(EngenheiroApp(config: balcao(), session: session));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('#1047 Ana Santos'));
     await tester.pumpAndSettle();
@@ -164,7 +164,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(EngenheiroApp(config: balcao(), session: session));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Entrar com segurança'));
+    await tester.tap(find.text('Entrar com usuário e senha'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('#1047 Ana Santos'));
     await tester.pumpAndSettle();

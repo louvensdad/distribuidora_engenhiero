@@ -4,6 +4,7 @@ import br.com.engenheiro.api.audit.AuditEntry;
 import br.com.engenheiro.api.audit.AuditService;
 import br.com.engenheiro.api.identityaccess.application.ActorResolver;
 import br.com.engenheiro.api.identityaccess.application.ActorResolver.Result;
+import br.com.engenheiro.api.identityaccess.application.LoginSessionService;
 import br.com.engenheiro.api.shared.web.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -31,6 +32,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class ActorFilter extends OncePerRequestFilter {
     public static final String ACTOR_ATTRIBUTE = ActorFilter.class.getName() + ".actor";
+    /** Sessão do IdP (claim "sid") desta chamada: "Minha conta" marca a sessão atual. */
+    public static final String SESSION_ID_ATTRIBUTE = ActorFilter.class.getName() + ".sid";
     public static final String ORGANIZATION_HEADER = "X-Organization-Id";
 
     private final ActorResolver resolver;
@@ -38,10 +41,12 @@ public class ActorFilter extends OncePerRequestFilter {
     private final ProblemWriter problems;
     private final JwtDecoder jwtDecoder;
     private final OAuth2AuthorizedClientManager webClients;
+    private final LoginSessionService loginSessions;
 
     public ActorFilter(ActorResolver resolver, AuditService audit, ProblemWriter problems, JwtDecoder jwtDecoder,
-                       OAuth2AuthorizedClientManager webClients) {
+                       OAuth2AuthorizedClientManager webClients, LoginSessionService loginSessions) {
         this.resolver = resolver;
+        this.loginSessions = loginSessions;
         this.audit = audit;
         this.problems = problems;
         this.jwtDecoder = jwtDecoder;
@@ -74,6 +79,16 @@ public class ActorFilter extends OncePerRequestFilter {
         Result result = resolver.resolve(jwt, request.getHeader(ORGANIZATION_HEADER));
         switch (result) {
             case Result.Resolved r -> {
+                // Sessão encerrada em "Minha conta" ou pelo bloqueio: o token ainda é válido, mas não vale mais aqui.
+                if (loginSessions.revoked(r.actor().userId(), jwt)) {
+                    if (auth instanceof OAuth2AuthenticationToken) {
+                        endSession(request);
+                    }
+                    problems.write(response, ErrorCode.UNAUTHENTICATED, "Sessão encerrada. Entre novamente.");
+                    return;
+                }
+                loginSessions.observe(r.actor(), jwt);
+                request.setAttribute(SESSION_ID_ATTRIBUTE, jwt.getClaimAsString("sid"));
                 request.setAttribute(ACTOR_ATTRIBUTE, r.actor());
                 chain.doFilter(request, response);
             }

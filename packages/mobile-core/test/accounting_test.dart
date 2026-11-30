@@ -36,7 +36,7 @@ Future<void> login(WidgetTester tester, Widget Function(BuildContext) screen, Li
           destinations: [Destination(id: 'x', label: 'Tela', icon: 'tax', anyOf: caps, builder: screen)]),
       session: session));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Entrar com segurança'));
+  await tester.tap(find.text('Entrar com usuário e senha'));
   await tester.pumpAndSettle();
 }
 

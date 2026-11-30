@@ -5,7 +5,7 @@ import type { BffSession, Me } from "../api/types";
 export type SessionState =
   | { kind: "loading" }
   | { kind: "not-configured" }
-  | { kind: "anonymous"; loginUrl: string; expired: boolean }
+  | { kind: "anonymous"; loginUrl: string; expired: boolean; google?: boolean }
   | { kind: "forbidden"; requestId?: string }
   | { kind: "error"; error: ApiError }
   | { kind: "ready"; me: Me };
@@ -38,7 +38,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { data: s } = await api.get<BffSession>("/bff/session");
       if (s.web_login === "NAO_CONFIGURADO") return setState({ kind: "not-configured" });
       if (s.login_url) setLoginUrl(s.login_url);
-      if (!s.authenticated) return setState({ kind: "anonymous", loginUrl: s.login_url ?? LOGIN_FALLBACK, expired });
+      if (!s.authenticated)
+        return setState({ kind: "anonymous", loginUrl: s.login_url ?? LOGIN_FALLBACK, expired, google: s.google_login === "CONFIGURADO" });
       const { data: me } = await api.get<Me>("/api/v1/me/capabilities");
       setState({ kind: "ready", me });
     } catch (e) {

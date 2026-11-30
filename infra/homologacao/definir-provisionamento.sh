@@ -19,7 +19,7 @@ if [ -z "$ID" ]; then
   ID=$($K get clients -r engenheiro -q clientId=engenheiro-provisioner --fields id --format csv --noquotes)
 fi
 $K add-roles -r engenheiro --uusername service-account-engenheiro-provisioner --cclientid realm-management \
-   --rolename manage-users --rolename view-users --rolename query-users >/dev/null
+   --rolename manage-users --rolename view-users --rolename query-users --rolename view-identity-providers >/dev/null
 $K update users/profile -r engenheiro -s "unmanagedAttributePolicy=ADMIN_EDIT" >/dev/null 2>&1 || true
 $K get "clients/$ID/client-secret" -r engenheiro --fields value --format csv --noquotes')
 [[ -n "$SECRET" ]] || { echo "segredo do provisionamento não obtido"; exit 1; }

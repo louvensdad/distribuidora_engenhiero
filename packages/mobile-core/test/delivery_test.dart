@@ -58,7 +58,7 @@ Future<void> login(WidgetTester tester, List<String> caps, Future<http.Response>
   );
   await tester.pumpWidget(EngenheiroApp(config: entregas(), session: session));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Entrar com segurança'));
+  await tester.tap(find.text('Entrar com usuário e senha'));
   await tester.pumpAndSettle();
 }
 

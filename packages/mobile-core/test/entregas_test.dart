@@ -56,7 +56,7 @@ Future<void> _enter(WidgetTester tester, SessionController s) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(EngenheiroApp(config: entregas(), session: s));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Entrar com segurança'));
+  await tester.tap(find.text('Entrar com usuário e senha'));
   await tester.pumpAndSettle();
 }
 

@@ -1,0 +1,74 @@
+ADR-037 — Login social (Google) sobre o usuário interno — evidência de 30/11/2026 (America/Sao_Paulo)
+Google real NÃO CONFIGURADO (sem cliente OAuth do proprietário): o papel do Google é feito por um realm OIDC
+"google-falso" no mesmo Keycloak, cadastrado como o IdP "google" com os fluxos reais (configurar-login.sh).
+Nenhuma senha ou segredo neste arquivo.
+
+== Testes automatizados
+services/api  ./mvnw -o test ............ Tests run: 218, Failures: 0, Errors: 0 (BUILD SUCCESS)
+  novos: SocialLoginIntegrationTest (7), WebBffIntegrationTest (+2: kc_idp_hint/kc_action e volta do vínculo)
+apps/web-admin  vitest run .............. 20 arquivos, 91/91 (novos: Account.test.tsx 4, App.test.tsx +2)
+packages/mobile-core flutter test ....... 97/97 (novos em app_test.dart: 4)
+packages/mobile-auth 6/6 · mobile-api 6/6 · mobile-design 42/42
+apps mobile-owner 3/3 · mobile-counter 6/6 · mobile-delivery 6/6 · mobile-accountant 4/4; flutter analyze limpo
+
+== Ponta a ponta (Keycloak 26.8.1 + API locais reais): ENGENHEIRO_SENHA_LOCAL=… python3 -I infra/local/e2e_login_google.py
+PASS opções públicas: Google {'google': 'CONFIGURADO'}
+PASS tela de login tem 'Entrar com Google' e 'usuário e senha'
+PASS balcão entra com usuário e senha no app
+PASS API reconhece o balcão (senha)
+PASS Google sem vínculo (dono) recusado: Convite necessário: esta conta Google ainda não está vinculada a nenhum usuário da Distrib
+PASS Google sem vínculo (estranho) recusado: Convite necessário: esta conta Google ainda não está vinculada a nenhum usuário da Distrib
+PASS e-mail igual ao do patrão NÃO vinculou a conta Google a ele
+PASS nenhum usuário criado pelo Google
+PASS Google respondeu access_denied: 'Entrada pelo Google cancelada. Nada foi alterado — tente de novo ou entre com usuário e se'
+PASS Google respondeu temporarily_unavailable: 'Não foi possível entrar com o Google. Tente de novo ou entre com usuário e senha.'
+  (IdP pediu confirmação: )
+PASS vínculo pelo app (idp_link): br.com.engenheiro.retirada:/oauth2redirect?state=GJMkP6h8ddp-z-Ej2uQ_Lg&session_state=gcEeYmutcXkI1LqBRYqd2oXU&iss=http%
+PASS conta Google ligada ao usuário interno do balcão
+PASS API confirma o vínculo e registra no histórico
+PASS balcão entra pelo Google (2ª etapa: cadastrou autenticador)
+PASS Google: mesmo usuário, unidade, app e permissões da senha; sem admin
+PASS histórico: usuário interno real e forma de entrada (GOOGLE,PASSWORD,GOOGLE)
+PASS Minha conta lista 3 sessões; atual = Google
+PASS encerrar a sessão da senha: token recusado na hora e refresh recusado
+PASS patrão entra no site com usuário, senha e código
+PASS site pede o vínculo ao IdP (kc_action)
+  (IdP pediu confirmação: )
+PASS site volta a Minha conta: http://localhost:4200/minha-conta?vinculo=google
+PASS patrão vinculado pelo site
+PASS Entrar com Google no site vai direto ao Google
+PASS patrão entra pelo Google no site (com o código)
+PASS sessão do site é a do patrão
+PASS patrão bloqueia o balcão
+PASS bloqueado: token já emitido recusado pela API e refresh recusado pelo IdP
+PASS bloqueado: Google recusado (Conta bloqueada pelo patrão. Fale com ele para voltar a entr)
+PASS bloqueado: senha recusada
+PASS patrão reativa o balcão
+PASS balcão desvincula o Google
+PASS depois de desvincular, o Google é recusado
+limpeza: vínculos, autenticador de teste, provedor falso e e-mail do patrão restaurados; balcão ativo
+RESULTADO: PASS
+
+== Navegador real (painel do app, site http://localhost:4200)
+- Entrada com "Entrar com Google" + "Entrar com usuário e senha" (telas-web/ADR037-entrada.jpg).
+- Google "dono" (mesmo e-mail do patrão, sem vínculo) → "Convite necessário" (telas-web/ADR037-convite-necessario.jpg).
+- Patrão: usuário+senha+código → Minha conta → Vincular conta Google → confirmação em pt-BR → "Conta Google
+  vinculada" (telas-web/ADR037-minha-conta.jpg) → Sair → Entrar com Google → código do autenticador → site.
+  Histórico: auth.login PASSWORD, identity.linked (provider_subject = sub do provedor), auth.login GOOGLE.
+
+== Emulador Android (engenheiro_api36), app Retirada debug contra a pilha local
+- Entrada mostra "Entrar com Google" (telas-mobile/ADR037-1). Custom Tab do sistema abre o provedor (senha fora do app).
+- Google sem vínculo → "Convite necessário" (ADR037-2); fechar a aba → mensagem útil no app (ADR037-3).
+- Usuário e senha (balcão) → Minha conta → Vincular → confirmação (ADR037-4) → "Vinculada · func" (ADR037-5).
+- Sair → Entrar com Google → 2ª etapa (cadastro do autenticador) → app do balcão (ADR037-6).
+  Histórico: auth.login engenheiro-retirada {"method":"GOOGLE"}. Autenticador e vínculo de teste removidos depois.
+
+== APK de RELEASE assinado (chave de homologação, cert SHA-256 52ad353a…6d97, br.com.engenheiro.retirada) contra a
+   homologação HTTPS (https://login.homolog.localtest.me:8443), CA de teste instalada no AVD
+- Ensaio só: construído da árvore atual sem o construir_apps.sh (que exige commit limpo). Não distribuir.
+- A API da homologação é a versão anterior (sem /api/v1/login-options): o app mostra só "usuário e senha"
+  (comportamento NÃO CONFIGURADO correto); o Google aparece na página do IdP.
+- Vínculo do balcão do ensaio feito pelo protocolo do app (PKCE + kc_action=idp_link) → success.
+- No APK: Entrar → Entrar com Google → provedor → 2ª etapa → app aberto na conta do balcão (ADR037-7).
+- Limpeza: autenticador de teste e provedor falso removidos; configurar-login.sh homologacao continua aplicado
+  (fluxo sem vínculo por e-mail, claim idp, eventos, papéis) — a API nova ainda não foi implantada lá.

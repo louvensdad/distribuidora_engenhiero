@@ -18,8 +18,15 @@ class LoginCancelled implements Exception {}
 /// Provedor recusou o refresh (conta bloqueada, sessão revogada no IdP...).
 class RefreshRejected implements Exception {}
 
+/// O IdP recusou a ação (ex.: conta Google já vinculada a outro usuário). A sessão continua válida.
+class LinkFailed implements Exception {}
+
 abstract interface class Authenticator {
-  Future<TokenSet> login();
+  /// [idpHint] "google": vai direto ao Google pelo IdP da empresa; a conta só entra se já estiver vinculada.
+  Future<TokenSet> login({String? idpHint});
+
+  /// Vincula a conta [provider] ao usuário JÁ autenticado (ação idp_link do IdP, no navegador do sistema).
+  Future<TokenSet> linkProvider(String provider);
   Future<TokenSet> refresh(String refreshToken);
   Future<void> endSession(String? idToken);
 }
@@ -31,7 +38,26 @@ class AppAuthAuthenticator implements Authenticator {
   final FlutterAppAuth _appAuth;
 
   @override
-  Future<TokenSet> login() async {
+  Future<TokenSet> login({String? idpHint}) => _authorize(
+        prompt: const ['login'],
+        extra: {'kc_idp_hint': ?idpHint},
+      );
+
+  @override
+  Future<TokenSet> linkProvider(String provider) async {
+    // Sem prompt=login: reaproveita a sessão do navegador; se ela venceu, o IdP pede usuário e senha antes.
+    final (tokens, extra) = await _authorizeWithExtra(prompt: null, extra: {'kc_action': 'idp_link:$provider'});
+    final status = extra?['kc_action_status']?.toString();
+    if (status == 'cancelled') throw LoginCancelled();
+    if (status != null && status != 'success') throw LinkFailed();
+    return tokens;
+  }
+
+  Future<TokenSet> _authorize({List<String>? prompt, Map<String, String> extra = const {}}) async =>
+      (await _authorizeWithExtra(prompt: prompt, extra: extra)).$1;
+
+  /// Authorization Code + PKCE S256, state e nonce (AppAuth) no navegador do sistema; nenhuma senha passa pelo app.
+  Future<(TokenSet, Map<String, dynamic>?)> _authorizeWithExtra({List<String>? prompt, Map<String, String> extra = const {}}) async {
     try {
       final r = await _appAuth.authorizeAndExchangeCode(AuthorizationTokenRequest(
         config.clientId,
@@ -39,9 +65,10 @@ class AppAuthAuthenticator implements Authenticator {
         issuer: config.issuer,
         scopes: config.scopes,
         allowInsecureConnections: config.allowInsecureConnections,
-        promptValues: const ['login'],
+        promptValues: prompt,
+        additionalParameters: extra.isEmpty ? null : extra,
       ));
-      return _toSet(r.accessToken, r.accessTokenExpirationDateTime, r.refreshToken, r.idToken);
+      return (_toSet(r.accessToken, r.accessTokenExpirationDateTime, r.refreshToken, r.idToken), r.authorizationAdditionalParameters);
     } on PlatformException catch (e) {
       if (e.code.contains('authorize_and_exchange_code_failed') && (e.message ?? '').contains('User cancelled')) {
         throw LoginCancelled();

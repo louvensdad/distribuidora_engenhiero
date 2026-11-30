@@ -21,6 +21,37 @@ class ApiClient {
 
   Future<Me> me() async => Me.fromJson(await _get('/api/v1/me/capabilities'));
 
+  // ---- Minha conta (ADR-037): formas de entrada e sessões da própria conta. ----
+
+  /// Público (antes do login): se "Entrar com Google" está configurado no IdP. Falha de rede → não mostra o botão.
+  Future<bool> googleLoginConfigured() async {
+    try {
+      final res = await _http.get(baseUrl.replace(path: '/api/v1/login-options'), headers: {'Accept': 'application/json'})
+          .timeout(timeout);
+      return res.statusCode == 200 && (_decode(utf8.decode(res.bodyBytes))?['google'] == 'CONFIGURADO');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<LoginMethods> loginMethods() async => LoginMethods.fromJson(await _get('/api/v1/me/login-methods'));
+
+  Future<LoginMethods> confirmGoogleLink() async =>
+      LoginMethods.fromJson(await _post('/api/v1/me/login-methods/google/confirm-link', const <String, dynamic>{}));
+
+  Future<LoginMethods> unlinkGoogle() async =>
+      LoginMethods.fromJson(await _post('/api/v1/me/login-methods/google/unlink', const <String, dynamic>{}));
+
+  Future<List<LoginSessionInfo>> loginSessions() async {
+    final j = await _get('/api/v1/me/sessions');
+    return [for (final s in (j['items'] as List? ?? const [])) LoginSessionInfo.fromJson(s as Map<String, dynamic>)];
+  }
+
+  Future<void> endLoginSession(String id) =>
+      _post('/api/v1/me/sessions/${Uri.encodeComponent(id)}/end', const <String, dynamic>{});
+
+  Future<void> endAllLoginSessions() => _post('/api/v1/me/sessions/end-all', const <String, dynamic>{});
+
   Future<ApiPage<Customer>> customers({String? query, String? cursor, int limit = 25}) async => ApiPage.fromJson(
       await _get('/api/v1/customers', {'limit': '$limit', 'q': ?query, 'cursor': ?cursor}), Customer.fromJson);
 
@@ -510,7 +541,8 @@ class ApiClient {
   static Map<String, dynamic>? _decode(String s) {
     try {
       final v = jsonDecode(s);
-      return v is Map<String, dynamic> ? v : null;
+      // Lista no topo (ex.: sessões) vira {'items': [...]} — os métodos tipados leem 'items'.
+      return v is Map<String, dynamic> ? v : (v is List ? {'items': v} : null);
     } catch (_) {
       return null;
     }

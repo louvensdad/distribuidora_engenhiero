@@ -28,6 +28,25 @@ export interface BffSession {
   authenticated: boolean;
   login_url?: string;
   display_name?: string;
+  /** ADR-037: "Entrar com Google" só aparece se o IdP tem o Google configurado. */
+  google_login?: "CONFIGURADO" | "NAO_CONFIGURADO";
+}
+
+/** Minha conta (ADR-037): formas de entrada da própria conta. */
+export interface LoginMethods {
+  status: "CONFIGURADO" | "NAO_CONFIGURADO";
+  password: boolean;
+  social: { provider: "google"; status: "CONFIGURADO" | "NAO_CONFIGURADO"; linked: boolean; email?: string | null }[];
+}
+
+export interface LoginSession {
+  id: string;
+  ip_address?: string;
+  started_at: string;
+  last_access_at: string;
+  clients: string[];
+  method?: "PASSWORD" | "GOOGLE" | null;
+  current: boolean;
 }
 
 export interface UserView {

@@ -1,26 +1,21 @@
 #!/usr/bin/env bash
-# Tela de login da Distribuidora e "Entrar com Google" com verificação em 2 etapas (ADR-035).
+# Tela de login da Distribuidora e "Entrar com Google" (ADR-035, revisto pelo ADR-037).
 #
-#   infra/keycloak/configurar-login.sh <local|homologacao> [--email-patrao EMAIL]
+#   infra/keycloak/configurar-login.sh <local|homologacao|producao>
 #
-# 1) Aplica no realm já existente o tema "engenheiro" (pt-BR, mesma cara do site/apps) — o JSON do realm só vale na
-#    primeira importação.
+# 1) Aplica no realm já existente o tema "engenheiro" (pt-BR) — o JSON do realm só vale na primeira importação.
 # 2) Google: lê GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET de ~/.config/engenheiro/google-oidc.env (fora do repositório;
 #    nada é impresso). Sem o arquivo, o login com Google fica NÃO CONFIGURADO: o botão não aparece e nada muda.
-#    Com ele: o Google só ENTRA numa conta que já existe com o mesmo e-mail (nunca cria usuário) e, depois do Google,
-#    sempre pede o código do autenticador (2ª etapa); quem ainda não tem autenticador cadastra na hora.
-# 3) --email-patrao: grava o e-mail (conta Google) do patrão no IdP, para o Google achar a conta dele.
+#    Com ele (ADR-037): o Google NUNCA cria nem vincula conta sozinho — nem pelo e-mail igual. Conta Google sem
+#    vínculo é recusada com "Convite necessário". O vínculo só nasce em "Minha conta", com a pessoa já autenticada
+#    por usuário e senha (ação idp_link do Keycloak). Depois do Google, o código do autenticador continua pedido.
+# 3) Claim "idp" no token (forma de entrada, para o histórico), eventos de login no IdP e papel
+#    view-identity-providers no client de serviço (a API mostra "Entrar com Google" só se estiver configurado).
 set -euo pipefail
-AMB=${1:?uso: configurar-login.sh <local|homologacao> [--email-patrao EMAIL]}; shift
-EMAIL_PATRAO=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --email-patrao) EMAIL_PATRAO=${2:?e-mail}; shift 2 ;;
-    *) echo "opção desconhecida: $1" >&2; exit 2 ;;
-  esac
-done
-if [ -n "$EMAIL_PATRAO" ] && ! [[ "$EMAIL_PATRAO" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; then
-  echo "e-mail inválido" >&2; exit 2
+AMB=${1:?uso: configurar-login.sh <local|homologacao|producao>}; shift
+if [ $# -gt 0 ]; then
+  echo "opção desconhecida: $1 (--email-patrao foi removido: o Google não liga mais conta pelo e-mail, ADR-037)" >&2
+  exit 2
 fi
 
 case "$AMB" in
@@ -33,7 +28,13 @@ case "$AMB" in
     ADM_PASS=$(grep -E '^KC_ADMIN_PASSWORD=' "$ENVF" | cut -d= -f2-)
     DOM=$(grep -E '^HOMOLOG_DOMINIO=' "$ENVF" | cut -d= -f2-); PORTA=$(grep -E '^HOMOLOG_PORTA=' "$ENVF" | cut -d= -f2-)
     PUBLICO="https://login.$DOM:$PORTA" ;;
-  *) echo "ambiente: local ou homologacao" >&2; exit 2 ;;
+  producao)
+    # Mesmo formato da homologação, com o .env de produção (ver docs/runbooks/LOGIN_GOOGLE.md).
+    C=${ENGENHEIRO_PROD_KEYCLOAK:-engenheiro-prod-keycloak-1}; SERVER=http://localhost:8080; ADM_USER=admin-prod
+    ENVF=${ENGENHEIRO_PROD_DIR:-$HOME/.config/engenheiro/producao}/.env
+    ADM_PASS=$(grep -E '^KC_ADMIN_PASSWORD=' "$ENVF" | cut -d= -f2-)
+    PUBLICO="https://$(grep -E '^PROD_DOMINIO_LOGIN=' "$ENVF" | cut -d= -f2-)" ;;
+  *) echo "ambiente: local, homologacao ou producao" >&2; exit 2 ;;
 esac
 
 GOOGLE_FILE=${ENGENHEIRO_GOOGLE_OIDC:-$HOME/.config/engenheiro/google-oidc.env}
@@ -44,7 +45,7 @@ if [ -f "$GOOGLE_FILE" ]; then
 fi
 
 docker exec -i -e SERVER="$SERVER" -e ADM_USER="$ADM_USER" -e ADM_PASS="$ADM_PASS" -e GID="$GID" -e GSEC="$GSEC" \
-  -e EMAIL_PATRAO="$EMAIL_PATRAO" "$C" bash -s <<'EOS'
+  "$C" bash -s <<'EOS'
 set -euo pipefail
 K=/opt/keycloak/bin/kcadm.sh
 R="-r engenheiro"
@@ -70,16 +71,70 @@ fluxo() {  # alias, provedores...
   done
 }
 
-# Primeiro acesso pelo Google: só liga a uma conta existente com o mesmo e-mail (o Google confirma o e-mail);
-# sem conta, recusa. Nunca cria usuário nem pede revisão de perfil.
-fluxo google-primeiro-acesso idp-detect-existing-broker-user idp-auto-link
-# Depois de todo login pelo Google: código do autenticador (2ª etapa).
+# Conta Google sem vínculo (primeiro acesso pelo Google): SEMPRE recusa — nunca cria usuário, nunca liga pelo
+# e-mail. Mensagem "convite necessário" (tema). O vínculo legítimo é feito em Minha conta (idp_link), já autenticado.
+if ! $K get authentication/flows $R --fields alias --format csv --noquotes | grep -qx google-sem-vinculo; then
+  $K create authentication/flows $R -s alias=google-sem-vinculo -s providerId=basic-flow -s topLevel=true \
+     -s builtIn=false -s description="Distribuidora (ADR-037): conta Google sem vínculo é recusada" >/dev/null
+  $K create authentication/flows/google-sem-vinculo/executions/execution $R -s provider=deny-access-authenticator >/dev/null
+  EX=$($K get authentication/flows/google-sem-vinculo/executions $R --fields id --format csv --noquotes | head -1)
+  $K update authentication/flows/google-sem-vinculo/executions $R -b "{\"id\":\"$EX\",\"requirement\":\"REQUIRED\"}" >/dev/null
+  $K create "authentication/executions/$EX/config" $R -s alias=google-sem-vinculo-msg \
+     -s 'config.denyErrorMessage=googleSemVinculo' >/dev/null
+fi
+echo "conta Google sem vínculo: recusada (nada é criado nem ligado pelo e-mail)"
+# Depois de todo login pelo Google: código do autenticador (2ª etapa, ADR-035).
 fluxo google-segundo-fator auth-otp-form
 
-if [ -n "$EMAIL_PATRAO" ]; then
-  UIDP=$($K get users $R -q username=patrao -q exact=true --fields id --format csv --noquotes)
-  $K update "users/$UIDP" $R -s email="$EMAIL_PATRAO" -s emailVerified=true
-  echo "e-mail do patrão gravado no provedor de identidade"
+# Forma de entrada no token: nota "identity_provider" da sessão → claim "idp" (só no access token).
+if ! $K get client-scopes $R --fields name --format csv --noquotes | grep -qx forma-de-entrada; then
+  $K create client-scopes $R -s name=forma-de-entrada -s protocol=openid-connect \
+     -s 'attributes={"include.in.token.scope":"false","display.on.consent.screen":"false"}' >/dev/null
+  CS=$($K get client-scopes $R --fields id,name --format csv --noquotes | grep ',forma-de-entrada$' | cut -d, -f1)
+  $K create "client-scopes/$CS/protocol-mappers/models" $R -s name=idp -s protocol=openid-connect \
+     -s protocolMapper=oidc-usersessionmodel-note-mapper \
+     -s 'config={"user.session.note":"identity_provider","claim.name":"idp","jsonType.label":"String","access.token.claim":"true","id.token.claim":"false","userinfo.token.claim":"false","introspection.token.claim":"true"}' >/dev/null
+fi
+CS=$($K get client-scopes $R --fields id,name --format csv --noquotes | grep ',forma-de-entrada$' | cut -d, -f1)
+for c in engenheiro-web engenheiro-gestao engenheiro-retirada engenheiro-entregas engenheiro-contabil; do
+  CID=$($K get clients $R -q clientId=$c --fields id --format csv --noquotes)
+  [ -n "$CID" ] && $K update "clients/$CID/default-client-scopes/$CS" $R >/dev/null 2>&1 || true
+done
+echo "claim 'idp' (forma de entrada) nos 5 clients"
+
+# Vincular a própria conta Google em Minha conta (ação idp_link) exige o papel account/manage-account-links. Só ele
+# — não o manage-account completo — vai para o papel padrão do realm: cada pessoa liga SÓ a própria conta.
+$K add-roles $R --rname default-roles-engenheiro --cclientid account --rolename manage-account-links >/dev/null
+# Contas importadas com o realm podem não ter o papel padrão: concede direto a cada usuário (idempotente).
+for u in $($K get users $R -l 100000 --fields username --format csv --noquotes); do
+  case "$u" in service-account-*) continue ;; esac
+  $K add-roles $R --uusername "$u" --cclientid account --rolename manage-account-links >/dev/null 2>&1 || true
+done
+echo "papel padrão: manage-account-links (vincular a própria conta Google)"
+
+# Páginas de recusa/erro do IdP ("Convite necessário", conta bloqueada) com "Voltar ao aplicativo" no site: endereço
+# base do client do site = origem do seu redirect. Nos apps, fechar a aba volta ao app com a mensagem.
+WID=$($K get clients $R -q clientId=engenheiro-web --fields id --format csv --noquotes)
+if [ -n "$WID" ]; then
+  SITE=$($K get "clients/$WID" $R --fields redirectUris --format csv --noquotes | tr ',' '\n' | head -1 \
+         | sed 's#/login/oauth2/code/engenheiro##; s#[][" ]##g')
+  [ -n "$SITE" ] && $K update "clients/$WID" $R -s baseUrl="$SITE/" && echo "site: 'Voltar ao aplicativo' leva a $SITE/"
+fi
+
+# Sem cadastro público; eventos de login/vínculo no IdP (90 dias), sem detalhes de credencial.
+$K update realms/engenheiro -s registrationAllowed=false -s eventsEnabled=true -s eventsExpiration=7776000 \
+   -s 'enabledEventTypes=["LOGIN","LOGIN_ERROR","LOGOUT","IDENTITY_PROVIDER_LOGIN","IDENTITY_PROVIDER_LOGIN_ERROR","IDENTITY_PROVIDER_FIRST_LOGIN","IDENTITY_PROVIDER_FIRST_LOGIN_ERROR","IDENTITY_PROVIDER_LINK_ACCOUNT","IDENTITY_PROVIDER_LINK_ACCOUNT_ERROR","FEDERATED_IDENTITY_LINK","FEDERATED_IDENTITY_LINK_ERROR","REMOVE_FEDERATED_IDENTITY","CODE_TO_TOKEN_ERROR","REFRESH_TOKEN_ERROR"]'
+echo "eventos de login e vínculo ligados no IdP (90 dias)"
+
+if $K get clients $R -q clientId=engenheiro-provisioner --fields id --format csv --noquotes | grep -q .; then
+  $K add-roles $R --uusername service-account-engenheiro-provisioner --cclientid realm-management \
+     --rolename view-identity-providers >/dev/null
+  echo "client de serviço: papel view-identity-providers"
+fi
+
+# IdP Google já existente (ADR-035): perde o vínculo automático pelo e-mail mesmo sem o arquivo de credenciais.
+if $K get identity-provider/instances/google $R >/dev/null 2>&1; then
+  $K update identity-provider/instances/google $R -s firstBrokerLoginFlowAlias=google-sem-vinculo -s trustEmail=false
 fi
 
 if [ -z "$GID" ] || [ -z "$GSEC" ]; then
@@ -87,15 +142,18 @@ if [ -z "$GID" ] || [ -z "$GSEC" ]; then
   exit 0
 fi
 
-CFG=(-s alias=google -s providerId=google -s enabled=true -s trustEmail=true -s storeToken=false
-     -s firstBrokerLoginFlowAlias=google-primeiro-acesso -s postBrokerLoginFlowAlias=google-segundo-fator
+CFG=(-s alias=google -s providerId=google -s enabled=true -s trustEmail=false -s storeToken=false
+     -s linkOnly=false -s firstBrokerLoginFlowAlias=google-sem-vinculo -s postBrokerLoginFlowAlias=google-segundo-fator
      -s displayName=Google -s config.clientId="$GID" -s config.clientSecret="$GSEC" -s config.syncMode=IMPORT
-     -s config.defaultScope="openid email profile" -s config.guiOrder=1 -s config.hideOnLoginPage=false)
+     -s config.defaultScope="openid email profile" -s config.pkceEnabled=true -s config.pkceMethod=S256
+     -s config.guiOrder=1 -s config.hideOnLoginPage=false)
 if $K get identity-provider/instances/google $R >/dev/null 2>&1; then
   $K update identity-provider/instances/google $R "${CFG[@]}"
 else
   $K create identity-provider/instances $R "${CFG[@]}" >/dev/null
 fi
-echo "Entrar com Google: CONFIGURADO (liga só a conta existente pelo e-mail; código do autenticador sempre)"
+# Fluxo antigo do ADR-035 (ligava pelo e-mail): removido quando nada mais o usa.
+$K delete "authentication/flows/$($K get authentication/flows $R --fields id,alias --format csv --noquotes | grep ',google-primeiro-acesso$' | cut -d, -f1)" $R >/dev/null 2>&1 || true
+echo "Entrar com Google: CONFIGURADO (só conta já vinculada em Minha conta; código do autenticador depois)"
 EOS
 echo "URI de redirecionamento para cadastrar no Google Cloud: $PUBLICO/realms/engenheiro/broker/google/endpoint"

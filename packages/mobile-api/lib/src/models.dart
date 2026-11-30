@@ -903,3 +903,50 @@ class InvoiceInfo {
         cancelReason: j['cancel_reason'] as String?,
       );
 }
+
+/// Minha conta (ADR-037): formas de entrada da própria conta. A conta Google é só outra forma de entrar no mesmo
+/// usuário interno; o vínculo fica no provedor de identidade pelo identificador estável do Google.
+class LoginMethods {
+  const LoginMethods({required this.configured, required this.password, required this.googleConfigured,
+      required this.googleLinked, this.googleEmail});
+  final bool configured;
+  final bool password;
+  final bool googleConfigured;
+  final bool googleLinked;
+  final String? googleEmail;
+
+  factory LoginMethods.fromJson(Map<String, dynamic> j) {
+    final g = [for (final s in (j['social'] as List? ?? const [])) s as Map<String, dynamic>]
+        .where((s) => s['provider'] == 'google').firstOrNull;
+    return LoginMethods(
+      configured: j['status'] == 'CONFIGURADO',
+      password: j['password'] as bool? ?? true,
+      googleConfigured: g?['status'] == 'CONFIGURADO',
+      googleLinked: g?['linked'] as bool? ?? false,
+      googleEmail: g?['email'] as String?,
+    );
+  }
+}
+
+/// Sessão/dispositivo conectado (o id é o "sid" do provedor de identidade).
+class LoginSessionInfo {
+  const LoginSessionInfo({required this.id, required this.startedAt, required this.lastAccessAt, required this.clients,
+      required this.current, this.ipAddress, this.method});
+  final String id;
+  final String? ipAddress;
+  final DateTime startedAt;
+  final DateTime lastAccessAt;
+  final List<String> clients;
+  final String? method;
+  final bool current;
+
+  factory LoginSessionInfo.fromJson(Map<String, dynamic> j) => LoginSessionInfo(
+        id: j['id'] as String,
+        ipAddress: j['ip_address'] as String?,
+        startedAt: DateTime.parse(j['started_at'] as String),
+        lastAccessAt: DateTime.parse(j['last_access_at'] as String),
+        clients: [for (final c in (j['clients'] as List? ?? const [])) c as String],
+        method: j['method'] as String?,
+        current: j['current'] as bool? ?? false,
+      );
+}

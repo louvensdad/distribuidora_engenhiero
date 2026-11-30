@@ -18,3 +18,4 @@ flutter:
   assets:
     - assets/icons/
     - assets/marca.svg
+    - assets/google.svg

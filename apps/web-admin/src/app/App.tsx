@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { AccountPage } from "../features/account/AccountPage";
 import { Shell } from "../layout/Shell";
 import { useSession } from "../session/SessionContext";
 import { TABS, firstAllowedPath } from "./navigation";
@@ -125,6 +126,7 @@ function ReadyApp({ can }: { can: (c: string) => boolean }) {
           <Route key={t.path} path={t.path} element={<Navigate to={t.subtabs[0]!.path} replace />} />
         ))}
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/minha-conta" element={<AccountPage />} />
         <Route path="*" element={<NotFoundState />} />
       </Route>
     </Routes>

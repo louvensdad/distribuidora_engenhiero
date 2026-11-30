@@ -101,13 +101,30 @@ class EntryScreen extends StatelessWidget {
                   Semantics(liveRegion: true, child: Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: EngColors.warning))),
                   const SizedBox(height: 16),
                 ],
+                if (s.session.googleAvailable) ...[
+                  OutlinedButton.icon(
+                    key: const Key('entrar-google'),
+                    style: OutlinedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF1F1F1F),
+                        side: const BorderSide(color: Color(0xFF747775)), minimumSize: const Size.fromHeight(48)),
+                    onPressed: busy ? null : () => s.session.signIn(google: true),
+                    icon: const GoogleMark(),
+                    label: const Text('Entrar com Google'),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('ou', style: t.bodySmall?.copyWith(color: EngColors.muted), textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                ],
                 FilledButton.icon(
-                  onPressed: busy ? null : s.session.signIn,
+                  key: const Key('entrar-senha'),
+                  onPressed: busy ? null : () => s.session.signIn(),
                   icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const EngIcon('shield', size: 20, color: EngColors.onPrimary),
-                  label: Text(busy ? 'Abrindo login…' : 'Entrar com segurança'),
+                  label: Text(busy ? 'Abrindo login…' : 'Entrar com usuário e senha'),
                 ),
                 const SizedBox(height: 16),
-                Text('Use a sua conta individual. A senha e o segundo fator são confirmados pelo provedor de identidade da empresa.',
+                Text(
+                    s.session.googleAvailable
+                        ? 'Use a sua conta individual. O Google só entra numa conta já vinculada em Minha conta; quem libera o acesso é o patrão.'
+                        : 'Use a sua conta individual. A senha e o segundo fator são confirmados pelo provedor de identidade da empresa.',
                     style: t.bodySmall?.copyWith(color: EngColors.muted), textAlign: TextAlign.center),
               ]),
             ),
@@ -220,46 +237,223 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-/// Conta: quem está conectado, em qual app/unidade, o que pode fazer. Sair encerra no app e no provedor.
-class AccountScreen extends StatelessWidget {
+/// Conta: quem está conectado, em qual app/unidade, o que pode fazer, formas de entrada (senha, Google) e sessões
+/// abertas (ADR-037). Sair encerra no app e no provedor.
+class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
+  @override
+  State<AccountScreen> createState() => _AccountScreenState();
+}
+
+class _AccountScreenState extends State<AccountScreen> {
+  LoginMethods? _methods;
+  List<LoginSessionInfo>? _sessions;
+  String? _methodsError;
+  String? _sessionsError;
+  ({bool ok, String message})? _notice;
+  bool _busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_methods == null && _methodsError == null) _load();
+  }
+
+  Future<void> _load() async {
+    final api = EngScope.of(context).session.api;
+    try {
+      final m = await api.loginMethods();
+      if (mounted) {
+        setState(() {
+          _methods = m;
+          _methodsError = null;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _methodsError = e.message);
+    }
+    try {
+      final l = await api.loginSessions();
+      if (mounted) {
+        setState(() {
+          _sessions = l;
+          _sessionsError = null;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _sessionsError = e.code == 'INTEGRATION_UNAVAILABLE'
+            ? 'Provedor de identidade NÃO CONFIGURADO ou fora do ar: sessões indisponíveis.'
+            : e.message);
+      }
+    }
+  }
+
+  Future<void> _run(Future<({bool ok, String message})> Function() fn) async {
+    setState(() => _busy = true);
+    final r = await fn();
+    if (!mounted) return;
+    setState(() {
+      _notice = r;
+      _busy = false;
+    });
+    await _load();
+  }
+
+  Future<({bool ok, String message})> _try(Future<void> Function() fn, String ok) async {
+    try {
+      await fn();
+      return (ok: true, message: ok);
+    } on ApiException catch (e) {
+      return (ok: false, message: e.message);
+    }
+  }
+
+  Future<bool> _confirm(String title, String body) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(title: Text(title), content: Text(body), actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Confirmar')),
+        ]),
+      ) ??
+      false;
 
   @override
   Widget build(BuildContext context) {
     final s = EngScope.of(context);
     final me = s.me;
     final t = Theme.of(context).textTheme;
+    final m = _methods;
     return Scaffold(
       appBar: AppBar(title: const Text('Minha conta')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(me.displayName, style: t.titleLarge),
-              const SizedBox(height: 4),
-              Text('${labelOf(templateLabels, me.roleTemplate)} · ${labelOf(sectorLabels, me.sector)}', style: const TextStyle(color: EngColors.muted)),
-              Text('${me.organizationName} · ${me.branchName}', style: const TextStyle(color: EngColors.muted)),
-              Text(labelOf(clientLabels, me.clientId), style: const TextStyle(color: EngColors.muted)),
-            ]),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(me.displayName, style: t.titleLarge),
+                const SizedBox(height: 4),
+                Text('${labelOf(templateLabels, me.roleTemplate)} · ${labelOf(sectorLabels, me.sector)}', style: const TextStyle(color: EngColors.muted)),
+                Text('${me.organizationName} · ${me.branchName}', style: const TextStyle(color: EngColors.muted)),
+                Text(labelOf(clientLabels, me.clientId), style: const TextStyle(color: EngColors.muted)),
+              ]),
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        Text('O que você pode fazer neste app', style: t.titleMedium),
-        const SizedBox(height: 8),
-        Text(me.admin ? 'Acesso de administrador.' : '${me.capabilities.length} permissões liberadas pelo administrador.',
-            style: const TextStyle(color: EngColors.muted)),
-        const SizedBox(height: 24),
-        OutlinedButton.icon(
-          onPressed: () async {
-            Navigator.of(context).pop();
-            await s.session.signOut();
-          },
-          icon: const EngIcon('close', size: 18),
-          label: const Text('Sair'),
-        ),
-      ]),
+          const SizedBox(height: 16),
+          Text('O que você pode fazer neste app', style: t.titleMedium),
+          const SizedBox(height: 8),
+          Text(me.admin ? 'Acesso de administrador.' : '${me.capabilities.length} permissões liberadas pelo administrador.',
+              style: const TextStyle(color: EngColors.muted)),
+          if (_notice != null) ...[
+            const SizedBox(height: 16),
+            Semantics(
+              liveRegion: true,
+              child: Text(_notice!.message, style: TextStyle(color: _notice!.ok ? EngColors.green : EngColors.warning)),
+            ),
+          ],
+          const SizedBox(height: 24),
+          Text('Formas de entrada', style: t.titleMedium),
+          const SizedBox(height: 8),
+          if (m == null && _methodsError == null) const LinearProgressIndicator(),
+          if (_methodsError != null) Text(_methodsError!, style: const TextStyle(color: EngColors.warning)),
+          if (m != null && !m.configured)
+            const Text('Provedor de identidade NÃO CONFIGURADO neste servidor: só usuário e senha.', style: TextStyle(color: EngColors.muted)),
+          if (m != null && m.configured) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const EngIcon('lock'),
+              title: const Text('Usuário e senha'),
+              subtitle: Text(m.password ? 'Ativa' : 'Sem senha cadastrada'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const GoogleMark(size: 22),
+              title: const Text('Google'),
+              subtitle: Text(!m.googleConfigured
+                  ? 'NÃO CONFIGURADO pela empresa'
+                  : m.googleLinked
+                      ? 'Vinculada${m.googleEmail == null ? '' : ' · ${m.googleEmail}'}'
+                      : 'Não vinculada. Depois de vincular, você entra com o Google e mantém as mesmas permissões.'),
+            ),
+            if (m.googleConfigured && !m.googleLinked)
+              OutlinedButton.icon(
+                key: const Key('vincular-google'),
+                onPressed: _busy ? null : () => _run(s.session.linkGoogle),
+                icon: const GoogleMark(),
+                label: const Text('Vincular conta Google'),
+              ),
+            if (m.googleConfigured && m.googleLinked)
+              OutlinedButton(
+                key: const Key('desvincular-google'),
+                onPressed: _busy || !m.password
+                    ? null
+                    : () async {
+                        if (!await _confirm('Desvincular conta Google?', 'Você continuará entrando com usuário e senha.')) return;
+                        await _run(() => _try(s.session.api.unlinkGoogle, 'Conta Google desvinculada.'));
+                      },
+                child: Text(m.password ? 'Desvincular' : 'Desvincular (cadastre uma senha antes)'),
+              ),
+          ],
+          const SizedBox(height: 24),
+          Text('Sessões e dispositivos', style: t.titleMedium),
+          const SizedBox(height: 8),
+          if (_sessions == null && _sessionsError == null) const LinearProgressIndicator(),
+          if (_sessionsError != null) Text(_sessionsError!, style: const TextStyle(color: EngColors.muted)),
+          for (final x in _sessions ?? const <LoginSessionInfo>[])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(x.clients.isEmpty ? 'Login' : x.clients.map((c) => labelOf(clientLabels, c)).join(', ')),
+              subtitle: Text([
+                if (x.current) 'Esta sessão',
+                if (x.method != null) 'Entrou com ${x.method == 'GOOGLE' ? 'Google' : 'usuário e senha'}',
+                'último uso ${_fmt(x.lastAccessAt)}',
+                if (x.ipAddress != null && x.ipAddress!.isNotEmpty) 'IP ${x.ipAddress}',
+              ].join(' · ')),
+              trailing: x.current
+                  ? null
+                  : TextButton(
+                      onPressed: _busy ? null : () => _run(() => _try(() => s.session.api.endLoginSession(x.id), 'Sessão encerrada.')),
+                      child: const Text('Encerrar'),
+                    ),
+            ),
+          if (_sessions != null && _sessions!.isNotEmpty)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final nav = Navigator.of(context);
+                      final session = s.session;
+                      if (!await _confirm('Encerrar todas as sessões?', 'Inclui esta. Você precisará entrar de novo em todos os aparelhos.')) return;
+                      setState(() => _busy = true);
+                      try {
+                        await session.api.endAllLoginSessions();
+                      } on ApiException catch (_) {}
+                      nav.pop();
+                      await session.signOut();
+                    },
+              child: const Text('Encerrar todas'),
+            ),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.of(context).pop();
+              await s.session.signOut();
+            },
+            icon: const EngIcon('close', size: 18),
+            label: const Text('Sair'),
+          ),
+        ]),
+      ),
     );
+  }
+
+  static String _fmt(DateTime d) {
+    final l = d.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(l.day)}/${two(l.month)} ${two(l.hour)}:${two(l.minute)}';
   }
 }
 

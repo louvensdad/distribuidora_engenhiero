@@ -19,14 +19,15 @@ do autenticador do celular (Google Authenticator ou Microsoft Authenticator) dep
 - **Usuário e senha**, e o código.
 Na primeira vez o sistema mostra um código QR: no autenticador, toque em "+" e leia o QR. Depois disso, só o código.
 
-**Ligar o "Entrar com Google" (técnico, uma vez — ADR-035):**
-1. No Google Cloud Console da empresa: APIs e serviços → Tela de consentimento OAuth (tipo Externo, nome da empresa)
-   → Credenciais → Criar ID do cliente OAuth → **Aplicativo da Web**. Em "URIs de redirecionamento autorizados",
-   cole a URI que o passo 3 imprime (ex.: `https://login.<domínio>/realms/engenheiro/broker/google/endpoint`).
-2. Grave o ID e a chave secreta em `~/.config/engenheiro/google-oidc.env` (permissão 600), fora do repositório:
-   `GOOGLE_CLIENT_ID=...` e `GOOGLE_CLIENT_SECRET=...`.
-3. `infra/keycloak/configurar-login.sh <local|homologacao> --email-patrao <conta Google do dono>`.
+**Ligar o "Entrar com Google" (técnico, uma vez — ADR-037):** siga `docs/runbooks/login-google.md` (projeto e
+tela de consentimento no Google Cloud, um cliente "Aplicativo da Web" por ambiente com a URI do Keycloak, segredo em
+`~/.config/engenheiro/google-oidc.env` no servidor e `infra/keycloak/configurar-login.sh <ambiente>`).
 Sem o arquivo, o botão não aparece (NÃO CONFIGURADO) e o login segue com usuário, senha e código.
+
+**Usar o Google (cada pessoa, depois que o patrão deu acesso):** entre com usuário e senha → **Minha conta** (nome no
+topo do site ou círculo com as iniciais no app) → **Vincular conta Google**. Depois, **Entrar com Google**. Conta
+Google não vinculada mostra "Convite necessário" e não entra. Em Minha conta também dá para desvincular (só quem tem
+senha) e ver/encerrar as sessões abertas em cada aparelho.
 
 **Entregar acesso a um funcionário (feito uma vez por pessoa):**
 1. Site → **Equipe → Cargos**: confira os cargos (Balconista, Recebedor, Coordenador de entregas, Motorista,

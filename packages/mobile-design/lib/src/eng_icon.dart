@@ -35,3 +35,13 @@ class EngBrand extends StatelessWidget {
   Widget build(BuildContext context) => SvgPicture.asset('assets/marca.svg',
       package: 'engenheiro_design', height: height, semanticsLabel: 'Distribuidora de Cana Engenheiro Ltda');
 }
+
+/// Marca "G" do Google, sem alteração de cor (diretrizes de marca), para "Entrar com Google" (ADR-037).
+class GoogleMark extends StatelessWidget {
+  const GoogleMark({super.key, this.size = 18});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      SvgPicture.asset('assets/google.svg', package: 'engenheiro_design', width: size, height: size, excludeFromSemantics: true);
+}

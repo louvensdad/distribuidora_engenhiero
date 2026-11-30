@@ -94,6 +94,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "permissions.replace": "Alterou permissões",
   "permissions.template_applied": "Aplicou modelo de perfil",
   "membership.status": "Alterou situação da conta",
+  "auth.login": "Entrou",
+  "identity.linked": "Vinculou conta Google",
+  "identity.unlinked": "Desvinculou conta Google",
+  "session.ended": "Encerrou sessão",
+  "idp.account_disabled": "Bloqueou a entrada no provedor",
+  "idp.account_enabled": "Liberou a entrada no provedor",
   "customers.create": "Cadastrou cliente",
   "customers.update": "Corrigiu cliente",
   "customers.archive": "Arquivou cliente",
@@ -227,3 +233,6 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 };
 
 export const label = (map: Record<string, string>, key: string) => map[key] ?? key;
+
+/** Forma de entrada de uma sessão (ADR-037). */
+export const LOGIN_METHOD_LABELS: Record<string, string> = { PASSWORD: "usuário e senha", GOOGLE: "Google" };

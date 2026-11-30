@@ -31,7 +31,10 @@ class AuthSession {
     }
   }
 
-  Future<void> login() async => _apply(await authenticator.login());
+  Future<void> login({String? idpHint}) async => _apply(await authenticator.login(idpHint: idpHint));
+
+  /// Vincula a conta social à pessoa já conectada; os tokens novos substituem os atuais (mesmo usuário interno).
+  Future<void> linkProvider(String provider) async => _apply(await authenticator.linkProvider(provider));
 
   /// Token para a próxima chamada. Renova antes de expirar ou quando o servidor respondeu 401.
   Future<String?> accessToken({bool forceRefresh = false}) async {

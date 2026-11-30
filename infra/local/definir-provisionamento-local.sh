@@ -15,7 +15,7 @@ if [ -z "$ID" ]; then
   echo "client engenheiro-provisioner criado"
 fi
 $K add-roles -r engenheiro --uusername service-account-engenheiro-provisioner --cclientid realm-management \
-   --rolename manage-users --rolename view-users --rolename query-users
+   --rolename manage-users --rolename view-users --rolename query-users --rolename view-identity-providers
 # Atributo do funcionário (para retomar com segurança uma criação cuja resposta se perdeu).
 $K update users/profile -r engenheiro -s "unmanagedAttributePolicy=ADMIN_EDIT" >/dev/null 2>&1 || true
 echo "papéis de gestão de usuários atribuídos à conta de serviço"

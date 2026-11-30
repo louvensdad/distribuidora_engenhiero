@@ -58,5 +58,5 @@ export async function loginPeloSite(page: Page, username: string) {
     }
   }
   await page.waitForURL(/localhost:4200/, { timeout: 60_000 });
-  await expect(page.locator("body")).not.toContainText("Entrar com segurança");
+  await expect(page.locator("body")).not.toContainText("Entrar com usuário e senha");
 }

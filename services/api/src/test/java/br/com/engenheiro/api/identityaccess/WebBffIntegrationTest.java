@@ -103,6 +103,33 @@ class WebBffIntegrationTest {
     }
 
     @Test
+    void entrarComGoogleEVincularPassamSoOsParametrosConhecidosAoIdp() {
+        Map<String, String> g = StubIdp.parse(URI.create(browser.get("/oauth2/authorization/engenheiro?idp=google")
+                .headers().firstValue("Location").orElseThrow()).getRawQuery());
+        assertThat(g).containsEntry("kc_idp_hint", "google").containsEntry("code_challenge_method", "S256")
+                .containsKeys("state", "nonce").doesNotContainKey("kc_action");
+
+        Map<String, String> v = StubIdp.parse(URI.create(browser.get("/oauth2/authorization/engenheiro?vincular=google")
+                .headers().firstValue("Location").orElseThrow()).getRawQuery());
+        assertThat(v).containsEntry("kc_action", "idp_link:google").containsKeys("state", "nonce", "code_challenge");
+
+        Map<String, String> x = StubIdp.parse(URI.create(browser.get("/oauth2/authorization/engenheiro?idp=facebook&vincular=x")
+                .headers().firstValue("Location").orElseThrow()).getRawQuery());
+        assertThat(x).doesNotContainKeys("kc_idp_hint", "kc_action");
+    }
+
+    @Test
+    void voltaDoVinculoLevaAMinhaContaComOResultado() {
+        Person patrao = fx.person(org, org.branch1(), RoleTemplate.ADMIN, "Patrão Vínculo");
+        HttpResponse<String> start = browser.get("/oauth2/authorization/engenheiro?vincular=google");
+        Map<String, String> q = StubIdp.parse(URI.create(start.headers().firstValue("Location").orElseThrow()).getRawQuery());
+        String code = IDP.issueCode(patrao.subject(), q.get("nonce"), q.get("code_challenge"));
+        HttpResponse<String> back = browser.get(q.get("redirect_uri") + "?code=" + code + "&state=" + q.get("state")
+                + "&kc_action_status=cancelled");
+        assertThat(back.headers().firstValue("Location").orElseThrow()).endsWith("minha-conta?vinculo=cancelado");
+    }
+
+    @Test
     void loginCompletoDaAcessoAApiPelaSessaoSemExporTokens() {
         browser.get("/oauth2/authorization/engenheiro");
         String sessionBefore = browser.cookie("ENGENHEIRO_SESSION");

@@ -562,6 +562,13 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "google_login": {
+            "type": "string",
+            "enum": [
+              "CONFIGURADO",
+              "NAO_CONFIGURADO"
+            ]
           }
         }
       },
@@ -10713,6 +10720,109 @@
               "null"
             ],
             "description": "Orçamento mensal em US$ (0 a 100000); ausente usa o do servidor"
+          }
+        }
+      },
+      "LoginMethods": {
+        "type": "object",
+        "required": [
+          "status",
+          "password",
+          "social"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "CONFIGURADO",
+              "NAO_CONFIGURADO"
+            ]
+          },
+          "password": {
+            "type": "boolean",
+            "description": "Tem senha no IdP (forma de entrada que sobra ao desvincular)"
+          },
+          "social": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "provider",
+                "status",
+                "linked"
+              ],
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "google"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "CONFIGURADO",
+                    "NAO_CONFIGURADO"
+                  ]
+                },
+                "linked": {
+                  "type": "boolean"
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Só exibição; o vínculo é pelo sub do provedor"
+                }
+              }
+            }
+          }
+        }
+      },
+      "LoginSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "started_at",
+          "last_access_at",
+          "clients",
+          "current"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_access_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PASSWORD",
+              "GOOGLE",
+              null
+            ]
+          },
+          "current": {
+            "type": "boolean"
           }
         }
       }
@@ -22161,6 +22271,235 @@
             "$ref": "#/components/responses/Problem"
           },
           "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/login-options": {
+      "get": {
+        "summary": "Público: se 'Entrar com Google' está configurado (ADR-037)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "google"
+                  ],
+                  "properties": {
+                    "google": {
+                      "type": "string",
+                      "enum": [
+                        "CONFIGURADO",
+                        "NAO_CONFIGURADO"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/login-methods": {
+      "get": {
+        "summary": "Formas de entrada da própria conta (senha, Google)",
+        "x-capability": "autenticado",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginMethods"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/me/login-methods/{provider}/confirm-link": {
+      "post": {
+        "summary": "Confirma no IdP o vínculo feito com kc_action=idp_link e registra no histórico",
+        "x-capability": "autenticado",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginMethods"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/me/login-methods/{provider}/unlink": {
+      "post": {
+        "summary": "Desvincula a conta social; recusa (409) se a pessoa ficaria sem senha",
+        "x-capability": "autenticado",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginMethods"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "summary": "Sessões e dispositivos conectados da própria conta",
+        "x-capability": "autenticado",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LoginSession"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/{sessionId}/end": {
+      "post": {
+        "summary": "Encerra uma sessão da própria conta (IdP + API na hora)",
+        "x-capability": "autenticado",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Encerrada"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/end-all": {
+      "post": {
+        "summary": "Encerra todas as sessões da própria conta, inclusive esta",
+        "x-capability": "autenticado",
+        "responses": {
+          "204": {
+            "description": "Encerradas"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
