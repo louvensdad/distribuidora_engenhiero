@@ -60,3 +60,16 @@ Commits: 835d7a7 (implementação), 7d91d4a (Mailpit da homologação sem porta 
 - Telas de convite do App Patrão no emulador (só testes de widget)
 - Primeiro acesso pela homologação no navegador (o script cobre a API pública; a tela foi conferida no local)
 - Produção: nada implantado (aguarda decisão do responsável)
+
+7) PRODUÇÃO (30/11/2026 ~14:10, autorizada pelo responsável após a homologação PASS)
+- Backup pré-migração no servidor: /var/backups/engenheiro/engenheiro-20261130T170611Z (cifrado, chave pública)
+- infra/producao/implantar.sh 7d91d4a (mesmo artefato validado na homologação): a6ab58167251 → 7d91d4aa1a7d
+  ✓ Keycloak pronto · ✓ API pronta · tela de login/fluxos aplicados (UPDATE_EMAIL ligado) · ✓ site · ✓ login
+  · ✓ administração do IdP fechada (404) · ✓ sessão do site (BFF)
+- flyway_schema_history: 20 t / 19 t. Dados existentes preservados: 2 app_users, 1 vínculo ativo; 0 convites.
+- Logs da API nos 5 min após subir: 0 linhas de ERROR/WARN/exception.
+- POST /api/v1/public/team-invites/inspect com token inválido → 200 {"status":"UNAVAILABLE",...,"email_service":false}
+- Navegador (375 px): https://canaengenheiro.digital/primeiro-acesso/#<inválido> → "Convite indisponível" + recuperação
+- Nenhum convite, conta ou dado foi criado na produção por esta verificação.
+- E-mail de produção: NÃO CONFIGURADO (sem SMTP). Convites funcionam por link copiado; "Esqueci a senha" e a troca de
+  e-mail em Minha conta dependem do SMTP e não enviam nada até ele existir.

@@ -1,6 +1,6 @@
 # Checkpoint
 
-## Convites, primeiro acesso e contas — homologação PASS (30/11/2026, ADR-039)
+## Convites, primeiro acesso e contas — homologação PASS e produção no ar (30/11/2026, ADR-039)
 
 Commits `835d7a7` + `7d91d4a`. Pré-cadastro só com nome (sem acesso); convite com token de uso único guardado como
 hash (SHA-256), validade, copiar/reenviar (invalida o anterior)/cancelar; e-mail do convite só com SMTP configurado.
@@ -14,7 +14,8 @@ Provas (`docs/evidence/ADR039-convites-primeiro-acesso.txt`): API 231 PASS; site
 conferência manual no navegador (celular, tablet, desktop); homologação: implantação 7d91d4a com fumaça PASS (schema 20)
 e `infra/homologacao/convites.py` 20/20 PASS. E-mail local/homologação é CAPTURADO pelo Mailpit (não entregue).
 
-Pendente: produção NÃO implantada (aguarda o responsável); SMTP de produção NÃO CONFIGURADO (dependência externa;
+Produção: `7d91d4a` no ar desde 30/11/2026 (backup pré-migração `engenheiro-20261130T170611Z`; schema 20; dados
+preservados; nenhum dado criado na conferência). Pendente: SMTP de produção NÃO CONFIGURADO (dependência externa;
 sem ele o link segue copiável e "Esqueci a senha" não aparece); App Patrão sem conferência manual no emulador.
 Implantar em produção: `infra/producao/implantar.sh` com o commit validado, depois `configurar-login.sh producao` e,
 com `smtp.env`, `configurar-email.sh producao`. Rollback: reimplantar o commit anterior; a V20 é aditiva (tabelas
