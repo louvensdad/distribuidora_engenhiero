@@ -24,3 +24,14 @@ login.{$PROD_DOMINIO} {
 		header_up X-Forwarded-Port 443
 	}
 }
+
+# Quita (outro projeto, /opt/quita no mesmo VPS): o contêiner quita-web entra na rede interna com esse apelido.
+aicodebase.com.br {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy quita-web:80
+}
+
+www.aicodebase.com.br {
+	redir https://aicodebase.com.br{uri} permanent
+}
