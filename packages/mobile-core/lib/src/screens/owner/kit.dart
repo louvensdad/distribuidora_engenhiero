@@ -61,12 +61,20 @@ String errorText(ApiException e) =>
 /// Executa um comando do dono e mostra o resultado do servidor (ok ou o erro com o motivo). Devolve o JSON ou null.
 Future<J?> runCommand(BuildContext context, Future<J> Function(ApiClient api) fn, {String? ok}) async {
   final api = EngScope.of(context).api;
+  final session = EngScope.of(context).session;
   final messenger = ScaffoldMessenger.of(context);
   try {
     final r = await fn(api);
     if (ok != null) messenger.showSnackBar(SnackBar(content: Text(ok)));
     return r;
   } on ApiException catch (e) {
+    // Entrada recente exigida (ADR-039): oferece entrar de novo e repetir a ação.
+    if (e.fieldErrors.any((f) => f.field == 'reauth')) {
+      messenger.showSnackBar(SnackBar(content: const Text('Confirme sua identidade: entre de novo e repita a ação.'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'Entrar de novo', onPressed: () => session.reauthenticate())));
+      return null;
+    }
     messenger.showSnackBar(SnackBar(content: Text(e.isForbidden ? 'Sem permissão para esta ação.' : errorText(e)),
         duration: const Duration(seconds: 6)));
     return null;

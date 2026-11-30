@@ -25,7 +25,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "engenheiro.storage.local-dir=${java.io.tmpdir}/engenheiro-teste-objetos",
         // IA: nunca usa uma chave real do ambiente de quem roda os testes; o provedor dos testes é o de teste.
         "engenheiro.ia.provedor=teste", "engenheiro.ia.anthropic.api-key=",
-        "engenheiro.ia.segredo-cifra=segredo-de-cifra-dos-testes-com-mais-de-32-caracteres"})
+        "engenheiro.ia.segredo-cifra=segredo-de-cifra-dos-testes-com-mais-de-32-caracteres",
+        // SMTP de teste (TestMailSender captura; nada sai da máquina).
+        "spring.mail.host=smtp.teste.invalid", "engenheiro.mail.from=nao-responda@teste.invalid"})
 @Import(IntegrationTest.Config.class)
 public @interface IntegrationTest {
 
@@ -42,6 +44,12 @@ public @interface IntegrationTest {
         @Primary
         MutableClock testClock() {
             return new MutableClock();
+        }
+
+        @Bean
+        @Primary
+        TestMailSender testMailSender() {
+            return new TestMailSender();
         }
 
         /** Mesmo conjunto de validadores de produção; só a origem da chave pública muda. */

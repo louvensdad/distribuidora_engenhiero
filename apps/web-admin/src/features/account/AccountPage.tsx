@@ -9,6 +9,8 @@ import { GoogleMark } from "../../components/GoogleMark";
 import { ErrorState, LoadingState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
 
+const ACOES: Record<string, string> = { senha: "Senha", "2fa": "Verificação em 2 etapas", email: "E-mail" };
+
 const VINCULO: Record<string, { ok: boolean; text: string }> = {
   google: { ok: true, text: "" },
   cancelado: { ok: false, text: "Vínculo cancelado no Google. Nada foi alterado." },
@@ -30,6 +32,14 @@ export function AccountPage() {
 
   // Volta do Google: confirma o vínculo na API (fica no histórico) e mostra o resultado.
   useEffect(() => {
+    const acao = params.get("acao");
+    if (acao && ACOES[acao]) {
+      const r = params.get("resultado");
+      setParams({}, { replace: true });
+      setNotice(r === "ok" ? { ok: true, text: `${ACOES[acao]}: alteração concluída no provedor de login.` }
+        : { ok: false, text: `${ACOES[acao]}: ${r === "cancelado" ? "alteração cancelada; nada mudou." : "não foi possível concluir. Tente de novo."}` });
+      return;
+    }
     const v = params.get("vinculo");
     if (!v) return;
     setParams({}, { replace: true });
@@ -69,6 +79,17 @@ export function AccountPage() {
       {notice && <p className={"notice " + (notice.ok ? "notice-ok" : "notice-error")} role="status">{notice.text}</p>}
 
       <div className="cards-grid">
+        <ProfileCard onDone={(t) => setNotice({ ok: true, text: t })} />
+        <section className="card" aria-labelledby="titulo-seguranca">
+          <h2 id="titulo-seguranca">Segurança</h2>
+          <p className="muted small">Estas alterações acontecem na tela de login da empresa: o sistema nunca vê sua senha. Pode ser pedido que você entre de novo.</p>
+          <div className="actions" style={{ justifyContent: "flex-start" }}>
+            <a className="btn btn-small" href="/oauth2/authorization/engenheiro?acao=senha&reautenticar=1">Trocar senha</a>
+            <a className="btn btn-small" href="/oauth2/authorization/engenheiro?acao=2fa&reautenticar=1">Configurar verificação em 2 etapas</a>
+            <a className="btn btn-small" href="/oauth2/authorization/engenheiro?acao=email&reautenticar=1">Trocar e-mail</a>
+          </div>
+          <p className="muted small">Trocar o e-mail exige confirmar o novo endereço por mensagem. <a href="/recuperar-acesso">Recuperação de acesso</a></p>
+        </section>
         <section className="card" aria-labelledby="titulo-entrada">
           <h2 id="titulo-entrada">Formas de entrada</h2>
           {methods.status === "loading" && <LoadingState label="Carregando formas de entrada" />}
@@ -142,6 +163,10 @@ export function AccountPage() {
                   </li>
                 ))}
               </ul>
+              <button className="btn btn-small" disabled={busy}
+                onClick={() => void act(() => api.post("/api/v1/me/sessions/end-others", {}), "As outras sessões foram encerradas.")}>
+                Encerrar as outras
+              </button>{" "}
               <button className="btn btn-small btn-danger" disabled={busy}
                 onClick={() => {
                   if (!window.confirm("Encerrar todas as sessões, inclusive esta? Você precisará entrar de novo em todos os aparelhos.")) return;
@@ -154,6 +179,30 @@ export function AccountPage() {
           )}
         </section>
       </div>
+    </section>
+  );
+}
+
+/** Dados próprios: só o nome. Perfil, aplicativos e permissões são definidos por um patrão. */
+function ProfileCard({ onDone }: { onDone: (text: string) => void }) {
+  const { me, reload } = useSession();
+  const [name, setName] = useState(me?.user.display_name ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <section className="card" aria-labelledby="titulo-dados">
+      <h2 id="titulo-dados">Meus dados</h2>
+      <form onSubmit={async (e) => {
+        e.preventDefault(); setSaving(true); setError(null);
+        try { await api.put("/api/v1/me/profile", { display_name: name }); onDone("Nome atualizado."); await reload(); }
+        catch (x) { setError(x instanceof ApiError ? x.message : "Sem conexão com o servidor."); }
+        finally { setSaving(false); }
+      }}>
+        <label className="field"><span>Nome</span><input required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
+        <button className="btn btn-small" disabled={saving || !name.trim() || name.trim() === me?.user.display_name}>{saving ? "Salvando…" : "Salvar nome"}</button>
+      </form>
+      <p className="muted small">Perfil e acessos: {me?.admin ? "Patrão — acesso completo" : "definidos por um patrão"}. Você não pode alterá-los aqui.</p>
     </section>
   );
 }

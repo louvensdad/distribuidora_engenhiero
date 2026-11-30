@@ -50,6 +50,10 @@ class ApiClient {
   Future<void> endLoginSession(String id) =>
       _post('/api/v1/me/sessions/${Uri.encodeComponent(id)}/end', const <String, dynamic>{});
 
+  Future<void> endOtherLoginSessions() => _post('/api/v1/me/sessions/end-others', const <String, dynamic>{});
+
+  Future<void> updateDisplayName(String name) => _post('/api/v1/me/profile', {'display_name': name}, method: 'PUT');
+
   Future<void> endAllLoginSessions() => _post('/api/v1/me/sessions/end-all', const <String, dynamic>{});
 
   Future<ApiPage<Customer>> customers({String? query, String? cursor, int limit = 25}) async => ApiPage.fromJson(

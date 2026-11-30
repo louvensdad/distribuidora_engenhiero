@@ -14,6 +14,7 @@ import br.com.engenheiro.api.identityaccess.domain.RoleTemplate;
 import br.com.engenheiro.api.identityaccess.persistence.IdentityRepository;
 import br.com.engenheiro.api.identityaccess.persistence.IdentityRepository.MembershipRow;
 import br.com.engenheiro.api.shared.ids.Ids;
+import br.com.engenheiro.api.shared.security.RecentAuthentication;
 import br.com.engenheiro.api.shared.web.ApiException;
 import br.com.engenheiro.api.shared.web.ApiProblem.FieldError;
 import br.com.engenheiro.api.shared.web.ErrorCode;
@@ -34,10 +35,13 @@ public class AccessAdministrationService {
     private final AuditService audit;
     private final Clock clock;
     private final LoginSessionService loginSessions;
+    private final RecentAuthentication recentAuth;
 
     public AccessAdministrationService(IdentityRepository repo, AuthorizationService authz, AuditService audit,
-                                       Clock clock, LoginSessionService loginSessions) {
+                                       Clock clock, LoginSessionService loginSessions,
+                                       RecentAuthentication recentAuth) {
         this.loginSessions = loginSessions;
+        this.recentAuth = recentAuth;
         this.repo = repo;
         this.authz = authz;
         this.audit = audit;
@@ -52,6 +56,18 @@ public class AccessAdministrationService {
     public List<MembershipRow> listUsers(Actor actor) {
         authz.require(actor, "users", "view");
         return repo.listMemberships(actor.organizationId());
+    }
+
+    /** Última entrada de cada pessoa (primeira vez que a API viu cada sessão — ADR-037). */
+    @Transactional(readOnly = true)
+    public Map<UUID, java.time.Instant> lastLogins(UUID organizationId) {
+        Map<UUID, java.time.Instant> out = new java.util.HashMap<>();
+        repo.lastLogins(organizationId).forEach(out::put);
+        return out;
+    }
+
+    public Set<String> clientsOf(UUID membershipId) {
+        return repo.clientsOf(membershipId);
     }
 
     @Transactional(readOnly = true)
@@ -85,6 +101,9 @@ public class AccessAdministrationService {
         boolean makeAdmin = template != null ? template.admin() : target.admin();
         if (makeAdmin && !actor.admin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "Somente administrador concede acesso de administrador.");
+        }
+        if (makeAdmin || target.admin()) {
+            recentAuth.require("alterar o acesso de um patrão");
         }
         if (target.admin() && !makeAdmin && "ACTIVE".equals(target.status())
                 && repo.countActiveAdmins(actor.organizationId()) <= 1) {
@@ -162,6 +181,9 @@ public class AccessAdministrationService {
         if (target.admin() && !actor.admin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "Somente administrador altera outro administrador.");
         }
+        if (target.admin()) {
+            recentAuth.require("bloquear ou desbloquear um patrão");
+        }
         if ("DISABLED".equals(status) && target.admin() && "ACTIVE".equals(target.status())
                 && repo.countActiveAdmins(actor.organizationId()) <= 1) {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Não é possível bloquear o último administrador.");
@@ -200,6 +222,47 @@ public class AccessAdministrationService {
         MembershipRow m = repo.findMembership(org, userId).orElseThrow();
         return new PolicyView(m, repo.clientsOf(m.membershipId()), repo.activeGrants(m.membershipId()),
                 repo.activeFieldPolicies(m.membershipId()));
+    }
+
+    /**
+     * Acesso preparado num convite (ADR-039): mesma validação do mapa de acessos. Patrão é fixo e completo — nada
+     * personalizado o reduz. Devolve as concessões efetivas (do modelo ou personalizadas).
+     */
+    public List<GrantSpec> validatePrepared(Actor actor, RoleTemplate template, boolean custom, List<GrantSpec> grants,
+                                            Set<String> clients) {
+        if (template.admin()) {
+            if (custom || (grants != null && !grants.isEmpty())
+                    || (clients != null && !clients.isEmpty() && !clients.equals(RoleTemplate.ADMIN.clients()))) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR,
+                        "O perfil Patrão tem acesso completo uniforme. Use outro perfil para limitar acessos.");
+            }
+            return List.of();
+        }
+        List<GrantSpec> effective = custom ? (grants == null ? List.of() : grants) : templateGrants(template);
+        if (custom && effective.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Perfil personalizado precisa de ao menos uma permissão.",
+                    List.of(new FieldError("grants", "Marque o que a pessoa poderá fazer")));
+        }
+        if (clients == null || clients.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Escolha ao menos um aplicativo.",
+                    List.of(new FieldError("clients", "Aplicativo obrigatório")));
+        }
+        validate(actor, effective, templateFields(template), clients);
+        return effective;
+    }
+
+    /** Grava o acesso preparado num vínculo (conclusão do primeiro acesso ou aprovação). Substitui o anterior. */
+    public void applyPrepared(UUID membershipId, RoleTemplate template, List<GrantSpec> grants, Set<String> clients,
+                              UUID by) {
+        repo.revokeAllGrants(membershipId, by);
+        if (!template.admin()) {
+            for (GrantSpec g : grants) {
+                repo.insertGrant(Ids.newId(), membershipId, g.resource(), g.action(), g.scope(), g.effect(),
+                        g.maxAmount(), g.expiresAt(), by);
+            }
+            template.fields().forEach((f, e) -> repo.insertFieldPolicy(Ids.newId(), membershipId, f, e, by));
+        }
+        repo.replaceClients(membershipId, template.admin() ? RoleTemplate.ADMIN.clients() : clients);
     }
 
     private void validate(Actor actor, List<GrantSpec> grants, List<FieldSpec> fields, Set<String> clients) {

@@ -79,7 +79,9 @@ public final class TestJwt {
                 JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                         .issuer(issuer).subject(subject).audience(audience).claim("azp", clientId)
                         .issueTime(Date.from(Instant.now().minusSeconds(5)))
-                        .expirationTime(Date.from(expiresAt)).jwtID(UUID.randomUUID().toString());
+                        .expirationTime(Date.from(expiresAt)).jwtID(UUID.randomUUID().toString())
+                        // Entrada recente por padrão (ADR-039); testes de reautenticação sobrescrevem auth_time.
+                        .claim("auth_time", Instant.now().minusSeconds(5).getEpochSecond());
                 extra.forEach(claims::claim);
                 SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("teste").build(),
                         claims.build());

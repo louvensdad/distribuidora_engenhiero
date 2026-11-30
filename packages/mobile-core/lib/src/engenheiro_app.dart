@@ -425,6 +425,31 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
           ],
           const SizedBox(height: 24),
+          Text('Segurança', style: t.titleMedium),
+          const Text('Na tela de login da empresa: o app nunca vê sua senha.', style: TextStyle(color: EngColors.muted, fontSize: 12)),
+          Wrap(spacing: 8, children: [
+            OutlinedButton(key: const Key('trocar-senha'), onPressed: _busy ? null : () => _run(() => s.session.accountAction('UPDATE_PASSWORD', 'Senha')),
+                child: const Text('Trocar senha')),
+            OutlinedButton(onPressed: _busy ? null : () => _run(() => s.session.accountAction('CONFIGURE_TOTP', 'Verificação em 2 etapas')),
+                child: const Text('Verificação em 2 etapas')),
+            OutlinedButton(onPressed: _busy ? null : () => _run(() => s.session.accountAction('UPDATE_EMAIL', 'E-mail')),
+                child: const Text('Trocar e-mail')),
+            TextButton(onPressed: _busy ? null : () async {
+              final c = TextEditingController(text: me.displayName);
+              final name = await showDialog<String>(context: context, builder: (d) => AlertDialog(
+                title: const Text('Seu nome'),
+                content: TextField(controller: c, maxLength: 160, autofocus: true),
+                actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Voltar')),
+                  FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Salvar'))],
+              ));
+              if (name == null || name.isEmpty || !mounted) return;
+              await _run(() => _try(() async {
+                await s.session.api.updateDisplayName(name);
+                await s.session.reload();
+              }, 'Nome atualizado.'));
+            }, child: const Text('Editar nome')),
+          ]),
+          const SizedBox(height: 24),
           Text('Sessões e dispositivos', style: t.titleMedium),
           const SizedBox(height: 8),
           if (_sessions == null && _sessionsError == null) const LinearProgressIndicator(),
@@ -445,6 +470,11 @@ class _AccountScreenState extends State<AccountScreen> {
                       onPressed: _busy ? null : () => _run(() => _try(() => s.session.api.endLoginSession(x.id), 'Sessão encerrada.')),
                       child: const Text('Encerrar'),
                     ),
+            ),
+          if (_sessions != null && _sessions!.length > 1)
+            TextButton(
+              onPressed: _busy ? null : () => _run(() => _try(s.session.api.endOtherLoginSessions, 'As outras sessões foram encerradas.')),
+              child: const Text('Encerrar as outras'),
             ),
           if (_sessions != null && _sessions!.isNotEmpty)
             TextButton(

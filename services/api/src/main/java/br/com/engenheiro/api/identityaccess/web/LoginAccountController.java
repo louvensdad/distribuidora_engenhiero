@@ -13,6 +13,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -59,6 +61,17 @@ public class LoginAccountController {
     public ResponseEntity<Void> end(Actor actor, @PathVariable String sessionId) {
         logins.endSession(actor, sessionId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/v1/me/sessions/end-others")
+    public ResponseEntity<Map<String, Integer>> endOthers(Actor actor, HttpServletRequest request) {
+        int n = logins.endOtherSessions(actor, (String) request.getAttribute(ActorFilter.SESSION_ID_ATTRIBUTE));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("ended", n));
+    }
+
+    @PutMapping("/api/v1/me/profile")
+    public LoginSessionService.Profile profile(Actor actor, @RequestBody LoginSessionService.Profile body) {
+        return logins.updateProfile(actor, body == null ? null : body.display_name());
     }
 
     @PostMapping("/api/v1/me/sessions/end-all")

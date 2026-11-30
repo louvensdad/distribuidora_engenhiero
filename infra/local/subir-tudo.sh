@@ -58,6 +58,7 @@ else
   (cd services/api && ./mvnw -q -o clean package -DskipTests 2>&1 | tail -5 || ./mvnw -q clean package -DskipTests)
   # exec + todas as saídas redirecionadas: nada fica preso ao terminal de quem chamou.
   (cd services/api && PORT=8081 SPRING_PROFILES_ACTIVE=local ENGENHEIRO_WEB_CLIENT_SECRET="$SEGREDO" \
+    SPRING_MAIL_HOST=localhost SPRING_MAIL_PORT=1025 ENGENHEIRO_MAIL_FROM=nao-responda@distribuidora.local \
     ENGENHEIRO_PROVISIONER_CLIENT_ID="$PROV_ID" ENGENHEIRO_PROVISIONER_CLIENT_SECRET="$SEGREDO_PROV" \
     exec nohup java -jar target/engenheiro-api-0.1.0-SNAPSHOT.jar) >"$LOGS/api.log" 2>&1 </dev/null &
   disown

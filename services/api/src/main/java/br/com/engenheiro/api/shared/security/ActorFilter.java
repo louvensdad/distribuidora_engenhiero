@@ -90,6 +90,12 @@ public class ActorFilter extends OncePerRequestFilter {
                 }
                 loginSessions.observe(r.actor(), jwt);
                 request.setAttribute(SESSION_ID_ATTRIBUTE, jwt.getClaimAsString("sid"));
+                Object authTime = jwt.getClaims().get("auth_time");
+                if (authTime instanceof Number n) {
+                    request.setAttribute(RecentAuthentication.AUTH_TIME_ATTRIBUTE, java.time.Instant.ofEpochSecond(n.longValue()));
+                } else if (authTime instanceof java.time.Instant i) {
+                    request.setAttribute(RecentAuthentication.AUTH_TIME_ATTRIBUTE, i);
+                }
                 request.setAttribute(ACTOR_ATTRIBUTE, r.actor());
                 chain.doFilter(request, response);
             }

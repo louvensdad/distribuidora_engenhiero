@@ -14,6 +14,9 @@ class FakeAuth implements Authenticator {
   Future<TokenSet> linkProvider(String provider) => login();
 
   @override
+  Future<TokenSet> runAction(String kcAction) => linkProvider(kcAction);
+
+  @override
   Future<TokenSet> refresh(String refreshToken) async {
     if (rejectRefresh) throw RefreshRejected();
     refreshes++;

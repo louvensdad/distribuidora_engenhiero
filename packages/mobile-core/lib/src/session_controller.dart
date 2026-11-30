@@ -122,6 +122,30 @@ class SessionController extends ChangeNotifier {
 
   Future<void> reload() => _loadMe();
 
+  /// Minha conta → segurança (ADR-039): troca de senha, verificação em 2 etapas ou e-mail, na tela do provedor.
+  Future<({bool ok, String message})> accountAction(String kcAction, String what) async {
+    try {
+      await auth.runAction(kcAction);
+      return (ok: true, message: '$what: concluído.');
+    } on LoginCancelled {
+      return (ok: false, message: '$what: cancelado; nada mudou.');
+    } on LinkFailed {
+      return (ok: false, message: '$what: não foi possível concluir. Tente de novo.');
+    } catch (_) {
+      return (ok: false, message: '$what: não foi possível abrir agora. Verifique a conexão.');
+    }
+  }
+
+  /// Entrada recente (ADR-039): login de novo no navegador do sistema, sem sair do app; recarrega o acesso.
+  Future<void> reauthenticate() async {
+    try {
+      await auth.login();
+      await _loadMe();
+    } on LoginCancelled {
+      // A pessoa desistiu: continua na tela, a ação pedida não foi feita.
+    }
+  }
+
   Future<void> _loadMe() async {
     try {
       _set(SessionReady(await api.me()));

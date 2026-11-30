@@ -81,7 +81,7 @@ export const SECTOR_LABELS: Record<string, string> = {
 };
 
 export const TEMPLATE_LABELS: Record<string, string> = {
-  ADMIN: "Administrador",
+  ADMIN: "Patrão",
   BALCAO: "Balcão",
   RECEBIMENTO: "Recebimento de fornecedor",
   COORDENADOR_ENTREGAS: "Coordenação de entregas",
@@ -94,6 +94,17 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "permissions.replace": "Alterou permissões",
   "permissions.template_applied": "Aplicou modelo de perfil",
   "membership.status": "Alterou situação da conta",
+  "preregistration.created": "Criou pré-cadastro",
+  "invite.issued": "Emitiu convite",
+  "invite.replaced": "Substituiu convite",
+  "invite.cancelled": "Cancelou convite",
+  "invite.access_changed": "Alterou acesso preparado",
+  "first_access.started": "Iniciou primeiro acesso",
+  "first_access.email_verified": "Confirmou o e-mail",
+  "first_access.completed": "Concluiu primeiro acesso",
+  "first_access.approved": "Aprovou primeiro acesso",
+  "first_access.rejected": "Recusou primeiro acesso",
+  "account.profile_updated": "Alterou os próprios dados",
   "auth.login": "Entrou",
   "identity.linked": "Vinculou conta Google",
   "identity.unlinked": "Desvinculou conta Google",
@@ -236,3 +247,19 @@ export const label = (map: Record<string, string>, key: string) => map[key] ?? k
 
 /** Forma de entrada de uma sessão (ADR-037). */
 export const LOGIN_METHOD_LABELS: Record<string, string> = { PASSWORD: "usuário e senha", GOOGLE: "Google" };
+
+/** Perfis oferecidos no convite (ADR-039). Patrão = acesso completo e igual para todos os patrões. */
+export const INVITE_PROFILES: { value: string; label: string; hint: string }[] = [
+  { value: "ADMIN", label: "Patrão — acesso completo", hint: "Controle total da empresa, igual ao dos demais patrões." },
+  { value: "BALCAO", label: "Retirada (balcão)", hint: "Atendimento, pedidos de retirada e caixa próprio." },
+  { value: "RECEBIMENTO", label: "Recebimentos de fornecedores", hint: "Conferência e entrada de mercadorias." },
+  { value: "COORDENADOR_ENTREGAS", label: "Entregas (coordenação e veículos)", hint: "Viagens, entregas e frota." },
+  { value: "MOTORISTA", label: "Motorista", hint: "As próprias viagens, entregas e prestação de contas." },
+  { value: "CONTADOR", label: "Contador", hint: "Guias, folha, notas e documentos." },
+];
+
+/** Aplicativos padrão de cada perfil (o servidor confere; aqui só pré-seleciona). */
+export const PROFILE_CLIENTS: Record<string, string[]> = {
+  ADMIN: ["engenheiro-gestao", "engenheiro-web"], BALCAO: ["engenheiro-retirada"], RECEBIMENTO: ["engenheiro-retirada"],
+  COORDENADOR_ENTREGAS: ["engenheiro-entregas"], MOTORISTA: ["engenheiro-entregas"], CONTADOR: ["engenheiro-contabil"],
+};

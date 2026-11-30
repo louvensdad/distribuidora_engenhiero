@@ -29,5 +29,12 @@ services:
       - ./keycloak/engenheiro-realm.json:/opt/keycloak/data/import/engenheiro-realm.json:ro
       - ../keycloak/tema/engenheiro:/opt/keycloak/themes/engenheiro:ro   # tela de login da Distribuidora
 
+  # SMTP local (ADR-039): guarda convites, códigos e "Esqueci a senha" sem entregar nada fora. Caixa: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   pgdata:

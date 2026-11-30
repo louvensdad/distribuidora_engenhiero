@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { AccountPage } from "../features/account/AccountPage";
+import { RecoveryPage } from "../features/account/RecoveryPage";
 import { Shell } from "../layout/Shell";
 import { useSession } from "../session/SessionContext";
 import { LEGACY_PATHS, TABS, firstAllowedPath } from "./navigation";
@@ -9,6 +10,8 @@ import { EntryPage } from "../features/entry/EntryPage";
 import { OverviewPage } from "../features/overview/OverviewPage";
 import { CustomersPage } from "../features/sales/CustomersPage";
 import { PeoplePage } from "../features/team/PeoplePage";
+import { InviteDetailPage } from "../features/team/invites/InviteDetailPage";
+import { InviteFormPage } from "../features/team/invites/InviteFormPage";
 import { AccessMapPage } from "../features/team/AccessMapPage";
 import { AuditPage } from "../features/team/AuditPage";
 import { StockPage } from "../features/operation/StockPage";
@@ -97,6 +100,7 @@ export function App() {
   const location = useLocation();
   const { state, can } = useSession();
   if (location.pathname.replace(/\/+$/, "") === "/primeiro-acesso") return <PublicInvitePage />;
+  if (location.pathname.replace(/\/+$/, "") === "/recuperar-acesso") return <RecoveryPage />;
   if (state.kind !== "ready") return <EntryPage state={state} />;
   return <ReadyApp can={can} />;
 }
@@ -133,6 +137,9 @@ function ReadyApp({ can }: { can: (c: string) => boolean }) {
         {Object.entries(LEGACY_PATHS).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
         <Route path="/search" element={<SearchPage />} />
         <Route path="/minha-conta" element={<AccountPage />} />
+        <Route path="/team/invites/new" element={<Guard anyOf={["admin"]}><InviteFormPage /></Guard>} />
+        <Route path="/team/invites/:id" element={<Guard anyOf={["admin"]}><InviteDetailPage /></Guard>} />
+        <Route path="/team/invites/:id/editar" element={<Guard anyOf={["admin"]}><InviteFormPage /></Guard>} />
         <Route path="*" element={<NotFoundState />} />
       </Route>
     </Routes>

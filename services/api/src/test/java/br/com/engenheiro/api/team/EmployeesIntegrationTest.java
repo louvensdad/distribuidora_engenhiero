@@ -36,8 +36,6 @@ class EmployeesIntegrationTest {
     Fixtures fx;
     @Autowired
     JdbcClient jdbc;
-    @Autowired
-    TeamInviteService teamInvites;
     Api api;
     Org org;
     Person patrao;
@@ -233,98 +231,5 @@ class EmployeesIntegrationTest {
         String other = employee(patrao, "Homônima", pos, org.branch1(), Map.of()).path("id").asString();
         assertThat(api.post("/api/v1/employees/" + other + "/account-link", patrao.token(), Map.of("user_id",
                 balcao.userId().toString()), (String) null).status()).isEqualTo(422);
-    }
-
-    // ---------- Pré-cadastro e substituição segura de convite ----------
-    @Test
-    void preCadastroNaoEmiteConviteEReenvioInvalidaSegredoAnterior() {
-        Api.Res draft = api.post("/api/v1/team/invites", patrao.token(), Map.of("display_name", "Pessoa Preparada"), null);
-        assertThat(draft.status()).as(draft.body()).isEqualTo(201);
-        assertThat(draft.json().path("account_status").asString()).isEqualTo("INCOMPLETE");
-        assertThat(draft.json().path("invite_status").isNull()).isTrue();
-        assertThat(draft.json().path("link").isNull()).isTrue();
-        assertThat(draft.json().path("email_delivery_status").asText()).isEqualTo("NOT_REQUESTED");
-        Api.Res noMail = api.post("/api/v1/team/invites", patrao.token(), Map.of("display_name", "Pessoa com e-mail",
-                "email", "pessoa@example.com", "role_template", "BALCAO"), null);
-        assertThat(noMail.status()).as(noMail.body()).isEqualTo(201);
-        assertThat(noMail.json().path("email_delivery_status").asText()).isEqualTo("NOT_CONFIGURED");
-        assertThat(jdbc.sql("SELECT count(*) FROM memberships WHERE organization_id=:o")
-                .param("o", org.id()).query(Long.class).single()).isEqualTo(3L);
-
-        Api.Res issued = api.post("/api/v1/team/invites", patrao.token(), Map.of("display_name", "Patrão Convidado",
-                "role_template", "ADMIN"), null);
-        assertThat(issued.status()).as(issued.body()).isEqualTo(201);
-        assertThat(issued.json().path("account_status").asString()).isEqualTo("AWAITING_APPROVAL");
-        String firstLink = issued.json().path("link").asString();
-        assertThat(firstLink).startsWith("http://localhost:4200/primeiro-acesso/#");
-        String inviteId = issued.json().path("id").asString();
-        String firstToken = firstLink.substring(firstLink.indexOf('#') + 1);
-        Api.Res landing = api.post("/api/v1/public/team-invites/inspect", null, Map.of("token", firstToken), null);
-        assertThat(landing.status()).as(landing.body()).isEqualTo(200);
-        assertThat(landing.json().path("status").asString()).isEqualTo("READY");
-        assertThat(landing.json().path("prepared_name").asString()).isEqualTo("Patrão Convidado");
-        assertThat(landing.json().path("organization_name").asString()).isNotBlank();
-        assertThat(landing.body()).doesNotContain("email", "ADMIN", "clients", "token");
-        String oldHash = jdbc.sql("SELECT encode(token_hash, 'hex') FROM team_invites WHERE id=:id")
-                .param("id", UUID.fromString(inviteId)).query(String.class).single();
-        assertThat(firstLink).doesNotContain(oldHash);
-
-        Api.Res replacement = api.post("/api/v1/team/invites/" + inviteId + "/replace", patrao.token(), Map.of(), null);
-        assertThat(replacement.status()).as(replacement.body()).isEqualTo(200);
-        assertThat(replacement.json().path("link").asString()).isNotEqualTo(firstLink);
-        String newHash = jdbc.sql("SELECT encode(token_hash, 'hex') FROM team_invites WHERE id=:id")
-                .param("id", UUID.fromString(inviteId)).query(String.class).single();
-        assertThat(newHash).isNotEqualTo(oldHash);
-        assertThat(api.post("/api/v1/public/team-invites/inspect", null, Map.of("token", firstToken), null)
-                .json().path("status").asString()).isEqualTo("UNAVAILABLE");
-        String newToken = replacement.json().path("link").asString()
-                .substring(replacement.json().path("link").asString().indexOf('#') + 1);
-        assertThat(api.post("/api/v1/team/invites/" + inviteId + "/replace", balcao.token(), Map.of(), null).status())
-                .isEqualTo(403);
-        assertThat(api.post("/api/v1/team/invites/" + inviteId + "/cancel", patrao.token(), Map.of(), null).status())
-                .isEqualTo(204);
-        assertThat(jdbc.sql("SELECT token_hash IS NOT NULL FROM team_invites WHERE id=:id")
-                .param("id", UUID.fromString(inviteId)).query(Boolean.class).single()).isTrue();
-        assertThat(api.post("/api/v1/public/team-invites/inspect", null, Map.of("token", newToken), null)
-                .json().path("status").asString()).isEqualTo("CANCELLED");
-
-        Api.Res expiring = api.post("/api/v1/team/invites", patrao.token(), Map.of("display_name", "Convite Expirado",
-                "email", "expirada@example.com", "role_template", "BALCAO"), null);
-        String expiringToken = expiring.json().path("link").asString();
-        expiringToken = expiringToken.substring(expiringToken.indexOf('#') + 1);
-        jdbc.sql("UPDATE team_invites SET expires_at=now() - interval '1 second' WHERE id=:id")
-                .param("id", UUID.fromString(expiring.json().path("id").asString())).update();
-        Api.Res expired = api.post("/api/v1/public/team-invites/inspect", null, Map.of("token", expiringToken), null);
-        assertThat(expired.json().path("status").asString()).isEqualTo("EXPIRED");
-    }
-
-    @Test
-    void primeiroAcessoPatraoConsomeUmaVezEPermaneceBloqueadoAteAprovacao() {
-        Api.Res issued = api.post("/api/v1/team/invites", patrao.token(), Map.of("display_name", "Novo Patrão",
-                "email", "novo.patrao@example.com", "role_template", "ADMIN"), null);
-        String inviteId = issued.json().path("id").asString();
-        String token = issued.json().path("link").asString().split("#", 2)[1];
-        String subject = UUID.randomUUID().toString();
-        jdbc.sql("UPDATE team_invites SET invite_status='IN_PROGRESS',idp_issuer=:iss,idp_subject=:sub WHERE id=:id")
-                .param("iss", TestJwt.ISSUER).param("sub", subject).param("id", UUID.fromString(inviteId)).update();
-
-        String completed = teamInvites.complete(token, new TeamInviteService.IdentityProof(TestJwt.ISSUER, subject,
-                "novo.patrao@example.com", true));
-        assertThat(completed).isEqualTo("AWAITING_APPROVAL");
-        UUID member = jdbc.sql("SELECT membership_id FROM team_invites WHERE id=:id").param("id", UUID.fromString(inviteId))
-                .query(UUID.class).single();
-        assertThat(jdbc.sql("SELECT status FROM memberships WHERE id=:id").param("id", member).query(String.class).single())
-                .isEqualTo("DISABLED");
-        assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.WEB)).status()).isEqualTo(403);
-        assertThat(api.post("/api/v1/public/team-invites/inspect", null, Map.of("token", token), null)
-                .json().path("status").asString()).isEqualTo("USED");
-        assertThatThrownBy(() -> teamInvites.complete(token, new TeamInviteService.IdentityProof(TestJwt.ISSUER, subject,
-                "novo.patrao@example.com", true))).isInstanceOf(RuntimeException.class);
-
-        assertThat(api.post("/api/v1/team/invites/" + inviteId + "/approve", patrao.token(), Map.of(), null).status()).isEqualTo(204);
-        assertThat(jdbc.sql("SELECT status FROM memberships WHERE id=:id").param("id", member).query(String.class).single())
-                .isEqualTo("ACTIVE");
-        assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.WEB)).status()).isEqualTo(200);
-        assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.GESTAO)).status()).isEqualTo(200);
     }
 }

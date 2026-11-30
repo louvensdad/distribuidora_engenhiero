@@ -74,6 +74,16 @@ public class IdentityRepository {
                 .query(IdentityRepository::mapMembership).list();
     }
 
+    public Map<UUID, Instant> lastLogins(UUID organizationId) {
+        Map<UUID, Instant> out = new java.util.HashMap<>();
+        jdbc.sql("""
+                        SELECT s.user_id, max(s.first_seen_at) FROM login_sessions s
+                          JOIN memberships m ON m.user_id = s.user_id AND m.organization_id = :org
+                         GROUP BY s.user_id""").param("org", organizationId)
+                .query((rs, n) -> out.put(rs.getObject(1, UUID.class), rs.getTimestamp(2).toInstant())).list();
+        return out;
+    }
+
     public Set<String> clientsOf(UUID membershipId) {
         return jdbc.sql("SELECT client_id FROM membership_clients WHERE membership_id = :m")
                 .param("m", membershipId).query(String.class).set();

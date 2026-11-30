@@ -66,6 +66,10 @@ services:
       ENGENHEIRO_IA_PRECO_ENTRADA: ${ENGENHEIRO_IA_PRECO_ENTRADA:-4.00}
       ENGENHEIRO_IA_PRECO_SAIDA: ${ENGENHEIRO_IA_PRECO_SAIDA:-20.00}
       ENGENHEIRO_IA_PRECO_CACHE: ${ENGENHEIRO_IA_PRECO_CACHE:-0.20}
+      # E-mail de convite/código (ADR-039): na homologação vai para o Mailpit abaixo — CAPTURADO, nunca entregue.
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      ENGENHEIRO_MAIL_FROM: nao-responda@homologacao.invalid
       JAVA_TOOL_OPTIONS: >-
         -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC -Dfile.encoding=UTF-8
         -Djavax.net.ssl.trustStore=/tls/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12
@@ -75,6 +79,15 @@ services:
       - ${HOMOLOG_DIR}/tls/truststore.p12:/tls/truststore.p12:ro
     depends_on:
       postgres: {condition: service_healthy}
+    networks: [interna]
+
+  # Caixa de e-mail de teste: recebe tudo o que API e Keycloak enviam e não entrega a ninguém. Tela só no computador
+  # (http://127.0.0.1:8026), para ler o código e os links durante a validação.
+  mailpit:
+    restart: unless-stopped
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:8026:8025"
     networks: [interna]
 
   site:

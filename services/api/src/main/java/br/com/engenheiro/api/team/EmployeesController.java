@@ -6,10 +6,6 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,80 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmployeesController {
     private final EmployeeService employees;
     private final JobPositionService positions;
-    private final TeamInviteService invites;
 
-    public EmployeesController(EmployeeService employees, JobPositionService positions, TeamInviteService invites) {
+    public EmployeesController(EmployeeService employees, JobPositionService positions) {
         this.employees = employees;
         this.positions = positions;
-        this.invites = invites;
-    }
-
-    public record InspectInvite(String token) { }
-    public record CompleteInvite(String token) { }
-    public record StartInvite(String token, String confirmed_name, String email, String password, String password_confirmation) { }
-
-    @PostMapping("/api/v1/public/team-invites/inspect")
-    public ResponseEntity<TeamInviteService.Landing> inspectInvite(@RequestBody InspectInvite body) {
-        String token = body == null ? null : body.token();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invites.inspect(token));
-    }
-
-    @PostMapping("/api/v1/public/team-invites/start")
-    public ResponseEntity<TeamInviteService.StartResult> startInvite(@RequestBody StartInvite body) {
-        var result = invites.start(body == null ? null : body.token(), body == null ? null : body.confirmed_name(),
-                body == null ? null : body.email(), body == null ? null : body.password(), body == null ? null : body.password_confirmation());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
-    }
-
-    @PostMapping("/api/v1/public/team-invites/complete")
-    public ResponseEntity<Map<String, String>> completeInvite(@RequestBody CompleteInvite body, Authentication authentication) {
-        TeamInviteService.IdentityProof proof = proof(authentication);
-        String status = invites.complete(body == null ? null : body.token(), proof);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("status", status));
-    }
-
-    private static TeamInviteService.IdentityProof proof(Authentication authentication) {
-        if (authentication instanceof JwtAuthenticationToken jwt) {
-            var token = jwt.getToken();
-            return new TeamInviteService.IdentityProof(token.getIssuer() == null ? null : token.getIssuer().toString(),
-                    token.getSubject(), token.getClaimAsString("email"), Boolean.TRUE.equals(token.getClaim("email_verified")));
-        }
-        if (authentication instanceof OAuth2AuthenticationToken oauth && oauth.getPrincipal() instanceof OidcUser user) {
-            var token = user.getIdToken();
-            return new TeamInviteService.IdentityProof(token.getIssuer() == null ? null : token.getIssuer().toString(),
-                    token.getSubject(), user.getEmail(), Boolean.TRUE.equals(user.getEmailVerified()));
-        }
-        throw new br.com.engenheiro.api.shared.web.ApiException(br.com.engenheiro.api.shared.web.ErrorCode.UNAUTHENTICATED,
-                "Entre com sua conta para concluir o convite.");
-    }
-
-    // ---------- convites de acesso (conta permanece inativa até onboarding/aprovação) ----------
-    @GetMapping("/api/v1/team/invites")
-    public ResponseEntity<List<TeamInviteService.InviteView>> invites(Actor actor) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invites.list(actor));
-    }
-
-    @PostMapping("/api/v1/team/invites")
-    public ResponseEntity<TeamInviteService.InviteView> createInvite(Actor actor,
-            @RequestBody TeamInviteService.Draft body) {
-        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(invites.create(actor, body));
-    }
-
-    @PostMapping("/api/v1/team/invites/{id}/cancel")
-    public ResponseEntity<Void> cancelInvite(Actor actor, @PathVariable UUID id) {
-        invites.cancel(actor, id);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-    }
-
-    @PostMapping("/api/v1/team/invites/{id}/replace")
-    public ResponseEntity<TeamInviteService.InviteView> replaceInvite(Actor actor, @PathVariable UUID id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invites.replace(actor, id));
-    }
-
-    @PostMapping("/api/v1/team/invites/{id}/approve")
-    public ResponseEntity<Void> approveInvite(Actor actor, @PathVariable UUID id) {
-        invites.approve(actor, id);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     private static <T> ResponseEntity<T> ok(T body, long version) {

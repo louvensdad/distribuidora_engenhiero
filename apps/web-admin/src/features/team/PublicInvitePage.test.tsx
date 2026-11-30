@@ -1,71 +1,100 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { PublicInvitePage } from "./PublicInvitePage";
 import { mockFetch } from "../../test/fixtures";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  window.history.replaceState({}, "", "/primeiro-acesso");
-});
+const T = "x".repeat(43);
+const session = { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro" } };
+const landing = (over = {}) => ({ body: { status: "READY", organization_name: "Distribuidora Engenheiro", prepared_name: "Joana",
+  step: "DATA", recipient_defined: true, email_service: true, confirmed_name: null, confirmed_phone: null, ...over } });
 
-describe("primeiro acesso público", () => {
-  it("confere o token pelo servidor e mostra somente a boas-vindas", async () => {
-    window.history.replaceState({}, "", "/primeiro-acesso/#" + "x".repeat(43));
-    const calls = mockFetch({
-      "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro" } },
-      "POST /api/v1/public/team-invites/inspect": { body: { status: "READY", organization_name: "Distribuidora Engenheiro", prepared_name: "Joana" } },
-    });
+afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState({}, "", "/primeiro-acesso"); });
+
+describe("primeiro acesso (ADR-039)", () => {
+  it("boas-vindas mostra só empresa e nome; o token vai no corpo, nunca na URL", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    const calls = mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": landing() });
     render(<PublicInvitePage />);
     expect(await screen.findByRole("heading", { name: "Boas-vindas à Distribuidora Engenheiro" })).toBeInTheDocument();
-    expect(screen.getByText(/Olá, Joana/)).toBeInTheDocument();
-    expect(screen.getByText(/Usaremos seu e-mail para verificar sua identidade/)).toBeInTheDocument();
-    const request = calls.find((c) => c.url === "/api/v1/public/team-invites/inspect")!;
-    expect(JSON.parse(String(request.init.body))).toEqual({ token: "x".repeat(43) });
-    expect(request.url).not.toContain("x".repeat(20));
+    expect(screen.getByText("Joana")).toBeInTheDocument();
+    const req = calls.find((c) => c.url === "/api/v1/public/team-invites/inspect")!;
+    expect(JSON.parse(String(req.init.body))).toEqual({ token: T });
+    expect(calls.every((c) => !c.url.includes(T))).toBe(true);
   });
 
-  it("não expõe informação interna quando o token não está disponível", async () => {
-    window.history.replaceState({}, "", "/primeiro-acesso/#" + "x".repeat(43));
-    mockFetch({
-      "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro" } },
-      "POST /api/v1/public/team-invites/inspect": { body: { status: "UNAVAILABLE", organization_name: null, prepared_name: null } },
+  it("fluxo completo: dados com privacidade → código → senha → conferência → aguardando aprovação", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    const calls = mockFetch({
+      "GET /bff/session": session,
+      "POST /api/v1/public/team-invites/inspect": landing(),
+      "POST /api/v1/public/team-invites/data": landing({ status: "IN_PROGRESS", step: "VERIFY" }),
+      "POST /api/v1/public/team-invites/verify-email": landing({ status: "IN_PROGRESS", step: "PASSWORD" }),
+      "POST /api/v1/public/team-invites/summary": { body: { display_name: "Joana", email: "joana@ex.com", phone: null,
+        profile: "ADMIN", full_access: true, custom: false, clients: ["engenheiro-web", "engenheiro-gestao"], branch_name: "Matriz", approval_required: true } },
+      "POST /api/v1/public/team-invites/complete": { body: { status: "AWAITING_APPROVAL" } },
     });
+    const u = userEvent.setup();
     render(<PublicInvitePage />);
-    expect(await screen.findByRole("heading", { name: "Convite indisponível" })).toBeInTheDocument();
-    expect(screen.queryByText(/saldo|fornecedor|cliente|pedido/i)).not.toBeInTheDocument();
+    await u.click(await screen.findByRole("button", { name: "Começar" }));
+    await u.type(screen.getByLabelText("E-mail"), "joana@ex.com");
+    await u.click(screen.getByRole("checkbox", { name: /aviso de privacidade/ }));
+    await u.click(screen.getByRole("button", { name: /Enviar código/ }));
+    await u.type(await screen.findByLabelText("Código"), "123456");
+    await u.click(screen.getByRole("button", { name: "Confirmar código" }));
+    await u.type(await screen.findByLabelText(/^Senha/), "Senha-Forte-123");
+    await u.type(screen.getByLabelText("Confirme a senha"), "Senha-Forte-123");
+    await u.click(screen.getByRole("button", { name: /Continuar para a conferência/ }));
+    expect(await screen.findByText(/Patrão — acesso completo à empresa/)).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Concluir cadastro" }));
+    expect(await screen.findByRole("heading", { name: "Aguardando aprovação" })).toBeInTheDocument();
+    const complete = calls.find((c) => c.url.endsWith("/complete"))!;
+    expect(Object.keys(JSON.parse(String(complete.init.body))).sort()).toEqual(["password", "password_confirmation", "token"]);
+    // Nenhum passo envia perfil, permissões ou empresa.
+    expect(calls.every((c) => !/role_template|organization_id|clients/.test(String(c.init.body ?? "")))).toBe(true);
   });
 
-  it("explica quando o convite expirou", async () => {
-    window.history.replaceState({}, "", "/primeiro-acesso/#" + "x".repeat(43));
-    mockFetch({
-      "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro" } },
-      "POST /api/v1/public/team-invites/inspect": { body: { status: "EXPIRED", organization_name: null, prepared_name: null } },
-    });
-    render(<PublicInvitePage />);
-    expect(await screen.findByRole("heading", { name: "Convite expirado" })).toBeInTheDocument();
-  });
-
-  it("mostra Google somente se configurado e guarda o retorno ao convite", async () => {
-    window.history.replaceState({}, "", "/primeiro-acesso/#" + "x".repeat(43));
-    mockFetch({
-      "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro", google_login: "CONFIGURADO" } },
-      "POST /api/v1/public/team-invites/inspect": { body: { status: "READY", organization_name: "Distribuidora Engenheiro", prepared_name: "Joana" } },
-    });
-    render(<PublicInvitePage />);
-    const google = await screen.findByRole("link", { name: "Entrar com Google" });
-    expect(google).toHaveAttribute("href", "/oauth2/authorization/engenheiro?idp=google");
-    fireEvent.click(google);
-    expect(sessionStorage.getItem("engenheiro:voltar")).toBe("/primeiro-acesso/#" + "x".repeat(43));
-  });
-
-  it("explica link utilizado e oferece o login normal", async () => {
-    window.history.replaceState({}, "", "/primeiro-acesso/#" + "x".repeat(43));
-    mockFetch({
-      "GET /bff/session": { body: { web_login: "CONFIGURADO", authenticated: false, login_url: "/oauth2/authorization/engenheiro" } },
-      "POST /api/v1/public/team-invites/inspect": { body: { status: "USED", organization_name: null, prepared_name: null } },
-    });
+  it("convite já utilizado mostra a mensagem e o botão Ir para o login", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": { body: { status: "USED" } } });
     render(<PublicInvitePage />);
     expect(await screen.findByRole("heading", { name: "Este convite já foi utilizado. Entre com sua conta." })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute("href", "/oauth2/authorization/engenheiro");
+  });
+
+  it("expirado e cancelado orientam a pedir novo convite", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": { body: { status: "EXPIRED" } } });
+    render(<PublicInvitePage />);
+    expect(await screen.findByRole("heading", { name: "Convite expirado" })).toBeInTheDocument();
+    expect(screen.getByText(/Peça um novo convite ao patrão/)).toBeInTheDocument();
+  });
+
+  it("retoma na etapa guardada no servidor e avisa quando o e-mail não está configurado", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": landing({ status: "IN_PROGRESS", step: "DATA", email_service: false, confirmed_name: "Joana S." }) });
+    render(<PublicInvitePage />);
+    expect(await screen.findByDisplayValue("Joana S.")).toBeInTheDocument();
+    expect(screen.getByText(/NÃO está configurada/)).toBeInTheDocument();
+  });
+
+  it("e-mail que já tem conta leva ao login e volta ao convite", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    mockFetch({
+      "GET /bff/session": session,
+      "POST /api/v1/public/team-invites/inspect": landing({ status: "IN_PROGRESS", step: "PASSWORD" }),
+      "POST /api/v1/public/team-invites/summary": { body: { display_name: "Joana", email: "j@ex.com", phone: null, profile: "BALCAO",
+        full_access: false, custom: false, clients: ["engenheiro-retirada"], branch_name: "Matriz", approval_required: false } },
+      "POST /api/v1/public/team-invites/complete": { body: { status: "EXISTING_ACCOUNT" } },
+    });
+    const u = userEvent.setup();
+    render(<PublicInvitePage />);
+    await u.type(await screen.findByLabelText(/^Senha/), "Senha-Forte-123");
+    await u.type(screen.getByLabelText("Confirme a senha"), "Senha-Forte-123");
+    await u.click(screen.getByRole("button", { name: /Continuar para a conferência/ }));
+    await u.click(await screen.findByRole("button", { name: "Concluir cadastro" }));
+    expect(await screen.findByRole("heading", { name: "Você já tem uma conta" })).toBeInTheDocument();
+    await u.click(screen.getByRole("link", { name: "Entrar com minha conta" }));
+    expect(sessionStorage.getItem("engenheiro:voltar")).toBe("/primeiro-acesso/#" + T);
   });
 });

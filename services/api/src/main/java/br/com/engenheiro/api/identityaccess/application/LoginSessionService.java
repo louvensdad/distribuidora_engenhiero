@@ -246,6 +246,49 @@ public class LoginSessionService {
                 Map.of("scope", "all"), "api"));
     }
 
+    /** Encerra todas as sessões da pessoa, menos a atual (Minha conta → "Encerrar as outras"). */
+    @Transactional
+    public int endOtherSessions(Actor actor, String currentSid) {
+        LoginAccounts idp = idp().orElseThrow(LoginSessionService::unavailable);
+        int n = 0;
+        try {
+            for (IdpSession s : idp.sessions(subjectOf(actor.userId()))) {
+                if (!s.id().equals(currentSid)) {
+                    markEnded(actor.userId(), s.id(), actor.userId());
+                    idp.endSession(s.id());
+                    n++;
+                }
+            }
+        } catch (LoginAccounts.Unavailable e) {
+            throw unavailable();
+        }
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
+                actor.clientId(), "session.ended", "user", actor.userId().toString(), "SUCCESS", null,
+                Map.of("scope", "others", "count", n), "api"));
+        return n;
+    }
+
+    // ---------------------------------------------------------------- dados próprios
+
+    public record Profile(String display_name) {
+    }
+
+    /** Só o nome de exibição: editar os próprios dados nunca muda perfil, permissões ou empresa. */
+    @Transactional
+    public Profile updateProfile(Actor actor, String displayName) {
+        if (displayName == null || displayName.isBlank() || displayName.strip().length() > 160) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Informe seu nome.");
+        }
+        String before = jdbc.sql("SELECT display_name FROM app_users WHERE id = :u").param("u", actor.userId())
+                .query(String.class).single();
+        jdbc.sql("UPDATE app_users SET display_name = :n WHERE id = :u").param("n", displayName.strip())
+                .param("u", actor.userId()).update();
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
+                actor.clientId(), "account.profile_updated", "user", actor.userId().toString(), "SUCCESS", null,
+                Map.of("display_name", Map.of("before", before, "after", displayName.strip())), "api"));
+        return new Profile(displayName.strip());
+    }
+
     // ---------------------------------------------------------------- bloqueio pelo patrão
 
     /**

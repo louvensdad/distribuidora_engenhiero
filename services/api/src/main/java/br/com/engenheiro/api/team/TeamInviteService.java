@@ -2,398 +2,552 @@ package br.com.engenheiro.api.team;
 
 import br.com.engenheiro.api.audit.AuditEntry;
 import br.com.engenheiro.api.audit.AuditService;
+import br.com.engenheiro.api.identityaccess.application.AccessAdministrationService;
+import br.com.engenheiro.api.identityaccess.application.AccessPolicyCommand.GrantSpec;
 import br.com.engenheiro.api.identityaccess.application.AuthorizationService;
+import br.com.engenheiro.api.identityaccess.application.LoginSessionService;
 import br.com.engenheiro.api.identityaccess.domain.Actor;
 import br.com.engenheiro.api.identityaccess.domain.RoleTemplate;
 import br.com.engenheiro.api.shared.ids.Ids;
-import br.com.engenheiro.api.shared.web.ApiException;
-import br.com.engenheiro.api.shared.web.ErrorCode;
+import br.com.engenheiro.api.shared.security.RecentAuthentication;
 import br.com.engenheiro.api.shared.security.WebLoginProperties;
+import br.com.engenheiro.api.shared.web.ApiException;
+import br.com.engenheiro.api.shared.web.ApiProblem.FieldError;
+import br.com.engenheiro.api.shared.web.ErrorCode;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Convites individuais: só o hash do segredo fica persistido; a URL é devolvida uma única vez. */
+/**
+ * Pré-cadastro, acesso preparado e convites (ADR-039), do lado do patrão. Só o hash do token fica no banco; o link
+ * volta uma única vez (emissão/substituição). Situação do convite e da conta são separadas e o rótulo mostrado é
+ * derivado das duas (sem combinações contraditórias). Todo patrão pode tudo aqui; mexer em convite de patrão exige
+ * entrada recente.
+ */
 @Service
 public class TeamInviteService {
-    private static final Duration VALIDITY = Duration.ofDays(7);
+    static final Duration VALIDITY = Duration.ofDays(7);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcClient jdbc;
     private final AuthorizationService authz;
+    private final AccessAdministrationService access;
     private final AuditService audit;
     private final Clock clock;
-    private final FirstAccessIdentityProvider identityProvider;
     private final WebLoginProperties webLogin;
     private final TeamInviteEmailSender emailSender;
     private final ApplicationEventPublisher events;
+    private final RecentAuthentication recentAuth;
+    private final LoginSessionService loginSessions;
     private final SecureRandom random = new SecureRandom();
 
-    public TeamInviteService(JdbcClient jdbc, AuthorizationService authz, AuditService audit, Clock clock,
-                             FirstAccessIdentityProvider identityProvider, WebLoginProperties webLogin,
-                             TeamInviteEmailSender emailSender, ApplicationEventPublisher events) {
+    public TeamInviteService(JdbcClient jdbc, AuthorizationService authz, AccessAdministrationService access,
+                             AuditService audit, Clock clock, WebLoginProperties webLogin,
+                             TeamInviteEmailSender emailSender, ApplicationEventPublisher events,
+                             RecentAuthentication recentAuth, LoginSessionService loginSessions) {
         this.jdbc = jdbc;
         this.authz = authz;
+        this.access = access;
         this.audit = audit;
         this.clock = clock;
-        this.identityProvider = identityProvider;
         this.webLogin = webLogin;
         this.emailSender = emailSender;
         this.events = events;
+        this.recentAuth = recentAuth;
+        this.loginSessions = loginSessions;
     }
 
-    public record Draft(String display_name, String email, String role_template) { }
-    public record Landing(String status, String organization_name, String prepared_name) { }
-    public record InviteView(UUID id, String display_name, String email, String role_template,
-                             List<String> clients, String account_status, String invite_status,
-                             Instant expires_at, String link, String email_delivery_status) { }
-    public record IdentityProof(String issuer, String subject, String email, boolean email_verified) { }
-    public record StartResult(String status) { }
-
-    @Transactional
-    public InviteView create(Actor actor, Draft draft) {
-        authz.requireAdmin(actor, "team.invite");
-        if (draft == null || draft.display_name() == null || draft.display_name().isBlank()
-                || draft.display_name().length() > 160) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Informe o nome da pessoa.");
-        }
-        String name = draft.display_name().strip();
-        String email = draft.email() == null || draft.email().isBlank() ? null : draft.email().strip().toLowerCase();
-        if (email != null && (email.length() > 254 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "E-mail inválido.");
-        }
-        UUID id = Ids.newId();
-        if (draft.role_template() == null || draft.role_template().isBlank()) {
-            jdbc.sql("""
-                    INSERT INTO team_invites (id, organization_id, branch_id, prepared_by, display_name,
-                    email, account_status, invite_status) VALUES (:id,:org,:branch,:by,:name,:email,'INCOMPLETE',NULL)""")
-                    .param("id", id).param("org", actor.organizationId()).param("branch", actor.branchId())
-                    .param("by", actor.userId()).param("name", name).param("email", email).update();
-            event(actor, id, "preregistration.created", "Cadastro incompleto; sem acesso preparado.");
-            return new InviteView(id, name, email, null, List.of(), "INCOMPLETE", null, null, null, "NOT_REQUESTED");
-        }
-        RoleTemplate template;
-        try {
-            template = RoleTemplate.valueOf(draft.role_template());
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Perfil não reconhecido.");
-        }
-        byte[] tokenBytes = new byte[32];
-        random.nextBytes(tokenBytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
-        byte[] digest = sha256(token);
-        Instant expires = clock.instant().plus(VALIDITY);
-        String clientsJson = "[" + template.clients().stream().sorted().map(c -> "\"" + c + "\"")
-                .reduce((a, b) -> a + "," + b).orElse("") + "]";
-        // Link sem destinatário definido depende de conferência/aprovação para qualquer perfil.
-        String accountStatus = template.admin() || email == null ? "AWAITING_APPROVAL" : "AWAITING_FIRST_ACCESS";
-        String delivery = email == null ? "NOT_REQUESTED" : (emailSender.configured() ? "QUEUED" : "NOT_CONFIGURED");
-        jdbc.sql("""
-                INSERT INTO team_invites (id, organization_id, branch_id, prepared_by, display_name, email,
-                role_template, clients, sector, account_status, invite_status, token_hash, expires_at, email_delivery_status)
-                VALUES (:id,:org,:branch,:by,:name,:email,:role,CAST(:clients AS jsonb),:sector,:account,'PENDING',:hash,:expires,:delivery)""")
-                .param("id", id).param("org", actor.organizationId()).param("branch", actor.branchId())
-                .param("by", actor.userId()).param("name", name).param("email", email)
-                .param("role", template.name()).param("clients", clientsJson).param("sector", template.sector().name())
-                .param("account", accountStatus).param("hash", digest).param("expires", Timestamp.from(expires))
-                .param("delivery", delivery).update();
-        event(actor, id, "invite.issued", "Perfil=" + template.name() + "; destinatário=" + (email == null ? "não definido" : "definido"));
-        // Token em fragmento para não ser enviado ao servidor em requests, referers ou logs HTTP.
-        String link = inviteLink(token);
-        if ("QUEUED".equals(delivery)) publishEmail(id, email, name, actor.organizationId(), link);
-        return new InviteView(id, name, email, template.name(), template.clients().stream().sorted().toList(),
-                accountStatus, "PENDING", expires, link, delivery);
+    /** Dados do formulário "Convidar pessoa" / "Editar pré-cadastro". Só o nome é obrigatório. */
+    public record InviteRequest(String display_name, String email, String phone, String role_template, Boolean custom,
+                                List<String> clients, UUID branch_id, List<GrantSpec> grants, Boolean issue) {
     }
+
+    public record InviteView(UUID id, String display_name, String email, String phone, String role_template,
+                             boolean custom, List<String> clients, UUID branch_id, String branch_name, String sector,
+                             int access_version, String account_status, String invite_status, String status_label,
+                             Instant expires_at, boolean approval_required, String email_delivery_status,
+                             Instant completed_at, Instant approved_at, UUID user_id, String link) {
+    }
+
+    public record EventView(Instant at, String action, String actor_name, Map<String, Object> details) {
+    }
+
+    public record InviteDetail(InviteView invite, List<GrantSpec> grants, String confirmed_name, String confirmed_email,
+                               String confirmed_phone, boolean email_verified, List<EventView> history) {
+    }
+
+    // ------------------------------------------------------------------ consulta
 
     @Transactional(readOnly = true)
     public List<InviteView> list(Actor actor) {
         authz.requireAdmin(actor, "team.invite");
-        return jdbc.sql("""
-                SELECT id, display_name, email, role_template, clients::text AS clients,
-                account_status, invite_status, expires_at, email_delivery_status FROM team_invites WHERE organization_id=:org
-                ORDER BY created_at DESC""").param("org", actor.organizationId()).query((rs, n) -> {
-            String json = rs.getString("clients");
-            List<String> clients = (json == null || json.equals("[]")) ? List.of()
-                    : java.util.Arrays.stream(json.replace("[", "").replace("]", "").replace("\"", "").split(","))
-                    .filter(s -> !s.isBlank()).toList();
-            Instant expiry = rs.getTimestamp("expires_at") == null ? null : rs.getTimestamp("expires_at").toInstant();
-            String status = rs.getString("invite_status");
-            if ("PENDING".equals(status) && expiry != null && expiry.isBefore(clock.instant())) status = "EXPIRED";
-            return new InviteView(rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("email"),
-                    rs.getString("role_template"), clients, rs.getString("account_status"), status, expiry, null,
-                    rs.getString("email_delivery_status"));
-        }).list();
+        return jdbc.sql(SELECT + " WHERE i.organization_id = :org ORDER BY i.created_at DESC")
+                .param("org", actor.organizationId()).query(this::view).list();
+    }
+
+    @Transactional(readOnly = true)
+    public InviteDetail detail(Actor actor, UUID id) {
+        authz.requireAdmin(actor, "team.invite");
+        InviteView v = jdbc.sql(SELECT + " WHERE i.organization_id = :org AND i.id = :id")
+                .param("org", actor.organizationId()).param("id", id).query(this::view).optional()
+                .orElseThrow(ApiException::notFound);
+        var extra = jdbc.sql("""
+                        SELECT grants::text AS grants, confirmed_name, confirmed_email, confirmed_phone,
+                               email_verified_at IS NOT NULL AS verified FROM team_invites WHERE id = :id""")
+                .param("id", id).query((rs, n) -> new Object[] {rs.getString(1), rs.getString(2), rs.getString(3),
+                        rs.getString(4), rs.getBoolean(5)}).single();
+        List<EventView> history = jdbc.sql("""
+                        SELECT e.created_at, e.action, u.display_name, e.details::text FROM team_invite_events e
+                          LEFT JOIN app_users u ON u.id = e.actor_user_id
+                         WHERE e.invite_id = :id ORDER BY e.created_at DESC, e.id DESC""")
+                .param("id", id).query((rs, n) -> new EventView(rs.getTimestamp(1).toInstant(), rs.getString(2),
+                        rs.getString(3), JSON.readValue(rs.getString(4), new TypeReference<Map<String, Object>>() { })))
+                .list();
+        return new InviteDetail(v, grantsOf((String) extra[0]), (String) extra[1], (String) extra[2],
+                (String) extra[3], (Boolean) extra[4], history);
+    }
+
+    // ------------------------------------------------------------------ cadastro e edição
+
+    @Transactional
+    public InviteView create(Actor actor, InviteRequest req) {
+        authz.requireAdmin(actor, "team.invite");
+        Prepared p = prepare(actor, req, null);
+        UUID id = Ids.newId();
+        jdbc.sql("""
+                        INSERT INTO team_invites (id, organization_id, branch_id, prepared_by, display_name, email,
+                               phone, role_template, custom, clients, grants, sector, account_status)
+                        VALUES (:id, :org, :branch, :by, :name, :email, :phone, :role, :custom, CAST(:clients AS jsonb),
+                                CAST(:grants AS jsonb), :sector, :status)""")
+                .param("id", id).param("org", actor.organizationId()).param("branch", p.branchId)
+                .param("by", actor.userId()).param("name", p.name).param("email", p.email).param("phone", p.phone)
+                .param("role", p.role()).param("custom", p.custom).param("clients", json(p.clients))
+                .param("grants", p.grantsJson()).param("sector", p.sector())
+                .param("status", p.complete() ? "AWAITING_FIRST_ACCESS" : "INCOMPLETE").update();
+        record(actor, id, "preregistration.created", Map.of("name", p.name, "access", p.summary()));
+        String link = null;
+        if (p.complete() && !Boolean.FALSE.equals(req.issue())) {
+            link = issueToken(actor, id, false);
+        }
+        return withLink(viewOf(actor, id), link);
+    }
+
+    /** Edita pré-cadastro ou acesso preparado ainda não ativo. Mudar o acesso invalida aprovações anteriores. */
+    @Transactional
+    public InviteView update(Actor actor, UUID id, int expectedVersion, InviteRequest req) {
+        authz.requireAdmin(actor, "team.invite");
+        Row cur = lock(actor, id);
+        if (cur.accessVersion != expectedVersion) {
+            throw new ApiException(ErrorCode.VERSION_CONFLICT, "O cadastro foi alterado por outra pessoa. Recarregue.");
+        }
+        if (List.of("ACTIVE", "BLOCKED").contains(cur.accountStatus)) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION,
+                    "Conta já ativa ou bloqueada: altere o acesso pelo mapa de acessos da pessoa.");
+        }
+        if ("ADMIN".equals(cur.role)) {
+            recentAuth.require("alterar o convite de um patrão");
+        }
+        Prepared p = prepare(actor, req, cur);
+        boolean emailChanged = !java.util.Objects.equals(p.email, cur.email);
+        String status = cur.accountStatus;
+        if ("INCOMPLETE".equals(status) && p.complete()) {
+            status = "AWAITING_FIRST_ACCESS";
+        } else if (!p.complete() && !"AWAITING_APPROVAL".equals(status)) {
+            status = "INCOMPLETE";
+        }
+        if (!p.complete() && "AWAITING_APPROVAL".equals(status)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Defina perfil, aplicativos e unidade antes de aprovar.");
+        }
+        jdbc.sql("""
+                        UPDATE team_invites SET display_name = :name, email = :email, phone = :phone, role_template = :role,
+                               custom = :custom, clients = CAST(:clients AS jsonb), grants = CAST(:grants AS jsonb),
+                               sector = :sector, branch_id = :branch, account_status = :status,
+                               access_version = access_version + 1, approved_version = NULL,
+                               email_verified_at = CASE WHEN :emailChanged THEN NULL ELSE email_verified_at END,
+                               email_code_hash = CASE WHEN :emailChanged THEN NULL ELSE email_code_hash END,
+                               invite_status = CASE WHEN :incomplete AND invite_status IN ('PENDING','IN_PROGRESS')
+                                                    THEN 'CANCELLED' ELSE invite_status END,
+                               updated_at = now()
+                         WHERE id = :id""")
+                .param("name", p.name).param("email", p.email).param("phone", p.phone).param("role", p.role())
+                .param("custom", p.custom).param("clients", json(p.clients)).param("grants", p.grantsJson())
+                .param("sector", p.sector()).param("branch", p.branchId).param("status", status)
+                .param("emailChanged", emailChanged).param("incomplete", !p.complete()).param("id", id).update();
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("before", cur.summary());
+        changes.put("after", p.summary());
+        if (emailChanged) {
+            changes.put("recipient_changed", true);
+        }
+        record(actor, id, "invite.access_changed", changes);
+        return viewOf(actor, id);
+    }
+
+    // ------------------------------------------------------------------ convite: emitir, substituir, cancelar
+
+    /** Emite (pré-cadastro completo) ou substitui o convite: o token anterior deixa de valer no mesmo commit. */
+    @Transactional
+    public InviteView issue(Actor actor, UUID id) {
+        authz.requireAdmin(actor, "team.invite");
+        Row cur = lock(actor, id);
+        if (cur.role == null || cur.clients.isEmpty() && !"ADMIN".equals(cur.role)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR,
+                    "Defina perfil, aplicativos e unidade antes de emitir o convite.");
+        }
+        if (!List.of("INCOMPLETE", "AWAITING_FIRST_ACCESS").contains(cur.accountStatus)
+                || "COMPLETED".equals(cur.inviteStatus)) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este primeiro acesso já foi concluído.");
+        }
+        if ("ADMIN".equals(cur.role)) {
+            recentAuth.require("convidar um patrão");
+        }
+        String link = issueToken(actor, id, cur.inviteStatus != null);
+        return withLink(viewOf(actor, id), link);
     }
 
     @Transactional
     public void cancel(Actor actor, UUID id) {
         authz.requireAdmin(actor, "team.invite");
-        int changed = jdbc.sql("""
-                UPDATE team_invites SET invite_status='CANCELLED',
-                updated_at=now() WHERE id=:id AND organization_id=:org AND invite_status IN ('PENDING','IN_PROGRESS')""")
-                .param("id", id).param("org", actor.organizationId()).update();
-        if (changed != 1) throw ApiException.notFound();
-        event(actor, id, "invite.cancelled", "Convite cancelado.");
+        Row cur = lock(actor, id);
+        if (!List.of("PENDING", "IN_PROGRESS").contains(cur.inviteStatus)) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Não há convite em aberto para cancelar.");
+        }
+        jdbc.sql("UPDATE team_invites SET invite_status = 'CANCELLED', updated_at = now() WHERE id = :id")
+                .param("id", id).update();
+        record(actor, id, "invite.cancelled", Map.of());
     }
 
-    /** Substitui o convite em uma transação; o segredo anterior deixa de validar no mesmo commit. */
+    // ------------------------------------------------------------------ aprovação e recusa
+
+    /**
+     * Aprova o primeiro acesso concluído. {@code accessVersion} é a versão do acesso que o patrão conferiu na tela:
+     * se o acesso preparado mudou depois, a aprovação é recusada (precisa conferir de novo).
+     */
     @Transactional
-    public InviteView replace(Actor actor, UUID id) {
+    public InviteView approve(Actor actor, UUID id, Integer accessVersion) {
         authz.requireAdmin(actor, "team.invite");
-        var current = jdbc.sql("""
-                SELECT display_name, email, role_template, clients::text AS clients, account_status, invite_status, organization_id
-                  FROM team_invites WHERE id=:id AND organization_id=:org FOR UPDATE
-                """).param("id", id).param("org", actor.organizationId()).query((rs, n) -> new Object[] {
-                    rs.getString("display_name"), rs.getString("email"), rs.getString("role_template"),
-                    rs.getString("clients"), rs.getString("account_status"), rs.getString("invite_status"),
-                    rs.getObject("organization_id", UUID.class)
-                }).optional().orElseThrow(ApiException::notFound);
-        String status = (String) current[5];
-        if (!"PENDING".equals(status) && !"IN_PROGRESS".equals(status)) {
-            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Só é possível reenviar um convite ainda não concluído.");
-        }
-        byte[] tokenBytes = new byte[32];
-        random.nextBytes(tokenBytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
-        Instant expires = clock.instant().plus(VALIDITY);
-        String email = (String) current[1];
-        String delivery = email == null ? "NOT_REQUESTED" : (emailSender.configured() ? "QUEUED" : "NOT_CONFIGURED");
-        jdbc.sql("""
-                UPDATE team_invites SET token_hash=:hash, invite_status='PENDING', expires_at=:expires,
-                       email_delivery_status=:delivery, updated_at=now() WHERE id=:id
-                """).param("hash", sha256(token)).param("expires", Timestamp.from(expires)).param("delivery", delivery).param("id", id).update();
-        event(actor, id, "invite.replaced", "Convite substituído; o anterior foi invalidado.");
-        String json = (String) current[3];
-        List<String> clients = json == null || json.equals("[]") ? List.of()
-                : java.util.Arrays.stream(json.replace("[", "").replace("]", "").replace("\"", "").split(","))
-                    .filter(s -> !s.isBlank()).toList();
-        String link = inviteLink(token);
-        if ("QUEUED".equals(delivery)) publishEmail(id, email, (String) current[0], (UUID) current[6], link);
-        return new InviteView(id, (String) current[0], email, (String) current[2], clients,
-                (String) current[4], "PENDING", expires, link, delivery);
-    }
-
-    /** Conteúdo mínimo da etapa pública de boas-vindas. Nunca devolve e-mail, perfil ou dados da operação. */
-    @Transactional
-    public Landing inspect(String rawToken) {
-        if (rawToken == null || !rawToken.matches("[A-Za-z0-9_-]{43}")) {
-            return new Landing("UNAVAILABLE", null, null);
-        }
-        byte[] hash = sha256(rawToken);
-        var row = jdbc.sql("""
-                SELECT i.id, i.display_name, i.invite_status, i.expires_at, o.name AS organization_name
-                  FROM team_invites i JOIN organizations o ON o.id=i.organization_id
-                 WHERE i.token_hash=:hash FOR UPDATE OF i
-                """).param("hash", hash).query((rs, n) -> new Object[] {
-                    rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("invite_status"),
-                    rs.getTimestamp("expires_at") == null ? null : rs.getTimestamp("expires_at").toInstant(),
-                    rs.getString("organization_name")
-                }).optional();
-        if (row.isEmpty()) return new Landing("UNAVAILABLE", null, null);
-        Object[] v = row.get();
-        String status = (String) v[2];
-        if ("COMPLETED".equals(status)) return new Landing("USED", null, null);
-        if ("CANCELLED".equals(status)) return new Landing("CANCELLED", null, null);
-        Instant expires = (Instant) v[3];
-        if (expires == null || !expires.isAfter(clock.instant())) {
-            jdbc.sql("UPDATE team_invites SET invite_status='EXPIRED', updated_at=now() WHERE id=:id AND invite_status IN ('PENDING','IN_PROGRESS')")
-                    .param("id", v[0]).update();
-            return new Landing("EXPIRED", null, null);
-        }
-        if (!"PENDING".equals(status) && !"IN_PROGRESS".equals(status)) {
-            return new Landing("UNAVAILABLE", null, null);
-        }
-        return new Landing("IN_PROGRESS".equals(status) ? "IN_PROGRESS" : "READY", (String) v[4], (String) v[1]);
-    }
-
-    /** Cria a identidade individual e dispara verificação pelo SMTP do Keycloak, se configurado. */
-    @Transactional
-    public StartResult start(String rawToken, String confirmedName, String email, String password, String confirmation) {
-        if (rawToken == null || !rawToken.matches("[A-Za-z0-9_-]{43}")) throw new ApiException(ErrorCode.INVALID_TRANSITION, "Convite indisponível.");
-        if (confirmedName == null || confirmedName.isBlank() || confirmedName.length() > 160
-                || email == null || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
-                || password == null || password.length() < 12 || password.length() > 128 || !password.equals(confirmation))
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Confira nome, e-mail e senha (mínimo de 12 caracteres e confirmação igual).");
-        if (identityProvider == null || !identityProvider.configured())
-            throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE, "Provedor de identidade não configurado. Peça ao patrão para concluir a configuração.");
-        var row = jdbc.sql("SELECT id,display_name,email,invite_status,expires_at,account_status FROM team_invites WHERE token_hash=:hash FOR UPDATE")
-                .param("hash", sha256(rawToken)).query((rs,n) -> new Object[]{rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getTimestamp(5).toInstant(),rs.getString(6)})
-                .optional().orElseThrow(() -> new ApiException(ErrorCode.INVALID_TRANSITION, "Convite indisponível."));
-        if (!List.of("PENDING","IN_PROGRESS").contains(row[3]) || !((Instant) row[4]).isAfter(clock.instant()))
-            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Convite expirado, cancelado ou já utilizado.");
-        String expected = (String) row[2];
-        String normalized = email.strip().toLowerCase();
-        if (expected != null && !expected.equalsIgnoreCase(normalized)) throw new ApiException(ErrorCode.FORBIDDEN, "Use o e-mail definido no convite.");
-        if (!((String) row[1]).equalsIgnoreCase(confirmedName.strip())) throw new ApiException(ErrorCode.VALIDATION_ERROR, "O nome não corresponde ao convite.");
-        FirstAccessIdentityProvider.Registration registration;
-        try {
-            registration = identityProvider.register(normalized, confirmedName.strip(), row[0].toString(), password);
-        } catch (IdentityProvisioner.Unavailable unavailable) {
-            throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
-                    "Não foi possível configurar a conta ou o envio de verificação. Tente novamente.");
-        }
-        if (registration.existing()) {
-            jdbc.sql("UPDATE team_invites SET email=COALESCE(email,:email),account_status='AWAITING_APPROVAL',invite_status='IN_PROGRESS',updated_at=now() WHERE id=:id")
-                    .param("email", normalized).param("id", row[0]).update();
-            jdbc.sql("INSERT INTO team_invite_events(id,invite_id,organization_id,actor_user_id,action,origin,details) SELECT :id,:invite,organization_id,NULL,'first_access.started','api',jsonb_build_object('provider','existing_account') FROM team_invites WHERE id=:invite")
-                    .param("id", Ids.newId()).param("invite", row[0]).update();
-            return new StartResult("EXISTING_ACCOUNT_LOGIN_REQUIRED");
-        }
-        if (expected == null) jdbc.sql("UPDATE team_invites SET email=:email,account_status='AWAITING_APPROVAL',updated_at=now() WHERE id=:id")
-                .param("email", normalized).param("id", row[0]).update();
-        jdbc.sql("UPDATE team_invites SET invite_status='IN_PROGRESS',idp_issuer=:issuer,idp_subject=:subject,updated_at=now() WHERE id=:id")
-                .param("issuer", registration.issuer()).param("subject", registration.subject()).param("id", row[0]).update();
-        try {
-            identityProvider.sendVerification(registration.subject());
-        } catch (IdentityProvisioner.Unavailable unavailable) {
-            throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
-                    "O serviço de verificação de e-mail não está configurado ou está indisponível. Tente novamente.");
-        }
-        jdbc.sql("INSERT INTO team_invite_events(id,invite_id,organization_id,actor_user_id,action,origin,details) SELECT :id,:invite,organization_id,NULL,'first_access.started','api',jsonb_build_object('provider','keycloak') FROM team_invites WHERE id=:invite")
-                .param("id", Ids.newId()).param("invite", row[0]).update();
-        return new StartResult("VERIFICATION_SENT");
-    }
-
-    /** Consome com lock de linha, somente depois de uma identidade autenticada e e-mail verificado. */
-    @Transactional
-    public String complete(String rawToken, IdentityProof identity) {
-        if (identity == null || identity.subject() == null || !identity.email_verified())
-            throw new ApiException(ErrorCode.FORBIDDEN, "Entre com uma conta e confirme o e-mail antes de continuar.");
-        String email = identity.email();
-        String issuer = identity.issuer();
-        if (email == null || issuer == null) throw new ApiException(ErrorCode.FORBIDDEN, "A identidade não confirmou um e-mail verificado.");
-        var row = jdbc.sql("""
-                SELECT id, organization_id, branch_id, prepared_by, display_name, email, role_template, sector,
-                       account_status, invite_status, expires_at, idp_issuer, idp_subject
-                  FROM team_invites WHERE token_hash=:hash FOR UPDATE
-                """).param("hash", sha256(rawToken == null ? "" : rawToken)).query((rs,n) -> new Object[] {
-                    rs.getObject("id", UUID.class), rs.getObject("organization_id", UUID.class), rs.getObject("branch_id", UUID.class),
-                    rs.getObject("prepared_by", UUID.class), rs.getString("display_name"), rs.getString("email"), rs.getString("role_template"),
-                    rs.getString("sector"), rs.getString("account_status"), rs.getString("invite_status"),
-                    rs.getTimestamp("expires_at").toInstant(), rs.getString("idp_issuer"), rs.getString("idp_subject")
-                }).optional().orElseThrow(() -> new ApiException(ErrorCode.INVALID_TRANSITION, "Convite indisponível."));
-        UUID invite = (UUID) row[0];
-        if (!List.of("PENDING", "IN_PROGRESS").contains(row[9]) || !((Instant) row[10]).isAfter(clock.instant()))
-            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este convite não pode mais ser concluído.");
-        String boundEmail = (String) row[5];
-        if (boundEmail == null || !boundEmail.equalsIgnoreCase(email))
-            throw new ApiException(ErrorCode.FORBIDDEN, "Use o e-mail definido no convite.");
-        if (row[11] != null && (!issuer.equals(row[11]) || !identity.subject().equals(row[12])))
-            throw new ApiException(ErrorCode.FORBIDDEN, "Entre com a identidade vinculada a este convite.");
-        UUID user = jdbc.sql("SELECT id FROM app_users WHERE issuer=:issuer AND external_subject=:sub")
-                .param("issuer", issuer).param("sub", identity.subject()).query(UUID.class).optional().orElse(null);
-        if (user == null) {
-            user = Ids.newId();
-            jdbc.sql("INSERT INTO app_users(id,issuer,external_subject,display_name,status) VALUES(:id,:issuer,:sub,:name,'ACTIVE')")
-                    .param("id", user).param("issuer", issuer).param("sub", identity.subject()).param("name", row[4]).update();
-        }
-        UUID finalUser = user;
-        UUID membership = jdbc.sql("SELECT id FROM memberships WHERE organization_id=:org AND user_id=:user")
-                .param("org", row[1]).param("user", user).query(UUID.class).optional().orElse(null);
-        if (membership == null) {
-            membership = Ids.newId();
-            boolean pending = "AWAITING_APPROVAL".equals(row[8]);
-            jdbc.sql("""
-                    INSERT INTO memberships(id,user_id,organization_id,branch_id,sector,role_template,is_admin,status,created_by)
-                    VALUES(:id,:user,:org,:branch,:sector,:role,:admin,:status,:by)
-                    """).param("id", membership).param("user", user).param("org", row[1]).param("branch", row[2])
-                    .param("sector", row[7]).param("role", row[6]).param("admin", "ADMIN".equals(row[6]))
-                    .param("status", pending ? "DISABLED" : "ACTIVE").param("by", row[3]).update();
-            RoleTemplate template = RoleTemplate.valueOf((String) row[6]);
-            String clients = "[" + template.clients().stream().sorted().map(c -> "\"" + c + "\"")
-                    .reduce((a,b) -> a + "," + b).orElse("") + "]";
-            jdbc.sql("INSERT INTO membership_clients(membership_id,client_id) SELECT :m, jsonb_array_elements_text(CAST(:c AS jsonb))")
-                    .param("m", membership).param("c", clients).update();
-            for (RoleTemplate.TemplateGrant grant : template.grants()) {
-                jdbc.sql("INSERT INTO permission_grants(id,membership_id,resource,action,scope,effect,created_by) VALUES(:id,:m,:r,:a,:s,'ALLOW',:by)")
-                        .param("id", Ids.newId()).param("m", membership).param("r", grant.resource()).param("a", grant.action())
-                        .param("s", grant.scope().name()).param("by", row[3]).update();
-            }
-            UUID membershipForPolicy = membership;
-            template.fields().forEach((field, effect) -> jdbc.sql("INSERT INTO field_policies(id,membership_id,field_class,effect,created_by) VALUES(:id,:m,:field,:effect,:by)")
-                    .param("id", Ids.newId()).param("m", membershipForPolicy).param("field", field.key()).param("effect", effect.name()).param("by", row[3]).update());
-        }
-        UUID finalMembership = membership;
-        jdbc.sql("""
-                UPDATE team_invites SET invite_status='COMPLETED', account_status=CASE WHEN account_status='AWAITING_APPROVAL' THEN account_status ELSE 'ACTIVE' END,
-                       idp_issuer=:issuer,idp_subject=:sub,app_user_id=:user,membership_id=:membership,completed_at=now(),updated_at=now()
-                 WHERE id=:id
-                """).param("issuer", issuer).param("sub", identity.subject()).param("user", finalUser)
-                .param("membership", finalMembership).param("id", invite).update();
-        jdbc.sql("INSERT INTO team_invite_events(id,invite_id,organization_id,actor_user_id,action,origin,details) VALUES(:id,:invite,:org,:actor,'first_access.completed','api',jsonb_build_object('approval_required',:pending))")
-                .param("id", Ids.newId()).param("invite", invite).param("org", row[1]).param("actor", finalUser)
-                .param("pending", "AWAITING_APPROVAL".equals(row[8])).update();
-        return "AWAITING_APPROVAL".equals(row[8]) ? "AWAITING_APPROVAL" : "ACTIVE";
-    }
-
-    @Transactional
-    public void approve(Actor actor, UUID inviteId) {
-        authz.requireAdmin(actor, "team.invite");
-        jdbc.sql("SELECT id FROM memberships WHERE organization_id=:org AND is_admin ORDER BY id FOR UPDATE")
+        jdbc.sql("SELECT id FROM memberships WHERE organization_id = :org AND is_admin ORDER BY id FOR UPDATE")
                 .param("org", actor.organizationId()).query(UUID.class).list();
-        var r = jdbc.sql("SELECT app_user_id,membership_id,account_status,role_template,branch_id,sector,clients::text FROM team_invites WHERE id=:id AND organization_id=:org FOR UPDATE")
-                .param("id", inviteId).param("org", actor.organizationId()).query((rs,n) -> new Object[]{rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getObject(5,UUID.class),rs.getString(6),rs.getString(7)})
-                .optional().orElseThrow(ApiException::notFound);
-        if (!"AWAITING_APPROVAL".equals(r[2]) || r[0] == null || r[1] == null || actor.userId().equals(r[0]))
-            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este primeiro acesso não está aguardando aprovação por outro patrão.");
-        RoleTemplate template = RoleTemplate.valueOf((String) r[3]);
-        jdbc.sql("UPDATE memberships SET status='ACTIVE',role_template=:role,is_admin=:admin,sector=:sector,branch_id=:branch,version=version+1,updated_at=now(),updated_by=:by WHERE id=:m")
-                .param("role", template.name()).param("admin", template.admin()).param("sector", template.sector().name())
-                .param("branch", r[4]).param("m", r[1]).param("by", actor.userId()).update();
-        jdbc.sql("DELETE FROM membership_clients WHERE membership_id=:m").param("m", r[1]).update();
-        for (String client : template.clients()) jdbc.sql("INSERT INTO membership_clients(membership_id,client_id) VALUES(:m,:client)")
-                .param("m", r[1]).param("client", client).update();
-        jdbc.sql("UPDATE permission_grants SET revoked_at=now(),revoked_by=:by WHERE membership_id=:m AND revoked_at IS NULL")
-                .param("by", actor.userId()).param("m", r[1]).update();
-        jdbc.sql("UPDATE field_policies SET revoked_at=now(),revoked_by=:by WHERE membership_id=:m AND revoked_at IS NULL")
-                .param("by", actor.userId()).param("m", r[1]).update();
-        if (!template.admin()) {
-            for (RoleTemplate.TemplateGrant grant : template.grants()) jdbc.sql("INSERT INTO permission_grants(id,membership_id,resource,action,scope,effect,created_by) VALUES(:id,:m,:r,:a,:s,'ALLOW',:by)")
-                    .param("id", Ids.newId()).param("m", r[1]).param("r", grant.resource()).param("a", grant.action())
-                    .param("s", grant.scope().name()).param("by", actor.userId()).update();
-            template.fields().forEach((field, effect) -> jdbc.sql("INSERT INTO field_policies(id,membership_id,field_class,effect,created_by) VALUES(:id,:m,:field,:effect,:by)")
-                    .param("id", Ids.newId()).param("m", r[1]).param("field", field.key()).param("effect", effect.name()).param("by", actor.userId()).update());
+        Row cur = lock(actor, id);
+        if (!"AWAITING_APPROVAL".equals(cur.accountStatus) || cur.membershipId == null) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este cadastro não está aguardando aprovação.");
         }
-        jdbc.sql("UPDATE team_invites SET account_status='ACTIVE',approved_by=:by,approved_at=now(),updated_at=now() WHERE id=:id")
-                .param("by", actor.userId()).param("id", inviteId).update();
-        jdbc.sql("INSERT INTO team_invite_events(id,invite_id,organization_id,actor_user_id,action,origin,details) VALUES(:id,:invite,:org,:actor,'first_access.approved','api','{}'::jsonb)")
-                .param("id", Ids.newId()).param("invite", inviteId).param("org", actor.organizationId()).param("actor", actor.userId()).update();
-    }
-
-    private void event(Actor actor, UUID id, String action, String detail) {
-        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER", actor.clientId(),
-                action, "team_invite", id.toString(), "SUCCESS", null, java.util.Map.of("detail", detail), "api"));
+        if (actor.userId().equals(cur.userId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "Ninguém aprova o próprio acesso.");
+        }
+        if (accessVersion == null || accessVersion != cur.accessVersion) {
+            throw new ApiException(ErrorCode.VERSION_CONFLICT,
+                    "O acesso preparado mudou depois da sua conferência. Revise e aprove de novo.");
+        }
+        if ("ADMIN".equals(cur.role)) {
+            recentAuth.require("aprovar um novo patrão");
+        }
+        RoleTemplate template = RoleTemplate.valueOf(cur.role);
+        access.applyPrepared(cur.membershipId, template, cur.grants(template), new LinkedHashSet<>(cur.clients),
+                actor.userId());
         jdbc.sql("""
-                INSERT INTO team_invite_events (id,invite_id,organization_id,actor_user_id,action,origin,details)
-                VALUES (:event,:invite,:org,:actor,:action,'api',jsonb_build_object('detail',:detail))""")
-                .param("event", Ids.newId()).param("invite", id).param("org", actor.organizationId())
-                .param("actor", actor.userId()).param("action", action).param("detail", detail).update();
+                        UPDATE memberships SET status = 'ACTIVE', role_template = :role, is_admin = :admin, sector = :sector,
+                               branch_id = :branch, version = version + 1, updated_at = now(), updated_by = :by
+                         WHERE id = :m""")
+                .param("role", template.name()).param("admin", template.admin()).param("sector", template.sector().name())
+                .param("branch", cur.branchId).param("by", actor.userId()).param("m", cur.membershipId).update();
+        jdbc.sql("""
+                        UPDATE team_invites SET account_status = 'ACTIVE', approved_by = :by, approved_at = now(),
+                               approved_version = access_version, updated_at = now() WHERE id = :id""")
+                .param("by", actor.userId()).param("id", id).update();
+        record(actor, id, "first_access.approved",
+                Map.of("person", cur.userId.toString(), "access", cur.summary(), "access_version", cur.accessVersion));
+        return viewOf(actor, id);
     }
 
-    private static byte[] sha256(String value) {
-        try { return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)); }
-        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    @Transactional
+    public InviteView reject(Actor actor, UUID id, String reason) {
+        authz.requireAdmin(actor, "team.invite");
+        if (reason == null || reason.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Informe o motivo.",
+                    List.of(new FieldError("reason", "Motivo obrigatório")));
+        }
+        Row cur = lock(actor, id);
+        if (!"AWAITING_APPROVAL".equals(cur.accountStatus)) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este cadastro não está aguardando aprovação.");
+        }
+        jdbc.sql("""
+                        UPDATE team_invites SET account_status = 'BLOCKED', rejected_by = :by, rejected_at = now(),
+                               updated_at = now() WHERE id = :id""").param("by", actor.userId()).param("id", id).update();
+        if (cur.userId != null) {
+            // A conta criada no primeiro acesso deixa de entrar (senha e Google) e as sessões caem.
+            loginSessions.onStatusChanged(actor, cur.userId, false);
+        }
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER", actor.clientId(),
+                "first_access.rejected", "team_invite", id.toString(), "SUCCESS", reason.strip(),
+                Map.of("person", String.valueOf(cur.userId)), "api"));
+        event(actor.organizationId(), actor.userId(), id, "first_access.rejected", Map.of("reason", reason.strip()));
+        return viewOf(actor, id);
     }
 
-    private String inviteLink(String token) {
+    // ------------------------------------------------------------------ apoio
+
+    /** Acesso preparado validado. role == null → cadastro incompleto (sem acesso). */
+    record Prepared(String name, String email, String phone, RoleTemplate template, boolean custom, List<String> clients,
+                    UUID branchId, List<GrantSpec> grants) {
+        boolean complete() {
+            return template != null;
+        }
+
+        String role() {
+            return template == null ? null : template.name();
+        }
+
+        String sector() {
+            return template == null ? null : template.sector().name();
+        }
+
+        String grantsJson() {
+            return custom ? JSON.writeValueAsString(grants) : null;
+        }
+
+        Map<String, Object> summary() {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("profile", template == null ? "INCOMPLETE" : custom ? "CUSTOM:" + template.name() : template.name());
+            s.put("clients", clients);
+            s.put("branch", String.valueOf(branchId));
+            if (custom) {
+                s.put("grants", grants.stream().map(g -> g.effect() + " " + g.resource() + "." + g.action() + "@"
+                        + g.scope()).toList());
+            }
+            return s;
+        }
+    }
+
+    private Prepared prepare(Actor actor, InviteRequest req, Row cur) {
+        if (req == null || req.display_name() == null || req.display_name().isBlank()
+                || req.display_name().strip().length() > 160) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Informe o nome da pessoa.",
+                    List.of(new FieldError("display_name", "Nome obrigatório")));
+        }
+        String email = req.email() == null || req.email().isBlank() ? null : req.email().strip().toLowerCase();
+        if (email != null && (email.length() > 254 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "E-mail inválido.",
+                    List.of(new FieldError("email", "E-mail inválido")));
+        }
+        String phone = req.phone() == null || req.phone().isBlank() ? null : req.phone().strip();
+        if (phone != null && !phone.matches("^[0-9 ()+.-]{8,20}$")) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Telefone inválido.",
+                    List.of(new FieldError("phone", "Use só números, espaços, parênteses e traço")));
+        }
+        UUID branch = req.branch_id() != null ? req.branch_id() : cur != null ? cur.branchId : actor.branchId();
+        Integer ok = jdbc.sql("SELECT count(*) FROM branches WHERE id = :b AND organization_id = :org AND status = 'ACTIVE'")
+                .param("b", branch).param("org", actor.organizationId()).query(Integer.class).single();
+        if (ok == 0) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Unidade inválida.",
+                    List.of(new FieldError("branch_id", "Unidade inexistente ou inativa")));
+        }
+        if (req.role_template() == null || req.role_template().isBlank()) {
+            return new Prepared(req.display_name().strip(), email, phone, null, false, List.of(), branch, List.of());
+        }
+        RoleTemplate template;
+        try {
+            template = RoleTemplate.valueOf(req.role_template());
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Perfil não reconhecido.",
+                    List.of(new FieldError("role_template", "Perfil não reconhecido")));
+        }
+        if (template.admin()) {
+            recentAuth.require("preparar o acesso de um patrão");
+        }
+        boolean custom = Boolean.TRUE.equals(req.custom());
+        Set<String> clients = req.clients() == null || req.clients().isEmpty()
+                ? (template.admin() ? Set.of() : template.clients()) : new LinkedHashSet<>(req.clients());
+        List<GrantSpec> grants = access.validatePrepared(actor, template, custom, req.grants(), clients);
+        List<String> finalClients = (template.admin() ? RoleTemplate.ADMIN.clients() : clients).stream().sorted().toList();
+        return new Prepared(req.display_name().strip(), email, phone, template, custom && !template.admin(),
+                finalClients, branch, grants);
+    }
+
+    private String issueToken(Actor actor, UUID id, boolean replacing) {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String email = jdbc.sql("SELECT email FROM team_invites WHERE id = :id").param("id", id)
+                .query(String.class).optional().orElse(null);
+        String delivery = email == null ? "NOT_REQUESTED" : emailSender.configured() ? "QUEUED" : "NOT_CONFIGURED";
+        // Link sem destinatário: quem receber pode iniciar o cadastro, então a ativação depende de aprovação.
+        jdbc.sql("""
+                        UPDATE team_invites SET token_hash = :hash, invite_status = 'PENDING', expires_at = :exp,
+                               account_status = 'AWAITING_FIRST_ACCESS', email_delivery_status = :delivery,
+                               approval_required = (role_template = 'ADMIN' OR email IS NULL),
+                               email_code_hash = NULL, email_code_attempts = 0, updated_at = now()
+                         WHERE id = :id""")
+                .param("hash", sha256(token)).param("exp", Timestamp.from(clock.instant().plus(VALIDITY)))
+                .param("delivery", delivery).param("id", id).update();
+        record(actor, id, replacing ? "invite.replaced" : "invite.issued",
+                Map.of("recipient", email == null ? "não definido" : "definido", "email", delivery));
+        String link = link(token);
+        if ("QUEUED".equals(delivery)) {
+            var info = jdbc.sql("""
+                            SELECT i.display_name, o.name FROM team_invites i JOIN organizations o ON o.id = i.organization_id
+                             WHERE i.id = :id""").param("id", id)
+                    .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)}).single();
+            events.publishEvent(new TeamInviteEmailQueued(id, email, info[0], info[1], link));
+        }
+        return link;
+    }
+
+    private String link(String token) {
         String appUrl = webLogin.appUrl();
-        if (appUrl == null || appUrl.isBlank()) throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
-                "Endereço do site não configurado para montar o convite.");
+        if (appUrl == null || appUrl.isBlank()) {
+            throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE, "Endereço do site não configurado.");
+        }
+        // Token no fragmento: não vai ao servidor em requisições, referer ou logs HTTP.
         return java.net.URI.create(appUrl).resolve("/primeiro-acesso/#" + token).toString();
     }
 
-    private void publishEmail(UUID id, String recipient, String name, UUID organizationId, String link) {
-        String company = jdbc.sql("SELECT name FROM organizations WHERE id=:id")
-                .param("id", organizationId).query(String.class).single();
-        events.publishEvent(new TeamInviteEmailQueued(id, recipient, name, company, link));
+    static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void record(Actor actor, UUID id, String action, Map<String, Object> changes) {
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER", actor.clientId(),
+                action, "team_invite", id.toString(), "SUCCESS", null, changes, "api"));
+        event(actor.organizationId(), actor.userId(), id, action, changes);
+    }
+
+    void event(UUID org, UUID actorUser, UUID id, String action, Map<String, Object> details) {
+        jdbc.sql("""
+                        INSERT INTO team_invite_events (id, invite_id, organization_id, actor_user_id, action, origin, details)
+                        VALUES (:e, :i, :org, :actor, :action, 'api', CAST(:d AS jsonb))""")
+                .param("e", Ids.newId()).param("i", id).param("org", org).param("actor", actorUser)
+                .param("action", action).param("d", JSON.writeValueAsString(details)).update();
+    }
+
+    private static String json(List<String> values) {
+        return JSON.writeValueAsString(values);
+    }
+
+    static List<GrantSpec> grantsOf(String json) {
+        return json == null ? List.of() : JSON.readValue(json, new TypeReference<List<GrantSpec>>() { });
+    }
+
+    private InviteView viewOf(Actor actor, UUID id) {
+        return jdbc.sql(SELECT + " WHERE i.organization_id = :org AND i.id = :id").param("org", actor.organizationId())
+                .param("id", id).query(this::view).single();
+    }
+
+    private static InviteView withLink(InviteView v, String link) {
+        return new InviteView(v.id(), v.display_name(), v.email(), v.phone(), v.role_template(), v.custom(), v.clients(),
+                v.branch_id(), v.branch_name(), v.sector(), v.access_version(), v.account_status(), v.invite_status(),
+                v.status_label(), v.expires_at(), v.approval_required(), v.email_delivery_status(), v.completed_at(),
+                v.approved_at(), v.user_id(), link);
+    }
+
+    /** Situação da conta considera o vínculo real (bloqueio depois da ativação) e o convite vencido na leitura. */
+    private static final String SELECT = """
+            SELECT i.id, i.display_name, i.email, i.phone, i.role_template, i.custom, i.clients::text AS clients,
+                   i.branch_id, b.name AS branch_name, i.sector, i.access_version,
+                   CASE WHEN i.account_status = 'ACTIVE' AND m.status = 'DISABLED' THEN 'BLOCKED'
+                        WHEN i.account_status = 'BLOCKED' AND m.status = 'ACTIVE' THEN 'ACTIVE'
+                        ELSE i.account_status END AS account_status,
+                   CASE WHEN i.invite_status IN ('PENDING','IN_PROGRESS') AND i.expires_at <= now() THEN 'EXPIRED'
+                        ELSE i.invite_status END AS invite_status,
+                   i.expires_at, i.approval_required, i.email_delivery_status, i.completed_at, i.approved_at,
+                   i.app_user_id
+              FROM team_invites i
+              JOIN branches b ON b.id = i.branch_id
+              LEFT JOIN memberships m ON m.id = i.membership_id
+            """;
+
+    private InviteView view(ResultSet rs, int n) throws SQLException {
+        String account = rs.getString("account_status");
+        String invite = rs.getString("invite_status");
+        return new InviteView(rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("email"),
+                rs.getString("phone"), rs.getString("role_template"), rs.getBoolean("custom"),
+                JSON.readValue(rs.getString("clients"), new TypeReference<List<String>>() { }),
+                rs.getObject("branch_id", UUID.class), rs.getString("branch_name"), rs.getString("sector"),
+                rs.getInt("access_version"), account, invite, label(account, invite),
+                rs.getTimestamp("expires_at") == null ? null : rs.getTimestamp("expires_at").toInstant(),
+                rs.getBoolean("approval_required"), rs.getString("email_delivery_status"),
+                rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant(),
+                rs.getTimestamp("approved_at") == null ? null : rs.getTimestamp("approved_at").toInstant(),
+                rs.getObject("app_user_id", UUID.class), null);
+    }
+
+    /** Um só rótulo por combinação (conta prevalece; o convite detalha a espera do primeiro acesso). */
+    static String label(String account, String invite) {
+        return switch (account) {
+            case "INCOMPLETE" -> "Cadastro incompleto";
+            case "AWAITING_APPROVAL" -> "Aguardando aprovação";
+            case "ACTIVE" -> "Ativo";
+            case "BLOCKED" -> "Bloqueado";
+            default -> invite == null ? "Convite não emitido" : switch (invite) {
+                case "IN_PROGRESS" -> "Primeiro acesso em andamento";
+                case "EXPIRED" -> "Convite expirado";
+                case "CANCELLED" -> "Convite cancelado";
+                default -> "Aguardando primeiro acesso";
+            };
+        };
+    }
+
+    // ------------------------------------------------------------------ linha travada
+
+    record Row(UUID id, String name, String email, String role, boolean custom, List<String> clients, String grantsJson,
+               UUID branchId, int accessVersion, String accountStatus, String inviteStatus, UUID userId,
+               UUID membershipId) {
+        List<GrantSpec> grants(RoleTemplate template) {
+            if (template.admin()) {
+                return List.of();
+            }
+            if (custom) {
+                return grantsOf(grantsJson);
+            }
+            List<GrantSpec> out = new ArrayList<>();
+            template.grants().forEach(g -> out.add(new GrantSpec(g.resource(), g.action(), g.scope(),
+                    br.com.engenheiro.api.identityaccess.domain.Effect.ALLOW, null, null)));
+            return out;
+        }
+
+        Map<String, Object> summary() {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("profile", role == null ? "INCOMPLETE" : custom ? "CUSTOM:" + role : role);
+            s.put("clients", clients);
+            s.put("branch", String.valueOf(branchId));
+            return s;
+        }
+    }
+
+    Row lock(Actor actor, UUID id) {
+        return jdbc.sql("""
+                        SELECT id, display_name, email, role_template, custom, clients::text, grants::text, branch_id,
+                               access_version, account_status, invite_status, app_user_id, membership_id
+                          FROM team_invites WHERE id = :id AND organization_id = :org FOR UPDATE""")
+                .param("id", id).param("org", actor.organizationId())
+                .query((rs, n) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                        rs.getString(4), rs.getBoolean(5),
+                        JSON.readValue(rs.getString(6), new TypeReference<List<String>>() { }), rs.getString(7),
+                        rs.getObject(8, UUID.class), rs.getInt(9), rs.getString(10), rs.getString(11),
+                        rs.getObject(12, UUID.class), rs.getObject(13, UUID.class)))
+                .optional().orElseThrow(ApiException::notFound);
     }
 }

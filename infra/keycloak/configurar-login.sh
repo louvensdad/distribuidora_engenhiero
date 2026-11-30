@@ -112,6 +112,13 @@ for u in $($K get users $R -l 100000 --fields username --format csv --noquotes);
 done
 echo "papel padrão: manage-account-links (vincular a própria conta Google)"
 
+# Minha conta → "Trocar e-mail" (ADR-039): ação UPDATE_EMAIL com verificação forçada SÓ nela — o e-mail muda depois
+# que a pessoa abre o link enviado ao novo endereço. O verifyEmail do realm fica como está (ligá-lo cobraria
+# verificação no login de contas antigas sem e-mail). Sem SMTP configurado o link não sai e o e-mail não muda.
+$K update authentication/required-actions/UPDATE_EMAIL $R -s enabled=true >/dev/null
+$K update authentication/required-actions/UPDATE_EMAIL/config $R -b '{"config":{"verifyEmail":"true"}}' >/dev/null
+echo "troca de e-mail em Minha conta: confirmada por link no novo endereço"
+
 # Páginas de recusa/erro do IdP ("Convite necessário", conta bloqueada) com "Voltar ao aplicativo" no site: endereço
 # base do client do site = origem do seu redirect. Nos apps, fechar a aba volta ao app com a mensagem.
 WID=$($K get clients $R -q clientId=engenheiro-web --fields id --format csv --noquotes)

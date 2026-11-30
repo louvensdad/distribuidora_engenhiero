@@ -43,12 +43,17 @@ public class UsersController {
         this.authz = authz;
     }
 
+    /** clients e last_login_at só na lista da equipe (ADR-039); nas demais respostas vêm nulos. */
     public record UserView(UUID id, String display_name, String status, String sector, String role_template,
-                           boolean admin, String branch, long version) {
+                           boolean admin, String branch, long version, List<String> clients, Instant last_login_at) {
         static UserView of(MembershipRow m) {
+            return of(m, null, null);
+        }
+
+        static UserView of(MembershipRow m, List<String> clients, Instant lastLogin) {
             String status = "ACTIVE".equals(m.userStatus()) ? m.status() : m.userStatus();
             return new UserView(m.userId(), m.displayName(), status, m.sector().name(), m.roleTemplate(),
-                    m.admin(), m.branchName(), m.version());
+                    m.admin(), m.branchName(), m.version(), clients, lastLogin);
         }
     }
 
@@ -74,7 +79,10 @@ public class UsersController {
 
     @GetMapping("/users")
     public Page<UserView> list(Actor actor) {
-        return new Page<>(service.listUsers(actor).stream().map(UserView::of).toList(), null);
+        var rows = service.listUsers(actor);
+        Map<UUID, Instant> last = service.lastLogins(actor.organizationId());
+        return new Page<>(rows.stream().map(m -> UserView.of(m, service.clientsOf(m.membershipId()).stream().sorted()
+                .toList(), last.get(m.userId()))).toList(), null);
     }
 
     @GetMapping("/users/{id}/access-policy")

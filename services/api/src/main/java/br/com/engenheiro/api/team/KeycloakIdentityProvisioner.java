@@ -114,43 +114,61 @@ public class KeycloakIdentityProvisioner implements IdentityProvisioner, FirstAc
     }
 
     @Override
-    public Registration register(String email, String displayName, String inviteId, String password) {
-        if (!configured()) throw new Unavailable("provedor de identidade não configurado");
-        String tok = token();
-        String safeName = idpName(displayName, email);
-        String[] parts = safeName.split(" ", 2);
-        Map<String, Object> body = Map.of("username", email, "email", email, "emailVerified", false,
-                "firstName", parts[0], "lastName", parts.length > 1 ? parts[1] : parts[0], "enabled", true,
-                "attributes", Map.of("engenheiro_team_invite_id", List.of(inviteId)),
-                "credentials", List.of(Map.of("type", "password", "value", password, "temporary", false)));
-        HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users"))
-                .header("Authorization", "Bearer " + tok).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
-        if (response.statusCode() == 201) {
-            String location = response.headers().firstValue("Location").orElseThrow(() -> new Unavailable("provedor não retornou a identidade"));
-            return new Registration(issuer, location.substring(location.lastIndexOf('/') + 1), false);
+    public java.util.Optional<String> emailOf(String subject) {
+        HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users/" + enc(subject)))
+                .header("Authorization", "Bearer " + token()).GET());
+        if (r.statusCode() == 404) {
+            return java.util.Optional.empty();
         }
-        if (response.statusCode() == 409) {
-            HttpResponse<String> found = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users?exact=true&briefRepresentation=false&email=" + enc(email)))
-                    .header("Authorization", "Bearer " + tok).GET());
-            for (JsonNode user : JSON.readTree(found.body())) {
-                JsonNode refs = user.path("attributes").path("engenheiro_team_invite_id");
-                if (refs.isArray() && refs.size() > 0 && inviteId.equals(refs.get(0).asString()))
-                    return new Registration(issuer, user.path("id").asString(), false);
-            }
-            return new Registration(issuer, "", true);
+        if (r.statusCode() != 200) {
+            throw new Unavailable("provedor respondeu " + r.statusCode());
         }
-        throw new Unavailable("provedor de identidade respondeu " + response.statusCode());
+        String email = JSON.readTree(r.body()).path("email").asString("");
+        return email.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(email);
     }
 
     @Override
-    public void sendVerification(String subject) {
+    public Created create(String email, String displayName, String inviteId, String password,
+                          boolean requireSecondFactor) {
         String tok = token();
-        HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users/" + enc(subject)
-                        + "/execute-actions-email?lifespan=604800"))
+        String[] parts = idpName(displayName, email).split(" ", 2);
+        Map<String, Object> body = Map.of("username", email, "email", email, "emailVerified", true,
+                "requiredActions", requireSecondFactor ? List.of("CONFIGURE_TOTP") : List.of(),
+                "firstName", parts[0], "lastName", parts.length > 1 ? parts[1] : parts[0], "enabled", true,
+                "attributes", Map.of("engenheiro_team_invite_id", List.of(inviteId)),
+                "credentials", List.of(Map.of("type", "password", "value", password, "temporary", false)));
+        HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users"))
                 .header("Authorization", "Bearer " + tok).header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString("[\"VERIFY_EMAIL\"]")));
-        if (response.statusCode() / 100 != 2) throw new Unavailable("envio de verificação de e-mail não configurado ou indisponível");
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
+        if (r.statusCode() == 201) {
+            String loc = r.headers().firstValue("Location").orElseThrow(() -> new Unavailable("sem Location"));
+            return new Created(issuer, loc.substring(loc.lastIndexOf('/') + 1));
+        }
+        if (r.statusCode() == 400 && r.body().contains("invalidPassword")) {
+            throw new PasswordRejected();
+        }
+        if (r.statusCode() == 409) {
+            // Já existe: só retoma se foi criada para ESTE convite (tentativa anterior sem resposta).
+            HttpResponse<String> f = send(HttpRequest.newBuilder(URI.create(adminBase()
+                    + "/users?exact=true&briefRepresentation=false&email=" + enc(email)))
+                    .header("Authorization", "Bearer " + tok).GET());
+            for (JsonNode u : JSON.readTree(f.body())) {
+                JsonNode ref = u.path("attributes").path("engenheiro_team_invite_id");
+                if (ref.isArray() && ref.size() > 0 && inviteId.equals(ref.get(0).asString())) {
+                    String id = u.path("id").asString();
+                    HttpResponse<String> reset = send(HttpRequest.newBuilder(URI.create(adminBase() + "/users/" + id + "/reset-password"))
+                            .header("Authorization", "Bearer " + tok).header("Content-Type", "application/json")
+                            .PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(
+                                    Map.of("type", "password", "value", password, "temporary", false)))));
+                    if (reset.statusCode() == 400) {
+                        throw new PasswordRejected();
+                    }
+                    return new Created(issuer, id);
+                }
+            }
+            throw new UsernameTaken();
+        }
+        throw new Unavailable("provedor respondeu " + r.statusCode() + reason(r.body()));
     }
 
     /**

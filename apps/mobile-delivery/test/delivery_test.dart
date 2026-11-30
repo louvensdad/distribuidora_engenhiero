@@ -19,6 +19,9 @@ class _Auth implements Authenticator {
   Future<TokenSet> linkProvider(String provider) => login();
 
   @override
+  Future<TokenSet> runAction(String kcAction) => linkProvider(kcAction);
+
+  @override
   Future<TokenSet> refresh(String refreshToken) async => throw RefreshRejected();
   @override
   Future<void> endSession(String? idToken) async {}

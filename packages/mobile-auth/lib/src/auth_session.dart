@@ -36,6 +36,9 @@ class AuthSession {
   /// Vincula a conta social à pessoa já conectada; os tokens novos substituem os atuais (mesmo usuário interno).
   Future<void> linkProvider(String provider) async => _apply(await authenticator.linkProvider(provider));
 
+  /// Ação de segurança no provedor (senha, verificação em 2 etapas, e-mail); tokens novos substituem os atuais.
+  Future<void> runAction(String kcAction) async => _apply(await authenticator.runAction(kcAction));
+
   /// Token para a próxima chamada. Renova antes de expirar ou quando o servidor respondeu 401.
   Future<String?> accessToken({bool forceRefresh = false}) async {
     final t = _tokens;

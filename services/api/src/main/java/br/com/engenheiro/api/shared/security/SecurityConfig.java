@@ -47,7 +47,8 @@ public class SecurityConfig {
     /** CSRF obrigatório em mutações sem bearer (isto é, autenticadas por cookie de sessão). */
     static final RequestMatcher CSRF_REQUIRED = (HttpServletRequest r) -> !SAFE_METHODS.contains(r.getMethod())
             && !hasBearer(r) && !r.getRequestURI().startsWith("/webhooks/")
-            && !r.getRequestURI().startsWith("/api/v1/public/team-invites/");
+            && !(r.getRequestURI().startsWith("/api/v1/public/team-invites/")
+                 && !r.getRequestURI().endsWith("/complete-existing"));
 
     static boolean hasBearer(HttpServletRequest r) {
         String h = r.getHeader("Authorization");
@@ -65,9 +66,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/bff/session", "/api/v1/login-options").permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/public/team-invites/inspect").permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/public/team-invites/start").permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/public/team-invites/complete").authenticated()
+                        // Primeiro acesso (ADR-039): página pública; o token do convite é a credencial de cada passo.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,
+                                "/api/v1/public/team-invites/complete-existing").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/public/team-invites/*").permitAll()
                         // Avisos de provedores: sem sessão/token; a autorização é a assinatura conferida no serviço.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/webhooks/payments/*").permitAll()
                         .requestMatchers("/api/**").authenticated()
@@ -101,9 +103,14 @@ public class SecurityConfig {
                     .authorizationEndpoint(ep -> ep.authorizationRequestResolver(new SocialLoginRequests(pkce)))
                     .successHandler((req, res, auth) -> res.sendRedirect(web.appUrl()
                             + (SocialLoginRequests.linking(req)
-                            ? "minha-conta?vinculo=" + SocialLoginRequests.linkOutcome(req) : "")))
+                            ? "minha-conta?vinculo=" + SocialLoginRequests.linkOutcome(req)
+                            : SocialLoginRequests.action(req) != null
+                            ? "minha-conta?acao=" + SocialLoginRequests.action(req) + "&resultado="
+                              + SocialLoginRequests.actionOutcome(req) : "")))
                     .failureHandler((req, res, ex) -> res.sendRedirect(web.appUrl()
-                            + (SocialLoginRequests.linking(req) ? "minha-conta?vinculo=" : "?login=")
+                            + (SocialLoginRequests.linking(req) ? "minha-conta?vinculo="
+                               : SocialLoginRequests.action(req) != null ? "minha-conta?acao=" + SocialLoginRequests.action(req) + "&resultado="
+                               : "?login=")
                             + SocialLoginRequests.outcome(ex))));
             http.logout(l -> l
                     .logoutUrl("/bff/logout")

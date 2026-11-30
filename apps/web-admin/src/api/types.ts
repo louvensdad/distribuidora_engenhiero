@@ -58,6 +58,29 @@ export interface UserView {
   admin: boolean;
   branch: string;
   version: number;
+  /** Só na lista da equipe (ADR-039). */
+  clients?: string[] | null;
+  last_login_at?: string | null;
+}
+
+/** Pré-cadastro/convite (ADR-039). link só volta na emissão ou substituição. */
+export interface TeamInvite {
+  id: string; display_name: string; email: string | null; phone: string | null; role_template: string | null;
+  custom: boolean; clients: string[]; branch_id: string; branch_name: string; sector: string | null;
+  access_version: number;
+  account_status: "INCOMPLETE" | "AWAITING_FIRST_ACCESS" | "AWAITING_APPROVAL" | "ACTIVE" | "BLOCKED";
+  invite_status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "EXPIRED" | "CANCELLED" | null;
+  status_label: string; expires_at: string | null; approval_required: boolean;
+  email_delivery_status: "NOT_REQUESTED" | "NOT_CONFIGURED" | "QUEUED" | "SENT" | "FAILED";
+  completed_at: string | null; approved_at: string | null; user_id: string | null; link: string | null;
+}
+
+export interface InviteGrant { resource: string; action: string; scope: Scope; effect: "ALLOW" | "DENY" }
+
+export interface TeamInviteDetail {
+  invite: TeamInvite; grants: InviteGrant[]; confirmed_name: string | null; confirmed_email: string | null;
+  confirmed_phone: string | null; email_verified: boolean;
+  history: { at: string; action: string; actor_name: string | null; details: Record<string, unknown> }[];
 }
 
 export interface Grant {

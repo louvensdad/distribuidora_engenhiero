@@ -27,6 +27,9 @@ abstract interface class Authenticator {
 
   /// Vincula a conta [provider] ao usuário JÁ autenticado (ação idp_link do IdP, no navegador do sistema).
   Future<TokenSet> linkProvider(String provider);
+
+  /// Ação de segurança do próprio provedor (UPDATE_PASSWORD, CONFIGURE_TOTP, UPDATE_EMAIL), já autenticado.
+  Future<TokenSet> runAction(String kcAction);
   Future<TokenSet> refresh(String refreshToken);
   Future<void> endSession(String? idToken);
 }
@@ -44,9 +47,12 @@ class AppAuthAuthenticator implements Authenticator {
       );
 
   @override
-  Future<TokenSet> linkProvider(String provider) async {
+  Future<TokenSet> linkProvider(String provider) => runAction('idp_link:$provider');
+
+  @override
+  Future<TokenSet> runAction(String kcAction) async {
     // Sem prompt=login: reaproveita a sessão do navegador; se ela venceu, o IdP pede usuário e senha antes.
-    final (tokens, extra) = await _authorizeWithExtra(prompt: null, extra: {'kc_action': 'idp_link:$provider'});
+    final (tokens, extra) = await _authorizeWithExtra(prompt: null, extra: {'kc_action': kcAction});
     final status = extra?['kc_action_status']?.toString();
     if (status == 'cancelled') throw LoginCancelled();
     if (status != null && status != 'success') throw LinkFailed();
