@@ -4,7 +4,8 @@
 Mesmos critérios do e2e local (infra/local/e2e_convites.py): pré-cadastro sem acesso, convite direcionado com e-mail,
 destinatário errado recusado, link usado, login real no app com a senha nova, novo patrão sem destinatário com aprovação
 e 2ª etapa obrigatória, conclusões simultâneas (uma conta só), conta existente sem duplicar, token fora da auditoria e
-"Esqueci a senha". O e-mail da homologação vai para o Mailpit do compose (127.0.0.1:8026): CAPTURADO, não entregue —
+"Esqueci a senha". O e-mail da homologação vai para o Mailpit do compose (sem porta publicada, lido por docker exec):
+CAPTURADO, não entregue —
 prova o envio ao SMTP, não a entrega real (essa depende do SMTP de produção). Nada de senha, token ou código é
 impresso. Remove do Keycloak da homologação as contas de teste (@convite.teste) ao fim.
 Uso: python3 -I infra/homologacao/convites.py
@@ -20,13 +21,12 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sessao  # noqa: E402
 from sessao import ENV, LOGIN, SITE, browser, call, cookie, form_action, totp  # noqa: E402
 
-MAIL = "http://127.0.0.1:8026/api/v1"
+MAIL_C = "engenheiro-homolog-mailpit-1"
 SUF = secrets.token_hex(3)
 SENHA_NOVA = "Convite-" + secrets.token_urlsafe(12)
 KC_C, PG_C = "engenheiro-homolog-keycloak-1", "engenheiro-homolog-postgres-1"
@@ -54,17 +54,23 @@ def psql(sql):
                           capture_output=True, text=True).stdout
 
 
+def mail(path):
+    out = subprocess.run(["docker", "exec", MAIL_C, "wget", "-qO-", "http://localhost:8025/api/v1" + path],
+                         capture_output=True, text=True).stdout
+    return json.loads(out)
+
+
 def mail_text(to, prefix):
     for _ in range(30):
-        for m in json.loads(urllib.request.urlopen(MAIL + "/messages?limit=100").read())["messages"]:
+        for m in mail("/messages?limit=100")["messages"]:
             if any(t["Address"] == to for t in m["To"]) and m["Subject"].startswith(prefix):
-                return json.loads(urllib.request.urlopen(MAIL + "/message/" + m["ID"]).read())["Text"]
+                return mail("/message/" + m["ID"])["Text"]
         time.sleep(1)
     return None
 
 
 def mail_count(to):
-    msgs = json.loads(urllib.request.urlopen(MAIL + "/messages?limit=300").read())["messages"]
+    msgs = mail("/messages?limit=300")["messages"]
     return sum(1 for m in msgs if any(t["Address"] == to for t in m["To"]))
 
 

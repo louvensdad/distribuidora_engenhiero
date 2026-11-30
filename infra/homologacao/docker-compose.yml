@@ -81,13 +81,11 @@ services:
       postgres: {condition: service_healthy}
     networks: [interna]
 
-  # Caixa de e-mail de teste: recebe tudo o que API e Keycloak enviam e não entrega a ninguém. Tela só no computador
-  # (http://127.0.0.1:8026), para ler o código e os links durante a validação.
+  # Caixa de e-mail de teste: recebe tudo o que API e Keycloak enviam e não entrega a ninguém. Sem porta publicada (só a
+  # borda publica); ler com: docker exec engenheiro-homolog-mailpit-1 wget -qO- http://localhost:8025/api/v1/messages
   mailpit:
     restart: unless-stopped
     image: axllent/mailpit:v1.21.8
-    ports:
-      - "127.0.0.1:8026:8025"
     networks: [interna]
 
   site:

@@ -15,7 +15,7 @@ case "$AMB" in
     SERVER=http://localhost:8080
     ADM_PASS=$(grep -E '^KC_ADMIN_PASSWORD=' "${ENGENHEIRO_ENV_FILE:-$D/.env}" | cut -d= -f2-)
     if [ -f "$D/smtp.env" ]; then set -a; . "$D/smtp.env"; set +a
-    elif [ "$AMB" = homologacao ]; then  # Mailpit do compose da homologação: captura, não entrega (tela em 127.0.0.1:8026)
+    elif [ "$AMB" = homologacao ]; then  # Mailpit do compose da homologação: captura, não entrega (sem porta publicada; ler por docker exec)
       SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_FROM=nao-responda@homologacao.invalid SMTP_USER="" SMTP_PASSWORD="" SMTP_STARTTLS=false
     else echo "E-mail do provedor de login: NÃO CONFIGURADO (sem $D/smtp.env)"; exit 0; fi ;;
   *) echo "ambiente: local, homologacao ou producao" >&2; exit 2 ;;
