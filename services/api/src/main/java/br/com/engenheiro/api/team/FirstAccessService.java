@@ -34,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class FirstAccessService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(FirstAccessService.class);
     static final Duration CODE_VALIDITY = Duration.ofMinutes(15);
     static final int MAX_ATTEMPTS = 5;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -76,12 +77,17 @@ public class FirstAccessService {
 
     @Transactional
     public Landing inspect(String token) {
+        // Só consulta: nunca consome nem altera o convite (abrir, atualizar e voltar ao link continuam valendo).
         Optional<Inv> found = find(token, false);
         if (found.isEmpty()) {
-            return new Landing("UNAVAILABLE", null, null, null, false, false, null, null);
+            String status = retired(token) ? "REPLACED" : "UNAVAILABLE";
+            LOG.info("convite.consulta resultado={} token={}", status, InviteTokens.shape(token));
+            return new Landing(status, null, null, null, false, false, null, null);
         }
         Inv i = found.get();
         String closed = closedStatus(i);
+        LOG.info("convite.consulta resultado={} token={} convite={}", closed == null ? "VALIDO" : closed,
+                InviteTokens.shape(token), i.id);
         if (closed != null) {
             return new Landing(closed, null, null, null, false, false, null, null);
         }
@@ -298,8 +304,15 @@ public class FirstAccessService {
                int codeAttempts, boolean emailVerified, boolean started, String idpSubject) {
     }
 
-    private Optional<Inv> find(String token, boolean lock) {
-        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+    private boolean retired(String token) {
+        String t = InviteTokens.canonical(token);
+        return t != null && jdbc.sql("SELECT count(*) FROM team_invite_retired_tokens WHERE token_hash = :h")
+                .param("h", TeamInviteService.sha256(t)).query(Integer.class).single() > 0;
+    }
+
+    private Optional<Inv> find(String raw, boolean lock) {
+        String token = InviteTokens.canonical(raw);
+        if (token == null) {
             return Optional.empty();
         }
         return jdbc.sql("""
@@ -326,7 +339,9 @@ public class FirstAccessService {
 
     /** Convite utilizável, travado para esta transação; qualquer outro estado vira mensagem clara. */
     private Inv open(String token) {
-        Inv i = find(token, true).orElseThrow(() -> new ApiException(ErrorCode.INVALID_TRANSITION, "Convite indisponível."));
+        Inv i = find(token, true).orElseThrow(() -> new ApiException(ErrorCode.INVALID_TRANSITION, retired(token)
+                ? "Este link foi substituído por um convite mais novo. Use o último link enviado pelo patrão."
+                : "Convite indisponível."));
         String closed = closedStatus(i);
         if (closed != null) {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, switch (closed) {

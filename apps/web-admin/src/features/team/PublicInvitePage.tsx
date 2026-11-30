@@ -6,7 +6,7 @@ import { ErrorState, LoadingState } from "../../components/States";
 import { rememberReturn } from "../../session/returnPath";
 
 type Landing = {
-  status: "READY" | "IN_PROGRESS" | "EXPIRED" | "CANCELLED" | "USED" | "UNAVAILABLE";
+  status: "READY" | "IN_PROGRESS" | "EXPIRED" | "CANCELLED" | "USED" | "REPLACED" | "UNAVAILABLE";
   organization_name: string | null; prepared_name: string | null; step: "DATA" | "VERIFY" | "PASSWORD" | null;
   recipient_defined: boolean; email_service: boolean; confirmed_name: string | null; confirmed_phone: string | null;
 };
@@ -26,8 +26,24 @@ const NAMES: Record<string, string> = { WELCOME: "Boas-vindas", DATA: "Seus dado
  * Primeiro acesso pelo link do convite (ADR-039). O token fica só no fragmento (#) e vai no corpo das chamadas — nunca
  * em URL de requisição, log ou análise. A senha fica só na memória desta página até a conclusão.
  */
+/**
+ * Token do fragmento sem o que não pertence a ele (espaços, invisíveis, pontuação colada no fim, %XX). O servidor faz a
+ * mesma limpeza e continua validando o token inteiro; aqui é só para não mandar lixo.
+ */
+export function tokenFromHash(hash: string): string {
+  let t = hash.replace(/^#/, "");
+  try { t = decodeURIComponent(t); } catch { /* fica como veio */ }
+  return t.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[.,;:!?)\]}>"'»”’]+$/, "");
+}
+
 export function PublicInvitePage() {
-  const token = window.location.hash.slice(1);
+  // Colar outro link na mesma aba só troca o fragmento (a página não recarrega): acompanha a troca.
+  const [token, setToken] = useState(() => tokenFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => { setToken(tokenFromHash(window.location.hash)); setLanding(null); setStep("WELCOME"); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [landing, setLanding] = useState<Landing | null>(null);
   const [step, setStep] = useState<Step>("WELCOME");
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -75,7 +91,8 @@ export function PublicInvitePage() {
           <Closed title="Este convite já foi utilizado. Entre com sua conta." login />}
         {landing?.status === "EXPIRED" && <Closed title="Convite expirado" text="Peça um novo convite ao patrão. O link anterior não vale mais." />}
         {landing?.status === "CANCELLED" && <Closed title="Convite cancelado" text="Peça um novo convite ao patrão." />}
-        {landing?.status === "UNAVAILABLE" && <Closed title="Convite indisponível" text="Confira se o link está completo ou peça um novo convite ao patrão." />}
+        {landing?.status === "REPLACED" && <Closed title="Este link foi substituído" text="O patrão gerou um convite mais novo. Use o último link que ele enviou." />}
+        {landing?.status === "UNAVAILABLE" && <Closed title="Convite indisponível" text="O link não foi reconhecido: ele pode ter sido cortado ao copiar ou compartilhar. Peça ao patrão para enviar de novo pelo botão “Copiar link” ou “Compartilhar”." />}
 
         {landing && (landing.status === "READY" || landing.status === "IN_PROGRESS") && <>
           {index >= 0 && <p className="muted small" aria-live="polite">Etapa {index + 1} de {STEPS.length} · {NAMES[step]}</p>}

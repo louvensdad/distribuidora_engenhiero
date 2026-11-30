@@ -24,7 +24,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -386,7 +385,12 @@ public class TeamInviteService {
     private String issueToken(Actor actor, UUID id, boolean replacing) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String token = InviteTokens.encode(bytes);
+        // O link anterior deixa de valer; guarda só o hash para a página dizer "link substituído".
+        jdbc.sql("""
+                        INSERT INTO team_invite_retired_tokens (token_hash, invite_id)
+                        SELECT token_hash, id FROM team_invites WHERE id = :id AND token_hash IS NOT NULL
+                        ON CONFLICT DO NOTHING""").param("id", id).update();
         String email = jdbc.sql("SELECT email FROM team_invites WHERE id = :id").param("id", id)
                 .query(String.class).optional().orElse(null);
         String delivery = email == null ? "NOT_REQUESTED" : emailSender.configured() ? "QUEUED" : "NOT_CONFIGURED";

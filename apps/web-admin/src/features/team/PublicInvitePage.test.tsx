@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { PublicInvitePage } from "./PublicInvitePage";
+import { PublicInvitePage, tokenFromHash } from "./PublicInvitePage";
 import { mockFetch } from "../../test/fixtures";
 
 const T = "x".repeat(43);
@@ -96,5 +96,37 @@ describe("primeiro acesso (ADR-039)", () => {
     expect(await screen.findByRole("heading", { name: "Você já tem uma conta" })).toBeInTheDocument();
     await u.click(screen.getByRole("link", { name: "Entrar com minha conta" }));
     expect(sessionStorage.getItem("engenheiro:voltar")).toBe("/primeiro-acesso/#" + T);
+  });
+
+  it("limpa o que apps de mensagem colam no link, sem mexer no token", () => {
+    expect(tokenFromHash("#" + T)).toBe(T);
+    expect(tokenFromHash("#" + T + ".")).toBe(T);
+    expect(tokenFromHash("#" + T + ")")).toBe(T);
+    expect(tokenFromHash("#%20" + T + "%20")).toBe(T);
+    expect(tokenFromHash("#" + T + "\u200b")).toBe(T);
+    expect(tokenFromHash("#abc-def_ghi")).toBe("abc-def_ghi");
+  });
+
+  it("link substituído tem mensagem própria; colar outro link na mesma aba confere o novo", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + "a".repeat(52));
+    const calls = mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": { body: { status: "REPLACED" } } });
+    render(<PublicInvitePage />);
+    expect(await screen.findByText("Este link foi substituído")).toBeInTheDocument();
+    mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": landing() });
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + "b".repeat(52));
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Boas-vindas à Distribuidora Engenheiro" })).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith("/inspect"))).toHaveLength(1);
+  });
+
+  it("falha de rede não vira “convite indisponível”", async () => {
+    window.history.replaceState({}, "", "/primeiro-acesso/#" + T);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/bff/session") return new Response(JSON.stringify(session.body), { status: 200 });
+      throw new TypeError("Failed to fetch");
+    }));
+    render(<PublicInvitePage />);
+    expect(await screen.findByRole("button", { name: /Tentar novamente/i })).toBeInTheDocument();
+    expect(screen.queryByText("Convite indisponível")).not.toBeInTheDocument();
   });
 });

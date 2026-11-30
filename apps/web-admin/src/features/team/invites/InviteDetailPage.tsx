@@ -69,6 +69,9 @@ export function InviteDetailPage() {
           try { await navigator.clipboard.writeText(link); setNotice({ ok: true, text: "Link copiado." }); }
           catch { window.prompt("Copie o link do convite", link); }
         }}>Copiar link</button>
+        {typeof navigator.share === "function" && <button type="button" className="btn btn-small" onClick={() => {
+          void navigator.share({ title: "Convite — Distribuidora Engenheiro", url: link }).catch(() => { /* cancelado */ });
+        }}>Compartilhar</button>}
         <p className="muted small">{DELIVERY[i.email_delivery_status]} Não há envio por WhatsApp ou SMS.</p>
       </section>}
 

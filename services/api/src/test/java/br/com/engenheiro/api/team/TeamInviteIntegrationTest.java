@@ -159,13 +159,59 @@ class TeamInviteIntegrationTest {
     }
 
     @Test
+    void linkSoComLetrasEDigitosSobreviveACopiaEAbrirNaoConsome() {
+        String mail = email();
+        JsonNode inv = invite(patrao, Map.of("display_name", "Link Robusto", "email", mail, "role_template", "BALCAO"));
+        String t = token(inv);
+        // Causa do "Convite indisponível" em produção (30/11/2026): token base64url com "-"/"_" alterado no caminho.
+        assertThat(t).matches("[a-z2-7]{52}");
+        // Abrir, atualizar e voltar ao link várias vezes antes de concluir: continua válido e nada muda no banco.
+        for (int n = 0; n < 5; n++) {
+            assertThat(pub("inspect", Map.of("token", t)).json().path("status").asString()).isEqualTo("READY");
+        }
+        assertThat(jdbc.sql("SELECT invite_status || '/' || (started_at IS NULL) FROM team_invites WHERE id = :id")
+                .param("id", UUID.fromString(inv.path("id").asString())).query(String.class).single())
+                .isEqualTo("PENDING/true");
+        // O que aplicativos de mensagem costumam colar no link: espaço, ponto final, maiúsculas, %XX, invisíveis.
+        for (String variant : List.of(" " + t + " ", t + ".", t + ")", t.toUpperCase(), "%20" + t, t + "\u200b",
+                "#" + t)) {
+            assertThat(pub("inspect", Map.of("token", variant)).json().path("status").asString()).as(variant)
+                    .isEqualTo("READY");
+        }
+        // Token alterado de verdade continua recusado (validação mantida).
+        String altered = (t.charAt(0) == 'a' ? "b" : "a") + t.substring(1);
+        assertThat(pub("inspect", Map.of("token", altered)).json().path("status").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(pub("inspect", Map.of("token", t.substring(0, 40))).json().path("status").asString())
+                .isEqualTo("UNAVAILABLE");
+        // Conclui uma vez; depois o link não serve mais.
+        assertThat(firstAccess(t, "Link Robusto", mail).json().path("status").asString()).isEqualTo("ACTIVE");
+        assertThat(pub("inspect", Map.of("token", t)).json().path("status").asString()).isEqualTo("USED");
+        assertThat(pub("complete", Map.of("token", t, "password", "Senha-Forte-123", "password_confirmation",
+                "Senha-Forte-123")).status()).isEqualTo(409);
+    }
+
+    @Test
+    void linkNoFormatoAnteriorContinuaValendo() {
+        String mail = email();
+        JsonNode inv = invite(patrao, Map.of("display_name", "Link Antigo", "email", mail, "role_template", "BALCAO"));
+        String legacy = "Ab-_" + "x".repeat(39);   // 43 caracteres base64url, como os emitidos até 30/11/2026
+        jdbc.sql("UPDATE team_invites SET token_hash = sha256(convert_to(:t, 'UTF8')) WHERE id = :id")
+                .param("t", legacy).param("id", UUID.fromString(inv.path("id").asString())).update();
+        assertThat(pub("inspect", Map.of("token", legacy)).json().path("status").asString()).isEqualTo("READY");
+        assertThat(firstAccess(legacy, "Link Antigo", mail).json().path("status").asString()).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void reenvioInvalidaOAnteriorETokenNuncaFicaEmTextoAberto() {
         JsonNode inv = invite(patrao, Map.of("display_name", "Reenvio", "email", email(), "role_template", "BALCAO"));
         String old = token(inv);
         Api.Res again = api.post("/api/v1/team/invites/" + inv.path("id").asString() + "/issue", patrao.token(), Map.of(), null);
         String fresh = token(again.json());
         assertThat(fresh).isNotEqualTo(old);
-        assertThat(pub("inspect", Map.of("token", old)).json().path("status").asString()).isEqualTo("UNAVAILABLE");
+        // Link antigo: mensagem própria ("substituído"), não "indisponível"; e não serve para continuar.
+        assertThat(pub("inspect", Map.of("token", old)).json().path("status").asString()).isEqualTo("REPLACED");
+        assertThat(pub("data", Map.of("token", old, "name", "x", "email", email(), "privacy_accepted", true)).json()
+                .path("detail").asString()).contains("substituído");
         assertThat(pub("inspect", Map.of("token", fresh)).json().path("status").asString()).isEqualTo("READY");
         String everything = jdbc.sql("SELECT coalesce(string_agg(changes::text, ' '), '') FROM audit_events WHERE organization_id = :o")
                 .param("o", org.id()).query(String.class).single()
