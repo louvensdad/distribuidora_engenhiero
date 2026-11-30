@@ -222,7 +222,13 @@ public class TeamInviteService {
             throw new ApiException(ErrorCode.INTEGRATION_UNAVAILABLE,
                     "Não foi possível configurar a conta ou o envio de verificação. Tente novamente.");
         }
-        if (registration.existing()) return new StartResult("EXISTING_ACCOUNT_LOGIN_REQUIRED");
+        if (registration.existing()) {
+            jdbc.sql("UPDATE team_invites SET email=COALESCE(email,:email),account_status='AWAITING_APPROVAL',invite_status='IN_PROGRESS',updated_at=now() WHERE id=:id")
+                    .param("email", normalized).param("id", row[0]).update();
+            jdbc.sql("INSERT INTO team_invite_events(id,invite_id,organization_id,actor_user_id,action,origin,details) SELECT :id,:invite,organization_id,NULL,'first_access.started','api',jsonb_build_object('provider','existing_account') FROM team_invites WHERE id=:invite")
+                    .param("id", Ids.newId()).param("invite", row[0]).update();
+            return new StartResult("EXISTING_ACCOUNT_LOGIN_REQUIRED");
+        }
         if (expected == null) jdbc.sql("UPDATE team_invites SET email=:email,account_status='AWAITING_APPROVAL',updated_at=now() WHERE id=:id")
                 .param("email", normalized).param("id", row[0]).update();
         jdbc.sql("UPDATE team_invites SET invite_status='IN_PROGRESS',idp_issuer=:issuer,idp_subject=:subject,updated_at=now() WHERE id=:id")
@@ -283,9 +289,19 @@ public class TeamInviteService {
                     """).param("id", membership).param("user", user).param("org", row[1]).param("branch", row[2])
                     .param("sector", row[7]).param("role", row[6]).param("admin", "ADMIN".equals(row[6]))
                     .param("status", pending ? "DISABLED" : "ACTIVE").param("by", row[3]).update();
-            String clients = "ADMIN".equals(row[6]) ? "[\"engenheiro-web\",\"engenheiro-gestao\"]" : "[]";
+            RoleTemplate template = RoleTemplate.valueOf((String) row[6]);
+            String clients = "[" + template.clients().stream().sorted().map(c -> "\"" + c + "\"")
+                    .reduce((a,b) -> a + "," + b).orElse("") + "]";
             jdbc.sql("INSERT INTO membership_clients(membership_id,client_id) SELECT :m, jsonb_array_elements_text(CAST(:c AS jsonb))")
                     .param("m", membership).param("c", clients).update();
+            for (RoleTemplate.TemplateGrant grant : template.grants()) {
+                jdbc.sql("INSERT INTO permission_grants(id,membership_id,resource,action,scope,effect,created_by) VALUES(:id,:m,:r,:a,:s,'ALLOW',:by)")
+                        .param("id", Ids.newId()).param("m", membership).param("r", grant.resource()).param("a", grant.action())
+                        .param("s", grant.scope().name()).param("by", row[3]).update();
+            }
+            UUID membershipForPolicy = membership;
+            template.fields().forEach((field, effect) -> jdbc.sql("INSERT INTO field_policies(id,membership_id,field_class,effect,created_by) VALUES(:id,:m,:field,:effect,:by)")
+                    .param("id", Ids.newId()).param("m", membershipForPolicy).param("field", field.key()).param("effect", effect.name()).param("by", row[3]).update());
         }
         UUID finalMembership = membership;
         jdbc.sql("""
@@ -305,13 +321,29 @@ public class TeamInviteService {
         authz.requireAdmin(actor, "team.invite");
         jdbc.sql("SELECT id FROM memberships WHERE organization_id=:org AND is_admin ORDER BY id FOR UPDATE")
                 .param("org", actor.organizationId()).query(UUID.class).list();
-        var r = jdbc.sql("SELECT app_user_id,membership_id,account_status FROM team_invites WHERE id=:id AND organization_id=:org FOR UPDATE")
-                .param("id", inviteId).param("org", actor.organizationId()).query((rs,n) -> new Object[]{rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3)})
+        var r = jdbc.sql("SELECT app_user_id,membership_id,account_status,role_template,branch_id,sector,clients::text FROM team_invites WHERE id=:id AND organization_id=:org FOR UPDATE")
+                .param("id", inviteId).param("org", actor.organizationId()).query((rs,n) -> new Object[]{rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getObject(5,UUID.class),rs.getString(6),rs.getString(7)})
                 .optional().orElseThrow(ApiException::notFound);
         if (!"AWAITING_APPROVAL".equals(r[2]) || r[0] == null || r[1] == null || actor.userId().equals(r[0]))
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este primeiro acesso não está aguardando aprovação por outro patrão.");
-        jdbc.sql("UPDATE memberships SET status='ACTIVE',version=version+1,updated_at=now(),updated_by=:by WHERE id=:m")
-                .param("m", r[1]).param("by", actor.userId()).update();
+        RoleTemplate template = RoleTemplate.valueOf((String) r[3]);
+        jdbc.sql("UPDATE memberships SET status='ACTIVE',role_template=:role,is_admin=:admin,sector=:sector,branch_id=:branch,version=version+1,updated_at=now(),updated_by=:by WHERE id=:m")
+                .param("role", template.name()).param("admin", template.admin()).param("sector", template.sector().name())
+                .param("branch", r[4]).param("m", r[1]).param("by", actor.userId()).update();
+        jdbc.sql("DELETE FROM membership_clients WHERE membership_id=:m").param("m", r[1]).update();
+        for (String client : template.clients()) jdbc.sql("INSERT INTO membership_clients(membership_id,client_id) VALUES(:m,:client)")
+                .param("m", r[1]).param("client", client).update();
+        jdbc.sql("UPDATE permission_grants SET revoked_at=now(),revoked_by=:by WHERE membership_id=:m AND revoked_at IS NULL")
+                .param("by", actor.userId()).param("m", r[1]).update();
+        jdbc.sql("UPDATE field_policies SET revoked_at=now(),revoked_by=:by WHERE membership_id=:m AND revoked_at IS NULL")
+                .param("by", actor.userId()).param("m", r[1]).update();
+        if (!template.admin()) {
+            for (RoleTemplate.TemplateGrant grant : template.grants()) jdbc.sql("INSERT INTO permission_grants(id,membership_id,resource,action,scope,effect,created_by) VALUES(:id,:m,:r,:a,:s,'ALLOW',:by)")
+                    .param("id", Ids.newId()).param("m", r[1]).param("r", grant.resource()).param("a", grant.action())
+                    .param("s", grant.scope().name()).param("by", actor.userId()).update();
+            template.fields().forEach((field, effect) -> jdbc.sql("INSERT INTO field_policies(id,membership_id,field_class,effect,created_by) VALUES(:id,:m,:field,:effect,:by)")
+                    .param("id", Ids.newId()).param("m", r[1]).param("field", field.key()).param("effect", effect.name()).param("by", actor.userId()).update());
+        }
         jdbc.sql("UPDATE team_invites SET account_status='ACTIVE',approved_by=:by,approved_at=now(),updated_at=now() WHERE id=:id")
                 .param("by", actor.userId()).param("id", inviteId).update();
         jdbc.sql("INSERT INTO team_invite_events(id,invite_id,organization_id,actor_user_id,action,origin,details) VALUES(:id,:invite,:org,:actor,'first_access.approved','api','{}'::jsonb)")

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/http";
 import marca from "../../assets/marca.svg";
 import { ErrorState, LoadingState } from "../../components/States";
+import { GoogleMark } from "../../components/GoogleMark";
+import { rememberReturn } from "../../session/returnPath";
 
 type Landing = { status: "READY" | "IN_PROGRESS" | "EXPIRED" | "CANCELLED" | "USED" | "UNAVAILABLE"; organization_name: string | null; prepared_name: string | null };
 
@@ -9,7 +11,7 @@ type Landing = { status: "READY" | "IN_PROGRESS" | "EXPIRED" | "CANCELLED" | "US
 export function PublicInvitePage() {
   const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; data: Landing } | { kind: "error"; error: ApiError } | { kind: "missing" }>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
-  const [session, setSession] = useState<{ authenticated?: boolean; login_url?: string }>({});
+  const [session, setSession] = useState<{ authenticated?: boolean; login_url?: string; google_login?: "CONFIGURADO" | "NAO_CONFIGURADO" }>({});
   const [completion, setCompletion] = useState<string | null>(null);
   const [form, setForm] = useState({ email: "", password: "", password_confirmation: "" });
   const [starting, setStarting] = useState(false);
@@ -22,7 +24,7 @@ export function PublicInvitePage() {
     void (async () => {
       try {
         // Materializa o cookie CSRF antes da chamada POST anônima.
-        const { data: current } = await api.get<{ authenticated?: boolean; login_url?: string }>("/bff/session");
+        const { data: current } = await api.get<{ authenticated?: boolean; login_url?: string; google_login?: "CONFIGURADO" | "NAO_CONFIGURADO" }>("/bff/session");
         if (active) setSession(current);
         const { data } = await api.post<Landing>("/api/v1/public/team-invites/inspect", { token });
         if (active) setState({ kind: "ready", data });
@@ -46,7 +48,7 @@ export function PublicInvitePage() {
       <h1 id="invite-title">Boas-vindas à {state.data.organization_name}</h1>
       <p>Olá, {state.data.prepared_name}. Este convite foi conferido. Siga as próximas etapas para concluir seu acesso.</p>
       <p className="muted">Confirme o e-mail vinculado ao convite e entre com sua própria conta. O link não é uma forma de login.</p>
-      {completion === "AWAITING_APPROVAL" ? <p className="notice" role="status">Aguardando aprovação</p> : completion === "ACTIVE" ? <p className="notice" role="status">Cadastro concluído. Entre pelo endereço normal do sistema.</p> : null}
+      {completion === "AWAITING_APPROVAL" ? <p className="notice" role="status">Aguardando aprovação</p> : completion === "ACTIVE" ? <><p className="notice" role="status">Cadastro concluído.</p><a className="btn btn-primary" href="/">Ir para o sistema</a></> : null}
       {state.data.status === "IN_PROGRESS" && <p className="notice" role="status">A verificação foi iniciada. Entre com a conta criada para esse convite e retorne aqui depois de confirmar o e-mail.</p>}
       {state.data.status === "READY" && !completion && !message && <form onSubmit={(event) => { event.preventDefault(); void startInvite(state.data.prepared_name ?? "", form, setStarting, setMessage, setState); }}>
         <label>E-mail<input type="email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
@@ -56,7 +58,8 @@ export function PublicInvitePage() {
         <button className="btn btn-primary" type="submit" disabled={starting}>{starting ? "Enviando verificação…" : "Verificar e-mail e continuar"}</button>
       </form>}
       {message && <p className="notice" role="status">{message}</p>}
-      {!completion && <p><a href={session.login_url ?? "/oauth2/authorization/engenheiro"}>Já tenho conta: ir para o login</a></p>}
+      {!completion && session.google_login === "CONFIGURADO" && <><a className="btn btn-google btn-large" href={`${session.login_url ?? "/oauth2/authorization/engenheiro"}?idp=google`} onClick={() => rememberReturn()}><GoogleMark /> Entrar com Google</a><p className="muted small">O Google só entra em uma conta já vinculada. Para uma conta nova, use e-mail e senha acima.</p></>}
+      {!completion && <p><a href={session.login_url ?? "/oauth2/authorization/engenheiro"} onClick={() => rememberReturn()}>Já tenho conta: ir para o login</a></p>}
       {!completion && session.authenticated && <button className="btn btn-primary" onClick={() => void finishInvite(setCompletion, setState)}>Já confirmei meu e-mail: concluir acesso</button>}
     </>}
   </section></main>;

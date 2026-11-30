@@ -319,5 +319,6 @@ class EmployeesIntegrationTest {
         assertThat(jdbc.sql("SELECT status FROM memberships WHERE id=:id").param("id", member).query(String.class).single())
                 .isEqualTo("ACTIVE");
         assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.WEB)).status()).isEqualTo(200);
+        assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.GESTAO)).status()).isEqualTo(200);
     }
 }

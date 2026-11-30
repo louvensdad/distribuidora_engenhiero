@@ -1,0 +1,23 @@
+Fatia: retomada do login e aplicação de perfil na aprovação
+Data: 30/11/2026 America/Sao_Paulo
+
+API
+Comando: cd services/api && ./mvnw -q -Dtest=EmployeesIntegrationTest,OpenApiContractTest test
+Resultado Surefire: 7 testes, 0 falhas, 0 erros. Inclui conclusão única, bloqueio até aprovação, liberação dos apps do Patrão após aprovação e contrato OpenAPI.
+Banco: PostgreSQL descartável via Testcontainers; nenhuma conexão com produção.
+
+Web
+Comando: cd apps/web-admin && npm test
+Resultado: 22 arquivos, 98 testes PASS.
+Comando: cd apps/web-admin && npm run typecheck
+Resultado: PASS.
+
+Mudanças verificadas
+- A entrada normal ou Google retorna ao endereço interno do convite após autenticação; o destino fica em sessionStorage da aba.
+- O botão Google só aparece quando o BFF informa CONFIGURADO; a tela avisa que a identidade precisa estar previamente vinculada ao usuário no Keycloak.
+- Conta existente sem destinatário fica vinculada ao e-mail informado e requer aprovação; token de convite e e-mail verificado são exigidos na conclusão.
+- Aprovação aplica o modelo de acesso preparado e revoga permissões anteriores antes de conceder o perfil selecionado.
+
+Pendências
+- Não há serviço SMTP de envio de convites configurado no repositório; convite continua via cópia do link.
+- Google para uma identidade nova sem vínculo prévio, recuperação de acesso, gestão de segurança/Minha Conta, paridade móvel e homologação continuam pendentes.

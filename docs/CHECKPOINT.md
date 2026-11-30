@@ -11,16 +11,19 @@ Implementado: migration V20 aditiva; pré-cadastro e convites com token aleatór
 substituição/cancelamento sem texto aberto do token; cadastro por senha criada pela própria pessoa no Keycloak; pedido de
 verificação de e-mail pelo SMTP do Keycloak; conclusão com e-mail autenticado/verificado e consumo atômico sob bloqueio
 da linha; convite concluído fica inválido, aguardando aprovação sem membership ativo para perfil Patrão; aprovação por
-outro patrão ativa o vínculo; a tela distingue link usado, expirado, cancelado e em andamento. Os demais patrões mantêm
-permissões equivalentes. Não há envio do convite por e-mail implementado: o link continua copiável. A criação depende do
-Keycloak Admin API; a verificação depende do SMTP estar configurado no Keycloak.
+outro patrão ativa o vínculo; a tela distingue link usado, expirado, cancelado e em andamento. O login retorna ao link
+do convite; Google aparece somente quando configurado e só entra em identidade já vinculada no Keycloak. A aprovação
+reaplica o perfil, apps e escopo preparados e revoga políticas anteriores. Não há envio do convite por e-mail
+implementado: o link continua copiável. A criação depende do Keycloak Admin API; a verificação depende do SMTP estar
+configurado no Keycloak.
 
-Validação: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS; web — 96 testes PASS, typecheck e
-build PASS (aviso Vite de chunk >500 kB). Evidência em `docs/evidence/CONVITES-FATIA-1.txt`.
+Validação no commit `f4a7be9`: suíte backend completa com PostgreSQL/Testcontainers — 221 testes PASS; web — 96 testes
+PASS. Nesta continuação: EmployeesIntegrationTest + OpenApiContractTest — 7 PASS; web — 98 PASS e typecheck PASS.
+Evidências em `docs/evidence/CONVITES-FATIA-1.txt` e `docs/evidence/CONVITES-FATIA-2.txt`.
 
-Ainda faltam para o pedido amplo: convite por Google no primeiro acesso; envio do convite por e-mail; edição completa de
+Ainda faltam para o pedido amplo: cadastro novo com Google sem vínculo prévio; envio do convite por e-mail; edição completa de
 apps/unidade/setor/escopo e perfil customizado; recusa e histórico detalhado; Minha Conta/segurança; paridade integral no
-App Patrão e nos aplicativos móveis; fluxo de recuperação de acesso e retomada automática após login; homologação. A
+App Patrão e nos aplicativos móveis; fluxo de recuperação de acesso; homologação. A
 migration V20 ainda não foi implantada; produção não foi acessada nem alterada.
 
 Data/hora e fuso: 24/11/2026 America/Sao_Paulo (F17 em andamento; redesign v2: Fases 1 a 3 do pacote concluídas — ADR-036)
