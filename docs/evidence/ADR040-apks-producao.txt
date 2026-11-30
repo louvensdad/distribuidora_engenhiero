@@ -47,3 +47,49 @@ Sem chave, senha ou token.
    aparecendo no painel do patrão; atualização de versão instalada. Também não verificado: página /aplicativos logada
    na PRODUÇÃO (exige a conta de uma pessoa) e login Google (NÃO CONFIGURADO: sem cliente OAuth; o retorno do Google
    vai ao Keycloak e de lá ao app pelo esquema br.com.engenheiro.<app>:/oauth2redirect — nada a cadastrar por app).
+
+----------------------------------------------------------------------------------------------------------------------
+Área "Aplicativos" no menu do site (commit 5460fa0, 30/11/2026 ~18:15 BRT)
+
+Testes: API 238 PASS (AppDownloadsIntegrationTest 5: patrão lista/baixa os quatro; balconista e contador pelo site só
+o próprio; não publicado = indisponível; caminho fora da pasta ignorado; bloqueado não baixa). Site 111 PASS (cartões,
+"Em preparação" sem botão, QR só com /aplicativos/<app>, página de um app, volta após login), typecheck PASS.
+
+Homologação (5460fa0, fumaça PASS; mesmos APKs build 92 publicados com publicar_apps.sh --homologacao):
+- python3 -I infra/homologacao/aplicativos.py
+    Área Aplicativos — HOMOLOGAÇÃO https://gestao.homolog.localtest.me:8443
+      ✓ sem login: lista e APK recusados (401)
+      ✓ patrão: os quatro apps disponíveis (Engenheiro Patrão, Engenheiro Retirada, Engenheiro Entregas, Engenheiro Contábil)
+      ✓ patrão baixa engenheiro-gestao: 58.913.349 bytes. sha256 = mostrado. APK br.com.engenheiro.gestao 0.1.0 build 92 = tela 0.1.0 build 92 (publicado 2026-11-30T21:12:34Z)
+      ✓ patrão baixa engenheiro-retirada: 56.274.097 bytes. sha256 = mostrado. APK br.com.engenheiro.retirada 0.1.0 build 92 = tela 0.1.0 build 92 (publicado 2026-11-30T21:12:34Z)
+      ✓ patrão baixa engenheiro-entregas: 56.847.577 bytes. sha256 = mostrado. APK br.com.engenheiro.entregas 0.1.0 build 92 = tela 0.1.0 build 92 (publicado 2026-11-30T21:12:34Z)
+      ✓ patrão baixa engenheiro-contabil: 56.372.745 bytes. sha256 = mostrado. APK br.com.engenheiro.contabil 0.1.0 build 92 = tela 0.1.0 build 92 (publicado 2026-11-30T21:12:34Z)
+      ✓ balcao pelo site: vê só ['engenheiro-retirada'], baixa o próprio, outros [403, 403, 403], dados da empresa 403
+      ✓ contador pelo site: vê só ['engenheiro-contabil'], baixa o próprio, outros [403, 403, 403], dados da empresa 403
+      ✓ depois de reiniciar o contêiner da API: os quatro continuam publicados e o APK baixado é o mesmo
+      ✓ downloads auditados só com versão/build (sem dado sensível)
+    RESULTADO: PASS
+- node infra/homologacao/aplicativos_navegador.mjs (Chrome real; QR decodificado da captura com jsQR)
+    Área Aplicativos no navegador — homologação https://gestao.homolog.localtest.me:8443
+      ✓ patrão abre "Aplicativos" pelo menu principal
+      ✓ quatro cartões
+      ✓ quatro botões "Baixar para Android" (todos com APK real)
+      ✓ QR Codes decodificados da tela: /aplicativos/engenheiro-gestao, /aplicativos/engenheiro-retirada, /aplicativos/engenheiro-entregas, /aplicativos/engenheiro-contabil
+      ✓ nenhum QR contém senha, sessão, token ou convite
+      ✓ computador (1366 px): sem rolagem lateral (largura 1366)
+      ✓ tablet (768 px): sem rolagem lateral (largura 768)
+      ✓ celular (375 px): sem rolagem lateral (largura 375)
+      ✓ sem erro de página/console
+      ✓ QR em outro aparelho (patrão): sem login só "Entrar"; após entrar voltou a /aplicativos/engenheiro-entregas com o download
+      ✓ QR em outro aparelho (balconista): sem login só "Entrar"; após entrar voltou a /aplicativos/engenheiro-retirada com o download
+    RESULTADO: PASS
+  Capturas: docs/evidence/telas-web/ADR040-aplicativos-{computador,tablet,celular}.png, ADR040-qr-{patrao,balconista}.png
+
+Produção (5460fa0): backup antes /var/backups/engenheiro/engenheiro-20261130T211454Z; implantar.sh: todas ✓.
+- publicar_apps.sh: 4 APKs build 92 + manifesto com publicado_em 2026-11-30T21:16:38Z em /opt/engenheiro/aplicativos
+  (pasta do host montada só leitura na API — fora da imagem e do contêiner).
+- Depois de "docker compose restart api": sha256 de cada APK lido DE DENTRO do contêiner = manifesto (4/4 True).
+- Sem login: /api/v1/app-downloads e /api/v1/app-downloads/engenheiro-gestao/apk → 401; /aplicativos e
+  /aplicativos/engenheiro-retirada → 200 (só "Entrar"). Nenhuma chave/.env na pasta publicada.
+- NÃO verificado na produção: área logada e download real (exige a conta de uma pessoa; feito na homologação com os
+  mesmos arquivos). NÃO verificado em aparelho físico: o responsável fará os testes no aparelho.

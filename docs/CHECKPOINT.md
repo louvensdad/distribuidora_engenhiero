@@ -1,8 +1,9 @@
 # Checkpoint
 
-## APKs de produção e página /aplicativos; correção do "Convite indisponível" (30/11/2026, ADR-040/ADR-039)
+## APKs de produção e área Aplicativos; correção do "Convite indisponível" (30/11/2026, ADR-040/ADR-039)
 
-Produção em `ae93413` (schema 21). Convite: o link válido chegava alterado à API (token base64url com "-"/"_");
+Produção em `5460fa0` (schema 21): área "Aplicativos" no menu (cartões com ícone, versão/build, data, tamanho, download,
+QR Code e instruções; patrão baixa os quatro, demais só os seus) — homologação `aplicativos.py` 10/10 e navegador 11/11. Convite: o link válido chegava alterado à API (token base64url com "-"/"_");
 token novo só com letras/dígitos, limpeza no servidor e na página, aviso de link substituído — homologação: API 20/20 e
 navegador real 11/11 (`ADR039-correcao-convite-indisponivel.txt`). APKs 0.1.0 build 92 assinados com a chave de
 produção (atualizam o build 81), publicados em https://canaengenheiro.digital/aplicativos — cada pessoa vê só os apps
