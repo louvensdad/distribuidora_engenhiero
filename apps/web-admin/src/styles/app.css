@@ -49,6 +49,20 @@ code { font-size: 12px; background: var(--eng-surfaceRaised); padding: 1px 6px; 
 .subtab:hover { color: var(--eng-text); }
 .subtab-active { color: var(--eng-forest); font-weight: 600; border-bottom-color: var(--eng-green); }
 
+/* Barra lateral (redesign v2, Fase 9): 16 itens fixos à esquerda no desktop; faixa rolável abaixo de 1024 px. */
+.shell-body { flex: 1; display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 0;
+  /* A coluna da barra continua branca, com a linha, até o fim de páginas longas (a barra em si fica fixa no topo). */
+  background: linear-gradient(to right, var(--eng-surface) 247px, var(--eng-border) 247px, var(--eng-border) 248px, transparent 248px); }
+.sidebar { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 16px 12px;
+  background: var(--eng-surface); }
+.sidebar ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.side-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 12px;
+  color: var(--eng-muted); text-decoration: none; font-weight: 500; white-space: nowrap; transition: color .18s, background .18s; }
+.side-link:hover { color: var(--eng-text); background: var(--eng-selected); }
+.side-link:focus-visible { outline: 3px solid var(--eng-green); outline-offset: 2px; }
+.side-link-active { color: var(--eng-forest); background: var(--eng-selected); font-weight: 700; box-shadow: inset 3px 0 0 var(--eng-green); }
+.side-link-active .icon { color: var(--eng-green); }
+.shell-main { display: flex; flex-direction: column; min-width: 0; }
 .content { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 24px 32px 48px; }
 .content:focus { outline: none; }
 .footer { padding: 16px 32px; border-top: 1px solid var(--eng-border); text-align: center; }
@@ -174,6 +188,12 @@ tbody tr:last-child > * { border-bottom: none; }
 @media (max-width: 1024px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .topbar, .tabs, .subtabs, .footer { padding-left: 16px; padding-right: 16px; }
+  .shell-body { display: block; background: none; }
+  .sidebar { position: static; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 0 16px; border-right: 0;
+    border-bottom: 1px solid var(--eng-border); scrollbar-width: thin; }
+  .sidebar ul { flex-direction: row; gap: 4px; }
+  .side-link { border-radius: 0; padding: 0 14px; }
+  .side-link-active { box-shadow: inset 0 -3px 0 var(--eng-green); }
   .content { padding: 20px 16px 40px; }
 }
 /* Celular */
@@ -283,6 +303,7 @@ a.kpi:hover, a.kpi:focus-visible { border-color: var(--eng-green); }
 .kv > div { display: contents; }
 @media print {
   .filters, .actions, .tabs, nav, header.app-header { display: none !important; }
+  .shell-body { display: block !important; }
 }
 .chart-card { align-self: start; }
 .kpi-loss { border-color: rgb(183 59 69 / 45%); }
@@ -345,6 +366,32 @@ a.kpi:hover, a.kpi:focus-visible { border-color: var(--eng-green); }
 .pill-warn { background: #F8EFDF; color: var(--eng-warning); }
 .pill-error { background: #FBECEC; color: var(--eng-error); }
 @media (max-width: 720px) { .hero-value { font-size: 28px; } }
+
+/* Configurações (redesign v2, Fase 9): índice dos ajustes existentes. */
+.settings-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.settings-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 48px;
+  color: var(--eng-text); text-decoration: none; }
+.settings-item > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+a.settings-item:hover { border-color: var(--eng-green); }
+.settings-off { grid-template-columns: auto minmax(0, 1fr); opacity: .85; }
+@media (max-width: 720px) { .settings-list { grid-template-columns: 1fr; } }
+
+/* Histórico: "O que mudou" de cada movimento (redesign v2, Fase 9). */
+.audit-changes { margin-top: 6px; }
+.audit-changes summary { cursor: pointer; min-height: 48px; display: inline-flex; align-items: center; color: var(--eng-green); font-weight: 600; }
+.audit-changes .kv { grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); }
+.ok-text { color: var(--eng-green); font-weight: 600; }
+.warn-text { color: var(--eng-warning); font-weight: 600; }
+
+/* Painel "Buscar, filtrar e conferir" (redesign v2, Fase 9 — telas secundárias do site). */
+.filter-panel { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border-radius: var(--eng-radius);
+  background: var(--eng-selected); }
+.filter-panel .search { max-width: 640px; }
+.filter-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--eng-forest); }
+.filter-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+@media (max-width: 720px) { .filter-panel { padding: 14px; } }
+.filters.filter-panel { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
+.filters.filter-panel > .filter-title { flex-basis: 100%; }
 
 /* Minha conta (ADR-037): listas simples de formas de entrada e sessões. */
 .plain-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }

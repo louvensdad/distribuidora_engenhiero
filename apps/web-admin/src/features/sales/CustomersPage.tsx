@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../../api/http";
 import type { Customer } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
-import { PagedList, SearchBox } from "../../components/Lists";
+import { PagedList, SearchBox, FilterPanel } from "../../components/Lists";
 import { ConflictState, EmptyState } from "../../components/States";
 import { Icon } from "../../components/Icon";
 import { useSession } from "../../session/SessionContext";
@@ -32,8 +32,10 @@ export function CustomersPage() {
       {creating && <CreateCustomer onDone={(name) => { setCreating(false); if (name) { if (name === f.q) list.reload(); else setF({ q: name }); } }} />}
       {editing && <EditCustomer key={editing.id} customer={editing} onDone={(changed) => { setEditing(null); if (changed) list.reload(); }} />}
 
-      <SearchBox id="busca-clientes" label="Buscar cliente por nome" placeholder="Buscar por nome" value={f.q} onSearch={(q) => setF({ q })} />
+      <FilterPanel id="filtros-customers">
+        <SearchBox id="busca-clientes" label="Buscar cliente por nome" placeholder="Buscar por nome" value={f.q} onSearch={(q) => setF({ q })} />
 
+      </FilterPanel>
       <PagedList list={list} empty={
         <EmptyState title={f.q ? `Nenhum cliente encontrado para “${f.q}”` : "Nenhum cliente cadastrado"}>
           {can("customers.create") && !f.q && <p>Use “Novo cliente” para cadastrar o primeiro.</p>}

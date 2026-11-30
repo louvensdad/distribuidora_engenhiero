@@ -51,3 +51,16 @@ export function SearchBox({ id, label, value, onSearch, placeholder }: { id: str
 export function EmptyResult({ q, what }: { q: string; what: string }) {
   return <EmptyState title={q ? `Nada encontrado para “${q}”` : `Nenhum ${what}`} />;
 }
+
+/**
+ * Redesign v2 (desenhos web: "Buscar, filtrar e conferir"): painel único com a busca e os filtros da lista. Só agrupa
+ * e dá o título; quem filtra continua sendo o servidor (os filtros vão na URL, como antes).
+ */
+export function FilterPanel({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <section className="filter-panel" aria-labelledby={id}>
+      <h2 id={id} className="filter-title">Buscar, filtrar e conferir</h2>
+      {children}
+    </section>
+  );
+}

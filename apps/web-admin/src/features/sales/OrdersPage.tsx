@@ -3,7 +3,7 @@ import type { Order } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
 import { formatDateTime, formatMoney } from "../../app/format";
 import { Icon } from "../../components/Icon";
-import { EmptyResult, PagedList, SearchBox } from "../../components/Lists";
+import { EmptyResult, PagedList, SearchBox, FilterPanel } from "../../components/Lists";
 import { useSession } from "../../session/SessionContext";
 import { ORDER_STATE, PAYMENT_STATE, TYPE } from "./orderLabels";
 
@@ -23,22 +23,24 @@ export function OrdersPage() {
           <Link className="btn btn-primary" to="/sales/orders/new"><Icon name="plus" size={16} /> Novo pedido</Link>
         )}
       </header>
-      <SearchBox id="busca-pedidos" label="Buscar pedido por número ou cliente" placeholder="Nº do pedido ou nome do cliente" value={f.q} onSearch={(q) => setF({ q })} />
-      <div className="actions" style={{ justifyContent: "flex-start" }}>
-        <div className="field inline">
-          <label htmlFor="ped-tipo">Setor</label>
-          <select id="ped-tipo" value={f.type} onChange={(e) => setF({ type: e.target.value })}>
-            <option value="">Todos</option><option value="PICKUP">Retirada</option><option value="DELIVERY">Entrega</option>
-          </select>
+      <FilterPanel id="filtros-orders">
+        <SearchBox id="busca-pedidos" label="Buscar pedido por número ou cliente" placeholder="Nº do pedido ou nome do cliente" value={f.q} onSearch={(q) => setF({ q })} />
+        <div className="filter-row">
+          <div className="field inline">
+            <label htmlFor="ped-tipo">Setor</label>
+            <select id="ped-tipo" value={f.type} onChange={(e) => setF({ type: e.target.value })}>
+              <option value="">Todos</option><option value="PICKUP">Retirada</option><option value="DELIVERY">Entrega</option>
+            </select>
+          </div>
+          <div className="field inline">
+            <label htmlFor="ped-estado">Situação</label>
+            <select id="ped-estado" value={f.state} onChange={(e) => setF({ state: e.target.value })}>
+              <option value="">Todas</option>
+              {Object.entries(ORDER_STATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
         </div>
-        <div className="field inline">
-          <label htmlFor="ped-estado">Situação</label>
-          <select id="ped-estado" value={f.state} onChange={(e) => setF({ state: e.target.value })}>
-            <option value="">Todas</option>
-            {Object.entries(ORDER_STATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </div>
-      </div>
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyResult q={f.q} what="pedido" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

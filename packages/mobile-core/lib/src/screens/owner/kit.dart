@@ -547,7 +547,7 @@ class FilterPanel extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: EngColors.selected, borderRadius: BorderRadius.circular(EngSize.radiusPanel)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.forest)),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.text)),
           const SizedBox(height: 10),
           LayoutBuilder(builder: (context, c) => c.maxWidth < 560
               ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

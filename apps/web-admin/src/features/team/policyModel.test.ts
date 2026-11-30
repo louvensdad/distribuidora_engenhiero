@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Policy } from "../../api/types";
-import { describeChanges, fromPolicy, grantableMatrix, toPayload, withCell } from "./policyModel";
+import { describeChanges, fromPolicy, grantableMatrix, previewAccess, toPayload, withCell } from "./policyModel";
 
 const policy: Policy = {
   user: { id: "u", display_name: "Balcão", status: "ACTIVE", sector: "RETIRADA", role_template: "BALCAO", admin: false, branch: "Matriz", version: 3 },
@@ -62,5 +62,14 @@ describe("modelo do mapa de acessos", () => {
       { resource: "customers", actions: ["view", "create"] },
       { resource: "users", actions: ["view"] },
     ]);
+  });
+
+  it("prévia do acesso (redesign v2): permitido com todos os escopos, bloqueado, campos visíveis e aplicativos", () => {
+    const p = previewAccess(fromPolicy(policy));
+    expect(p.allowed).toHaveLength(2);
+    expect(p.allowed.find((a) => a.includes("· Ver"))).toMatch(/\(.*,.*\)$/); // dois escopos de "ver pedidos"
+    expect(p.denied).toHaveLength(1);
+    expect(p.visibleFields).toHaveLength(1);
+    expect(p.apps).toHaveLength(1);
   });
 });

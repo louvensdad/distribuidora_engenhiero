@@ -32,7 +32,8 @@ export function CustomersRankingPage() {
       {res.status === "ready" && (res.data.items.length === 0 ? <EmptyState title="Sem vendas cumpridas no período" /> : (
         <section className="card" aria-labelledby="titulo-tab-rank">
           <h2 id="titulo-tab-rank" className="h3">{res.data.label} — ordenado por {res.data.measures.find((m) => m.key === res.data.sort)?.label}</h2>
-          <div className="table-wrap"><table className="stack">
+          {/* Tabela larga com rolagem própria: recebe foco pelo teclado (WCAG 2.1, axe scrollable-region-focusable). */}
+          <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="titulo-tab-rank"><table className="stack">
             <thead><tr>
               <th scope="col">#</th><th scope="col">Cliente</th><th scope="col" className="num">Receita líquida</th>
               <th scope="col" className="num">Volume{res.data.unit ? ` (${res.data.unit})` : ""}</th>

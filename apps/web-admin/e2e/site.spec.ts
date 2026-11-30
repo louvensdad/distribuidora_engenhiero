@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import { loginPeloSite } from "./keycloak";
 
 test.describe("site do patrão — pilha real", () => {
-  test("abas horizontais na ordem e indicadores financeiros sem números inventados", async ({ page }) => {
+  test("barra lateral com os 16 itens na ordem e indicadores financeiros sem números inventados", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Seções principais" });
-    await expect(nav.getByRole("link")).toHaveText(["Visão geral", "Vendas", "Operação", "Financeiro", "Relatórios", "Inteligência", "Equipe"]);
+    await expect(nav.getByRole("link")).toHaveText(["Visão geral", "Central", "Pedidos", "Clientes", "Fornecedores", "Estoque", "Entregas",
+      "Frota", "Financeiro", "Contabilidade", "Relatórios", "Equipe", "Acessos", "Histórico", "IA", "Configurações"]);
     await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
     // Indicadores: exatamente o resultado do servidor (F06), nunca número de exemplo.
     const sum = await (await page.request.get("/api/v1/reports/summary")).json();

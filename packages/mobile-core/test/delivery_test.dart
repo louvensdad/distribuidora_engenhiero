@@ -197,7 +197,7 @@ void main() {
       }
       return j(404, {});
     });
-    await tester.tap(find.text('Veículos').last);
+    // Só uma aba visível (vehicles.view): sem barra inferior, a tela de veículos já é a aberta.
     await tester.pumpAndSettle();
     expect(find.text('Dados insuficientes'), findsOneWidget);
     await tester.tap(find.text('Registrar abastecimento'));

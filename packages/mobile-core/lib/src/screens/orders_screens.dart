@@ -147,7 +147,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: EngColors.selected, borderRadius: BorderRadius.circular(EngSize.radiusPanel)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Buscar, filtrar e conferir', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.forest)),
+          const Text('Buscar, filtrar e conferir', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EngColors.text)),
           const SizedBox(height: 10),
           TextField(
             controller: _search,

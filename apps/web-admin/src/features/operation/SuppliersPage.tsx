@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../../api/http";
 import type { Supplier } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
-import { EmptyResult, PagedList, SearchBox } from "../../components/Lists";
+import { EmptyResult, PagedList, SearchBox, FilterPanel } from "../../components/Lists";
 import { Field, FormError, Hidden, fieldError } from "../../components/Form";
 import { Icon } from "../../components/Icon";
 import { ConflictState } from "../../components/States";
@@ -25,7 +25,9 @@ export function SuppliersPage() {
       </header>
       {creating && <CreateSupplier onDone={(name) => { setCreating(false); if (name) { if (name === f.q) list.reload(); else setF({ q: name }); } }} />}
       {editing && <EditSupplier key={editing.id} supplier={editing} onDone={(ok) => { setEditing(null); if (ok) list.reload(); }} />}
-      <SearchBox id="busca-fornecedores" label="Buscar fornecedor por nome" value={f.q} onSearch={(q) => setF({ q })} />
+      <FilterPanel id="filtros-suppliers">
+        <SearchBox id="busca-fornecedores" label="Buscar fornecedor por nome" value={f.q} onSearch={(q) => setF({ q })} />
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyResult q={f.q} what="fornecedor cadastrado" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

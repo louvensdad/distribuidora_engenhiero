@@ -77,6 +77,27 @@ describe("site do patrão", () => {
     expect(within(tabs).queryByText("Equipe")).not.toBeInTheDocument();
   });
 
+  it("configurações (redesign v2): índice dos ajustes por permissão; preferências e notificações NÃO CONFIGURADO", async () => {
+    mockFetch({ "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ admin: false, capabilities: caps("ai.view", "permissions.view") }) } });
+    renderAt("/settings");
+    expect(await screen.findByRole("heading", { name: "Configurações" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /IA da gestão/ })).toHaveAttribute("href", "/intelligence");
+    expect(screen.getByRole("link", { name: /Segurança e acessos/ })).toHaveAttribute("href", "/team/access");
+    expect(screen.queryByText("Empresa e unidades")).not.toBeInTheDocument(); // só administrador
+    expect(screen.getByText(/NÃO CONFIGURADO: sem provedor de envio/)).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Seções principais" });
+    expect(within(nav).getByRole("link", { name: "Configurações" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("endereço de aba antiga leva à seção correspondente", async () => {
+    mockFetch({ "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ admin: false, capabilities: caps("customers.view") }) },
+      "GET /api/v1/customers": { body: { items: [], next_cursor: null } } });
+    renderAt("/sales");
+    expect(await screen.findByRole("heading", { name: "Sem permissão" })).toBeInTheDocument(); // /sales → /sales/orders (sem pedidos)
+  });
+
   it("rota sem capacidade mostra 'sem permissão' e não chama a API daquele recurso", async () => {
     const calls = mockFetch({
       "GET /bff/session": session,

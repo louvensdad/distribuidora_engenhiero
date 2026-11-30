@@ -7,40 +7,77 @@ import '../../engenheiro_app.dart' show EngTabs;
 import '../reports_screens.dart' show Columns3DChart, ReportsScreen, isoDate;
 import 'central.dart';
 import 'finance.dart' show ExpensesScreen, expenseCategories;
+import 'ai.dart' show OwnerAiScreen;
 import 'kit.dart';
+import 'operation.dart' show OwnerOrdersScreen, OwnerTripsScreen;
 
-/// Aba Relatórios do dono (redesign v2, desenho patrao-relatorios): resultado do mês em destaque, fechamento em colunas
-/// 3D com opção 2D e a tabela com os mesmos valores (prontos do servidor; nada recalculado aqui), despesas por categoria,
-/// metas, exportação e os demais relatórios (origem dos totais, conferência, ranking).
-class OwnerReportsHub extends StatelessWidget {
+/// Aba Relatórios do dono (desenho escuro "Entenda o resultado."): duas vistas, Resultado e Categorias.
+/// Resultado: o número do período, as colunas 3D com opção 2D e a tabela com os mesmos valores (prontos do servidor;
+/// nada recalculado aqui), exportação, metas e os demais relatórios. Categorias: despesas do mês por categoria.
+class OwnerReportsHub extends StatefulWidget {
   const OwnerReportsHub({super.key});
   @override
+  State<OwnerReportsHub> createState() => _OwnerReportsHubState();
+}
+
+class _OwnerReportsHubState extends State<OwnerReportsHub> {
+  int _tab = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final header = [
+      const EngPageHeader(eyebrow: 'RELATÓRIOS', title: 'Entenda o resultado.'),
+      EngSegmented(options: const ['Resultado', 'Categorias'], selected: _tab, onChanged: (i) => setState(() => _tab = i)),
+      const SizedBox(height: 14),
+    ];
+    if (_tab == 1) return CategoriesScreen(key: const ValueKey('categorias'), header: header);
     final me = EngScope.of(context).me;
     final today = todayIso();
-    return JsonView(live: true, load: (api) => api.getJson('/api/v1/reports/overview', {'period': 'MONTH', 'date': today}),
+    return JsonView(key: const ValueKey('resultado'), live: true,
+        load: (api) => api.getJson('/api/v1/reports/overview', {'period': 'MONTH', 'date': today}),
         builder: (context, r, reload) {
       final res = (r['result'] as J?) ?? const <String, dynamic>{};
       final hidden = (r['hidden'] as List? ?? const []).cast<String>();
       String? money(String k) => hidden.contains(k) ? 'oculto' : (res[k] == null ? null : formatMoney(strOrNull(res[k])));
       final profit = hidden.contains('profit') ? null : strOrNull(res['profit']);
+      final loss = profit != null && profit.startsWith('-');
+      final profitColor = profit == null ? EngColors.muted : (loss ? EngColors.error : EngColors.green);
       final chart = [for (final c in (r['chart'] as List? ?? const [])) c as J];
       final canExport = me.can('reports.export') || me.can('reports.print');
-      Widget line(String label, String? value, {bool strong = false, Color? color}) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+      final label = str(r['label']);
+      Widget line(String text, String? value, {bool last = false, Color? color}) => Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: last ? null : const BoxDecoration(border: Border(bottom: BorderSide(color: EngColors.border))),
             child: Row(children: [
-              Expanded(child: Text(label, style: TextStyle(color: strong ? EngColors.text : EngColors.muted,
-                  fontWeight: strong ? FontWeight.w700 : FontWeight.w400))),
-              Text(value ?? 'a consultar', style: TextStyle(fontWeight: FontWeight.w700, color: color,
+              Expanded(child: Text(text, style: const TextStyle(color: EngColors.muted, fontSize: 13))),
+              Text(value ?? 'a consultar', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color ?? EngColors.text,
                   fontFeatures: const [FontFeature.tabularFigures()])),
             ]),
           );
       return [
-        EngHeroCard(
-          eyebrow: 'RESULTADO DO MÊS',
-          label: str(r['label']),
-          value: money('profit'),
-          footer: profit == null ? 'Por competência' : '${profit.startsWith('-') ? 'Prejuízo' : 'Lucro'} · por competência (caixa não é lucro)',
+        ...header,
+        Row(children: [
+          Expanded(child: Text(label.isEmpty ? '' : '${label[0].toUpperCase()}${label.substring(1)}',
+              style: const TextStyle(color: EngColors.muted, fontSize: 13))),
+          const EngPill('Mês'),
+        ]),
+        const SizedBox(height: 12),
+        Semantics(
+          container: true,
+          label: 'Resultado do período: ${money('profit') ?? 'a consultar'}',
+          child: Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Resultado do período', style: TextStyle(color: EngColors.muted, fontSize: 13)),
+            const SizedBox(height: 8),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+                child: Text(money('profit') ?? 'A consultar', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w600, color: profitColor,
+                    fontFeatures: const [FontFeature.tabularFigures()]))),
+            const SizedBox(height: 10),
+            if (profit != null)
+              EngPill(loss ? 'Prejuízo no período' : 'Lucro no período', color: profitColor,
+                  background: profitColor.withValues(alpha: 0.16)),
+            const SizedBox(height: 8),
+            const Text('Por competência · caixa não é lucro', style: TextStyle(color: EngColors.muted, fontSize: 12)),
+          ]))),
         ),
         if (r['source'] == 'SNAPSHOT')
           const Padding(padding: EdgeInsets.only(top: 8),
@@ -49,44 +86,71 @@ class OwnerReportsHub extends StatelessWidget {
           const Padding(padding: EdgeInsets.only(top: 8),
               child: Text('CMV, perdas e lucro ocultos pela sua permissão.', style: TextStyle(color: EngColors.warning))),
         const SizedBox(height: 12),
-        if (chart.isNotEmpty) _ChartCard(columns: chart, label: str(r['label'])),
-        const SizedBox(height: 12),
-        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Fechamento (tabela)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          const SizedBox(height: 4),
-          line('Receita líquida', money('net_revenue')),
+        if (chart.isNotEmpty) ...[_ChartCard(columns: chart, label: label), const SizedBox(height: 12)],
+        Card(child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          line('Vendas líquidas', money('net_revenue')),
           if (res.containsKey('cogs') || hidden.contains('cogs')) line('CMV', money('cogs')),
           line('Despesas', money('expenses_total')),
           if (res.containsKey('losses') || hidden.contains('losses')) line('Perdas', money('losses')),
-          const Divider(),
-          line('Resultado', money('profit'), strong: true,
-              color: profit == null ? null : (profit.startsWith('-') ? EngColors.error : EngColors.green)),
-          if (r['formula'] != null) Text(str(r['formula']), style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+          line(profit == null ? 'Resultado' : (loss ? 'Prejuízo' : 'Lucro'), money('profit'), last: true,
+              color: profit == null ? null : profitColor),
+          if (r['formula'] != null) Text(str(r['formula']), style: const TextStyle(color: EngColors.muted, fontSize: 11)),
         ]))),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: () => pushScreen(context, 'Despesas por categoria', const CategoriesScreen()),
-            child: const Text('Despesas por categoria')),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Row(children: [
-          if (me.can('goals.view'))
-            Expanded(child: OutlinedButton(onPressed: () => pushScreen(context, 'Metas', const GoalsAdminScreen()), child: const Text('Metas'))),
-          if (me.can('goals.view') && canExport) const SizedBox(width: 8),
+          if (me.can('ai.view'))
+            Expanded(child: _ActionTile(icon: 'ai', label: 'Explicar com IA', onTap: () {
+              if (!EngTabs.open(context, 'ia')) pushScreen(context, 'IA', const OwnerAiScreen());
+            })),
+          if (me.can('ai.view') && canExport) const SizedBox(width: 10),
           if (canExport)
-            Expanded(child: OutlinedButton(onPressed: () => pushScreen(context, 'Exportar relatório', const ExportReportScreen()),
-                child: const Text('Exportar'))),
+            Expanded(child: _ActionTile(icon: 'export', label: 'Exportar',
+                onTap: () => pushScreen(context, 'Exportar relatório', const ExportReportScreen()))),
         ]),
-        const SectionTitle('Mais relatórios'),
-        EngNavCard(icon: 'report', title: 'Resultado detalhado', subtitle: 'Dia, semana ou mês; comparação e quantidade vendida',
-            onTap: () => pushScreen(context, 'Resultado', const ReportsScreen())),
-        EngNavCard(icon: 'search', title: 'De onde vem cada total', subtitle: 'Os lançamentos e o registro de origem',
-            onTap: () => pushScreen(context, 'De onde vem cada total', const TotalsOriginScreen())),
-        EngNavCard(icon: 'shield', title: 'Conferência do mês com a operação', subtitle: 'Entregas, estoque, caixas e livro × relatório',
-            onTap: () => pushScreen(context, 'Conferência do mês', const PilotReconciliationScreen())),
-        EngNavCard(icon: 'users', title: 'Ranking de clientes', subtitle: 'Receita, quantidade, margem e prazo',
-            onTap: () => pushScreen(context, 'Ranking de clientes', const CustomerRankingScreen())),
+        const EngGroupTitle('Mais relatórios'),
+        EngGroupCard(children: [
+          if (me.can('goals.view'))
+            EngGroupTile(icon: 'target', title: 'Metas', subtitle: 'Andamento e evolução de cada meta',
+                onTap: () => pushScreen(context, 'Metas', const GoalsAdminScreen())),
+          EngGroupTile(icon: 'report', title: 'Resultado detalhado', subtitle: 'Dia, semana ou mês; comparação e quantidade',
+              onTap: () => pushScreen(context, 'Resultado', const ReportsScreen())),
+          EngGroupTile(icon: 'search', color: EngColors.cyan, title: 'De onde vem cada total', subtitle: 'Os lançamentos e o registro de origem',
+              onTap: () => pushScreen(context, 'De onde vem cada total', const TotalsOriginScreen())),
+          EngGroupTile(icon: 'shield', color: EngColors.cyan, title: 'Conferência do mês com a operação',
+              subtitle: 'Entregas, estoque, caixas e livro × relatório',
+              onTap: () => pushScreen(context, 'Conferência do mês', const PilotReconciliationScreen())),
+          EngGroupTile(icon: 'users', color: EngColors.warning, title: 'Ranking de clientes', subtitle: 'Receita, quantidade, margem e prazo',
+              onTap: () => pushScreen(context, 'Ranking de clientes', const CustomerRankingScreen())),
+        ]),
       ];
     });
   }
+}
+
+/// Botão em cartão com ícone em cima (ex.: "Explicar com IA", "Exportar").
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.icon, required this.label, required this.onTap});
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: EngColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusControl + 2),
+            side: const BorderSide(color: EngColors.border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Column(children: [
+              EngIcon(icon, size: 18, color: EngColors.text),
+              const SizedBox(height: 8),
+              Text(label, style: const TextStyle(fontSize: 13)),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// Cartão do gráfico: colunas 3D (profundidade fixa, mesma escala) com troca para 2D; sem animação, já fica 2D.
@@ -103,16 +167,36 @@ class _ChartCardState extends State<_ChartCard> {
   @override
   Widget build(BuildContext context) {
     final noMotion = MediaQuery.of(context).disableAnimations;
+    final flat = _flat || noMotion;
     return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Expanded(child: Text(_flat || noMotion ? 'Fechamento em 2D' : 'Fechamento em 3D',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-        const Text('2D', style: TextStyle(color: EngColors.muted)),
-        Switch(value: _flat || noMotion, onChanged: noMotion ? null : (v) => setState(() => _flat = v)),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Como o resultado se forma', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+          SizedBox(height: 2),
+          Text('R\$ · valores do servidor', style: TextStyle(color: EngColors.muted, fontSize: 11)),
+        ])),
+        Tooltip(
+          message: flat ? 'Mostrar em 3D' : 'Mostrar em 2D',
+          child: Material(
+            color: EngColors.selected,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: noMotion ? null : () => setState(() => _flat = !_flat),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: EngSize.touchTarget, minHeight: 36),
+                child: Center(child: Text(flat ? '2D' : '3D',
+                    semanticsLabel: flat ? 'Gráfico em 2D' : 'Gráfico em 3D',
+                    style: const TextStyle(color: EngColors.green, fontSize: 12, fontWeight: FontWeight.w600))),
+              ),
+            ),
+          ),
+        ),
       ]),
-      Columns3DChart(columns: widget.columns, flat: _flat || noMotion),
-      Text('Valores em R\$ · ${widget.label} · altura proporcional ao valor, escala única.',
-          style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+      const SizedBox(height: 8),
+      Columns3DChart(columns: widget.columns, flat: flat),
+      Text('${widget.label} · altura proporcional ao valor, escala única.',
+          style: const TextStyle(color: EngColors.muted, fontSize: 11)),
     ])));
   }
 }
@@ -272,7 +356,10 @@ class LedgerLinesScreen extends StatelessWidget {
 }
 
 class CategoriesScreen extends StatelessWidget {
-  const CategoriesScreen({super.key});
+  const CategoriesScreen({super.key, this.header = const []});
+
+  /// Itens fixos no topo da lista (cabeçalho da aba Relatórios quando a categoria é uma aba).
+  final List<Widget> header;
   @override
   Widget build(BuildContext context) {
     final t = DateTime.parse(todayIso());
@@ -285,6 +372,7 @@ class CategoriesScreen extends StatelessWidget {
       final subs = items(d, 'subcategories');
       final cats = items(d, 'categories');
       return [
+        ...header,
         EngHeroCard(eyebrow: 'DESPESAS DO MÊS', label: '${brDate(d['from'])} até ${brDate(d['to'])} (exclusive)',
             value: d['total'] == null ? null : formatMoney(strOrNull(d['total'])), footer: 'Por competência, só despesas aprovadas'),
         const SectionTitle('Categorias e subcategorias'),
@@ -685,8 +773,8 @@ class _OwnerSearchScreenState extends State<OwnerSearchScreen> {
       ]);
 }
 
-/// P02 — Início do dono (redesign v2, desenho patrao-inicio): vendas do mês em destaque com a meta ativa, despesas,
-/// resultado, CMV e perdas (prontos do servidor, objeto `result`), aprovações pendentes e os setores.
+/// P02 — Início do dono (desenho escuro "Olá, patrão."): receita do mês com a meta ativa, despesas e resultado,
+/// CMV e perdas (prontos do servidor, objeto `result`), decisões pendentes, acesso rápido e os últimos movimentos.
 /// Sem `reports.view` nada numérico aparece (nenhum número de exemplo); valor oculto pela permissão aparece "oculto".
 class OwnerHomeScreen extends StatelessWidget {
   const OwnerHomeScreen({super.key, required this.openApprovals});
@@ -699,10 +787,12 @@ class OwnerHomeScreen extends StatelessWidget {
           'ap': await api.getJson('/api/v1/approvals'),
           if (me.can('reports.view')) 'r': await api.getJson('/api/v1/reports/overview', {'period': 'MONTH', 'date': today}),
           if (me.can('goals.view')) 'g': await api.getJson('/api/v1/goals', {'from': '${today.substring(0, 8)}01', 'to': _nextMonth(today)}),
+          // Movimentos recentes são complemento: se falharem, o Início continua e a seção some.
+          if (me.can('audit.view')) 'ev': await api.getJson('/api/v1/audit-events', {'limit': '3', 'result': 'SUCCESS'})
+              .then<J?>((v) => v, onError: (Object _) => null),
         }, builder: (context, d, reload) {
       final ap = d['ap'] as J;
       final pending = items(ap).length;
-      final bySector = {for (final s in items(ap, 'sectors')) str(s['sector']): s['pending'] as int? ?? 0};
       final r = d['r'] as J?;
       final res = (r?['result'] as J?) ?? const <String, dynamic>{};
       final hidden = (r?['hidden'] as List? ?? const []).cast<String>();
@@ -711,15 +801,23 @@ class OwnerHomeScreen extends StatelessWidget {
       final goal = goals.where((g) => g['metric'] == 'NET_REVENUE').firstOrNull ?? goals.firstOrNull;
       final percent = double.tryParse(str((goal?['progress'] as J?)?['percent']));
       final profit = strOrNull(res['profit']);
-      final ops = <(String, String, String, String)>[
-        ('COUNTER', 'Retirada e fornecedores', 'Pedidos, caixa e recebimentos', 'box'),
-        ('DELIVERY', 'Entregas e frota', 'Viagens, motoristas e veículos', 'truck'),
-        ('ACCOUNTING', 'Contabilidade', 'Guias, folha, notas e documentos', 'tax'),
+      final loss = profit != null && profit.startsWith('-');
+      final events = d['ev'] == null ? const <J>[] : items(d['ev'] as J);
+      final quick = <(String, String, Color, Widget)>[
+        if (me.can('orders.pickup.view') || me.can('orders.delivery.view'))
+          ('order', 'Pedidos', EngColors.green, const OwnerOrdersScreen()),
+        if (me.can('trips.view')) ('truck', 'Entregas', EngColors.cyan, const OwnerTripsScreen()),
+        ('tax', 'Contador', EngColors.warning, const OwnerSectorScreen(sector: 'ACCOUNTING')),
       ];
       return [
+        EngPageHeader(
+          eyebrow: 'VISÃO DO PROPRIETÁRIO',
+          title: 'Olá, patrão.',
+          subtitle: 'O essencial da sua empresa.',
+          trailing: _MonthChip(label: _shortMonth(today)),
+        ),
         if (r != null) ...[
           EngHeroCard(
-            eyebrow: 'VENDAS · ${str(r['label']).toUpperCase()}',
             label: 'Receita líquida do mês',
             value: money('net_revenue'),
             progress: percent == null ? null : percent / 100,
@@ -731,11 +829,13 @@ class OwnerHomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           EngStatGrid(children: [
-            EngStatTile(label: 'Despesas', value: money('expenses_total')),
-            EngStatTile(label: 'Resultado', value: money('profit'),
-                valueColor: profit == null ? null : (profit.startsWith('-') ? EngColors.error : EngColors.green)),
-            EngStatTile(label: 'CMV', value: money('cogs')),
-            EngStatTile(label: 'Perdas', value: money('losses')),
+            EngStatTile(label: 'Despesas', icon: 'wallet', value: money('expenses_total'), footer: 'Ver composição',
+                onTap: () => pushScreen(context, 'Despesas por categoria', const CategoriesScreen())),
+            EngStatTile(label: 'Resultado do mês', icon: 'report', value: money('profit'), tint: true,
+                footer: profit == null ? null : (loss ? 'Prejuízo no período' : 'Lucro no período'),
+                valueColor: profit == null ? null : (loss ? EngColors.error : EngColors.green)),
+            EngStatTile(label: 'CMV', icon: 'box', value: money('cogs')),
+            EngStatTile(label: 'Perdas', icon: 'loss', value: money('losses')),
           ]),
           if (hidden.isNotEmpty)
             const Padding(padding: EdgeInsets.only(top: 8),
@@ -746,23 +846,41 @@ class OwnerHomeScreen extends StatelessWidget {
         const SizedBox(height: 12),
         EngNoticeCard(
           attention: pending > 0,
-          title: switch (pending) { 0 => 'Nada esperando sua decisão', 1 => '1 aprovação espera por você', _ => '$pending aprovações esperam por você' },
-          message: 'Confira a origem e o impacto de cada uma. Aprovar não paga: pagamento é outra etapa.',
+          title: pending == 0 ? 'Nada esperando sua decisão' : 'Decisões esperando você',
+          message: pending == 0 ? 'Aprovar não paga: pagamento é outra etapa.' : 'Revise antes de aprovar · aprovar não paga',
+          count: pending == 0 ? null : pending,
           onTap: openApprovals,
         ),
-        const SectionTitle('Acompanhe sua operação'),
-        for (final (sector, title, sub, icon) in ops)
-          EngNavCard(
-            icon: icon,
-            title: title,
-            subtitle: (bySector[sector] ?? 0) == 0 ? sub : '$sub · ${bySector[sector]} esperando decisão',
-            onTap: () {
-              if (!EngTabs.open(context, 'central')) pushScreen(context, 'Central', const OwnerCentralScreen());
-            },
-          ),
+        const EngGroupTitle('Acesso rápido'),
+        Row(children: [
+          for (final (i, (icon, label, color, screen)) in quick.indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(child: EngQuickAction(icon: icon, label: label, color: color,
+                onTap: () => pushScreen(context, label == 'Contador' ? 'Contabilidade' : label, screen))),
+          ],
+        ]),
+        if (d['ev'] != null) ...[
+          EngGroupTitle('O que aconteceu', trailing: TextButton(
+            onPressed: () => pushScreen(context, 'Histórico', const HistoryScreen()),
+            child: const Text('Ver histórico', style: TextStyle(fontSize: 12)),
+          )),
+          if (events.isEmpty)
+            const Text('Nenhum movimento ainda.', style: TextStyle(color: EngColors.muted))
+          else
+            for (final (i, e) in events.indexed)
+              EngActivityRow(
+                icon: _appIcon(str(e['client_id'])).$1,
+                color: _appIcon(str(e['client_id'])).$2,
+                title: labelOf(auditActionLabels, str(e['action'])),
+                subtitle: str(e['actor_name']).isEmpty ? 'Sistema' : str(e['actor_name']),
+                when: _dayMonth(e['occurred_at']),
+                divider: i < events.length - 1,
+                onTap: () => openOrigin(context, strOrNull(e['entity_type']), strOrNull(e['entity_id'])),
+              ),
+        ],
         if (r != null) ...[
-          const SizedBox(height: 4),
-          FilledButton(
+          const SizedBox(height: 16),
+          OutlinedButton(
             onPressed: () {
               if (!EngTabs.open(context, 'relatorios')) pushScreen(context, 'Relatórios', const OwnerReportsHub());
             },
@@ -773,6 +891,46 @@ class OwnerHomeScreen extends StatelessWidget {
     });
   }
 }
+
+/// Mês do painel (o servidor calcula o mês corrente de São Paulo).
+class _MonthChip extends StatelessWidget {
+  const _MonthChip({required this.label});
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: EngColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: EngColors.border),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 12, color: EngColors.text)),
+      );
+}
+
+const _months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+String _shortMonth(String iso) {
+  final t = DateTime.parse(iso);
+  final m = _months[t.month - 1];
+  return '${m[0].toUpperCase()}${m.substring(1)} ${t.year}';
+}
+
+/// "17 nov" no horário de São Paulo (UTC−3, sem horário de verão desde 2019).
+String _dayMonth(Object? iso) {
+  final t = DateTime.tryParse(str(iso));
+  if (t == null) return brDate(iso);
+  final sp = t.isUtc || str(iso).endsWith('Z') || str(iso).contains('+') ? t.toUtc().subtract(const Duration(hours: 3)) : t;
+  return '${sp.day} ${_months[sp.month - 1]}';
+}
+
+/// Ícone e cor do app de origem do movimento.
+(String, Color) _appIcon(String clientId) => switch (clientId) {
+      'engenheiro-entregas' => ('truck', EngColors.cyan),
+      'engenheiro-retirada' => ('box', EngColors.green),
+      'engenheiro-contabil' => ('tax', EngColors.warning),
+      _ => ('history', EngColors.violet),
+    };
 
 const _resultLabels = [
   ('net_revenue', 'Vendas (receita líquida)'), ('cogs', 'CMV'), ('expenses_total', 'Despesas'), ('losses', 'Perdas'), ('profit', 'Lucro'),

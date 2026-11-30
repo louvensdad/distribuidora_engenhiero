@@ -42,7 +42,8 @@ const PERIODS: [ReportPeriod, string][] = [["DAY", "Dia"], ["WEEK", "Semana"], [
 export function ReportFilters({ filter, onChange }: { filter: Filter; onChange: (f: Partial<Filter>) => void }) {
   const [branches] = useResource<{ items: { id: string; name: string; status: string }[] }>("/api/v1/branches");
   return (
-    <form className="filters" aria-label="Filtros do relatório" onSubmit={(e) => e.preventDefault()}>
+    <form className="filters filter-panel" aria-labelledby="filtros-relatorio" onSubmit={(e) => e.preventDefault()}>
+      <h2 id="filtros-relatorio" className="filter-title">Buscar, filtrar e conferir</h2>
       <div className="segmented" role="radiogroup" aria-label="Período">
         {PERIODS.map(([p, l]) => (
           <button key={p} type="button" role="radio" aria-checked={filter.period === p}

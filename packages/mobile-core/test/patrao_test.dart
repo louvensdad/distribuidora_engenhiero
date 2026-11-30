@@ -630,6 +630,7 @@ void main() {
         },
         admin: false,
       );
+      await scrollTo(tester, find.text('Nada esperando sua decisão'));
       expect(find.text('Nada esperando sua decisão'), findsOneWidget);
       expect(find.textContaining('Nenhum número de exemplo'), findsOneWidget);
       expect(find.textContaining('R\$'), findsNothing);
@@ -685,12 +686,13 @@ void main() {
         },
         admin: false,
       );
-      expect(find.text('1 aprovação espera por você'), findsOneWidget);
       expect(find.text('R\$ 40.000,00'), findsOneWidget);
       expect(find.text('R\$ 15.000,00'), findsOneWidget);
       expect(find.text('R\$ 500,00'), findsOneWidget);
       expect(find.text('oculto'), findsNWidgets(2));
       expect(find.textContaining('80,00% de R\$ 50.000,00'), findsOneWidget);
+      await scrollTo(tester, find.text('Decisões esperando você'));
+      expect(find.text('1'), findsOneWidget); // uma aprovação pendente
     },
   );
 

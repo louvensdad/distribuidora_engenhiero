@@ -6,6 +6,7 @@ import { useResource } from "../../api/useResource";
 import { formatDateTime } from "../../app/format";
 import { ENTITY_LABELS, originPath } from "../../app/origin";
 import { PagedList } from "../../components/Lists";
+import { AuditChanges } from "./AuditChanges";
 import { EmptyState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
 
@@ -38,7 +39,8 @@ export function AuditPage() {
           <p className="muted">Cada ação com quem fez, quando (horário do servidor) e por qual aplicativo. Ação do patrão fica no nome do patrão.</p>
         </div>
       </header>
-      <form className="filters card" aria-label="Filtros do histórico" onSubmit={(e) => e.preventDefault()}>
+      <form className="filters filter-panel" aria-labelledby="filtros-historico" onSubmit={(e) => e.preventDefault()}>
+        <h2 id="filtros-historico" className="filter-title">Buscar, filtrar e conferir</h2>
         {users.status === "ready" && (
           <label className="field"><span>Pessoa</span>
             <select value={f.actor} onChange={(e) => setF({ actor: e.target.value })}>
@@ -86,6 +88,7 @@ export function AuditPage() {
                     {ev.entity_type && <>{ENTITY_LABELS[ev.entity_type] ?? ev.entity_type} · </>}
                     {ev.request_id && <code title="Código para suporte">{ev.request_id.slice(0, 8)}</code>}
                   </div>
+                  {ev.result === "SUCCESS" && <AuditChanges id={ev.id} />}
                   {ev.entity_type && ev.entity_id && (
                     <div className="row-actions">
                       {to && <Link className="btn btn-small" to={to}>Abrir origem</Link>}

@@ -120,3 +120,22 @@ export function describeChanges(before: Draft, after: Draft): string[] {
   }
   return out;
 }
+
+/**
+ * Prévia do acesso (redesign v2, desenho web-acessos): o que a pessoa poderá fazer com o que está marcado na tela.
+ * Calculada só do rascunho; não abre sessão no nome da pessoa e não substitui a decisão do servidor.
+ */
+export function previewAccess(d: Draft): { allowed: string[]; denied: string[]; visibleFields: string[]; apps: string[] } {
+  const name = (k: string) => {
+    const dot = k.lastIndexOf(".");
+    return `${label(RESOURCE_LABELS, k.slice(0, dot))} · ${label(ACTION_LABELS, k.slice(dot + 1))}`;
+  };
+  const entries = Object.entries(d.cells);
+  return {
+    allowed: entries.filter(([, c]) => c.effect === "ALLOW")
+      .map(([k, c]) => `${name(k)} (${[c.scope, ...c.extraScopes].map((s) => label(SCOPE_LABELS, s)).join(", ")})`).sort(),
+    denied: entries.filter(([, c]) => c.effect === "DENY").map(([k]) => name(k)).sort(),
+    visibleFields: FIELDS.filter((f) => d.fields[f] === "ALLOW").map((f) => label(FIELD_LABELS, f)),
+    apps: d.clients.map((c) => label(CLIENT_LABELS, c)),
+  };
+}

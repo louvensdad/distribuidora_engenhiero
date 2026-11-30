@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
 import type { Trip, TripSummary } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
-import { EmptyResult, PagedList, SearchBox } from "../../components/Lists";
+import { EmptyResult, PagedList, SearchBox, FilterPanel } from "../../components/Lists";
 import { formatDateTime } from "../../app/format";
 import { FormError } from "../../components/Form";
 import { Icon } from "../../components/Icon";
@@ -40,14 +40,16 @@ export function TripsPage() {
         </div>
       </header>
       <FormError error={error} />
-      <SearchBox id="busca-viagens" label="Buscar viagem por número ou placa" placeholder="Nº da viagem ou placa" value={f.q} onSearch={(q) => setF({ q })} />
-      <div className="field inline">
-        <label htmlFor="vg-estado">Situação</label>
-        <select id="vg-estado" value={f.state} onChange={(e) => setF({ state: e.target.value })}>
-          <option value="">Todas</option>
-          {Object.entries(TRIP_STATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
+      <FilterPanel id="filtros-trips">
+        <SearchBox id="busca-viagens" label="Buscar viagem por número ou placa" placeholder="Nº da viagem ou placa" value={f.q} onSearch={(q) => setF({ q })} />
+        <div className="field inline">
+          <label htmlFor="vg-estado">Situação</label>
+          <select id="vg-estado" value={f.state} onChange={(e) => setF({ state: e.target.value })}>
+            <option value="">Todas</option>
+            {Object.entries(TRIP_STATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyResult q={f.q} what="viagem" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

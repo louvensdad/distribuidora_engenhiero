@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { Receipt } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
-import { PagedList } from "../../components/Lists";
+import { PagedList, FilterPanel } from "../../components/Lists";
 import { formatDateTime, formatMoney } from "../../app/format";
 import { Hidden } from "../../components/Form";
 import { Icon } from "../../components/Icon";
@@ -25,12 +25,16 @@ export function ReceiptsPage() {
           <Link className="btn btn-primary" to="/operation/receipts/new"><Icon name="plus" size={16} /> Receber mercadoria</Link>
         )}
       </header>
-      <div className="field inline">
-        <label htmlFor="rec-filtro">Situação</label>
-        <select id="rec-filtro" value={f.status} onChange={(e) => setF({ status: e.target.value })}>
-          <option value="">Todos</option><option value="DRAFT">Rascunhos</option><option value="CONFIRMED">Confirmados</option>
-        </select>
-      </div>
+      <FilterPanel id="filtros-recebimentos">
+        <div className="filter-row">
+          <div className="field inline">
+            <label htmlFor="rec-filtro">Situação</label>
+            <select id="rec-filtro" value={f.status} onChange={(e) => setF({ status: e.target.value })}>
+              <option value="">Todos</option><option value="DRAFT">Rascunhos</option><option value="CONFIRMED">Confirmados</option>
+            </select>
+          </div>
+        </div>
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyState title="Nenhum recebimento" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

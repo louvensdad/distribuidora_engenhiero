@@ -74,7 +74,11 @@ Próximo: Fase 2 do pacote (cinco abas do patrão) — não implantado na homolo
   do acesso e resumo antes de salvar; "o que mudou" legível (antes → depois, sensível mascarado); resumo antes de salvar
   a configuração da IA. Validação: mobile-core 93/93, apps verdes, telas no emulador —
   `docs/evidence/REDESIGN-F8-acessos-auditoria-ia.txt`.
-  Próximo: Fase 9 (Web completo e paridade do patrão).
+- **Fase 9 (web):** barra lateral com 16 itens (rotas preservadas, abas antigas redirecionam), Configurações (índice;
+  Preferências/Notificações NÃO CONFIGURADO); paridade com o app: "o que mudou" no Histórico, conferência das
+  categorias no Relatório e prévia do acesso. Validação: Vitest 85/85, build, Playwright redesign 16/16 e layout em
+  5 larguras — `docs/evidence/REDESIGN-F9-web.txt`.
+  Próximo: Fase 10 (revisão final).
 
 ## Login do patrão: tela da Distribuidora e Google com 2 etapas (24/11/2026, ADR-035)
 

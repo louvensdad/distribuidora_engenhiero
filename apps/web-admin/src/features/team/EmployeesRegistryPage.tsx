@@ -4,7 +4,7 @@ import type { Employee, JobPosition } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
 import { useResource } from "../../api/useResource";
 import { Icon } from "../../components/Icon";
-import { EmptyResult, PagedList, SearchBox } from "../../components/Lists";
+import { EmptyResult, PagedList, SearchBox, FilterPanel } from "../../components/Lists";
 import { useSession } from "../../session/SessionContext";
 import { brDate } from "../finance/financeLabels";
 
@@ -30,19 +30,21 @@ export function EmployeesRegistryPage() {
           {can("users.edit_draft") && <Link className="btn btn-primary" to="/team/employees/new"><Icon name="plus" size={16} /> Novo funcionário</Link>}
         </div>
       </header>
-      <SearchBox id="busca-funcionarios" label="Buscar funcionário por nome" value={f.q} onSearch={(q) => setF({ q })} />
-      <div className="actions" style={{ justifyContent: "flex-start" }}>
-        <div className="field inline"><label htmlFor="fn-sit">Situação</label>
-          <select id="fn-sit" value={f.status} onChange={(e) => setF({ status: e.target.value })}>
-            <option value="">Todas</option>{Object.entries(EMPLOYEE_STATUS).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
-          </select></div>
-        {positions.status === "ready" && (
-          <div className="field inline"><label htmlFor="fn-cargo">Cargo</label>
-            <select id="fn-cargo" value={f.position} onChange={(e) => setF({ position: e.target.value })}>
-              <option value="">Todos</option>{positions.data.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <FilterPanel id="filtros-employeesregistry">
+        <SearchBox id="busca-funcionarios" label="Buscar funcionário por nome" value={f.q} onSearch={(q) => setF({ q })} />
+        <div className="filter-row">
+          <div className="field inline"><label htmlFor="fn-sit">Situação</label>
+            <select id="fn-sit" value={f.status} onChange={(e) => setF({ status: e.target.value })}>
+              <option value="">Todas</option>{Object.entries(EMPLOYEE_STATUS).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
             </select></div>
-        )}
-      </div>
+          {positions.status === "ready" && (
+            <div className="field inline"><label htmlFor="fn-cargo">Cargo</label>
+              <select id="fn-cargo" value={f.position} onChange={(e) => setF({ position: e.target.value })}>
+                <option value="">Todos</option>{positions.data.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select></div>
+          )}
+        </div>
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyResult q={f.q} what="funcionário cadastrado" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

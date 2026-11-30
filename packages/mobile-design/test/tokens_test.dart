@@ -15,9 +15,9 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
-  // Redesign v2 (ADR-036): todo texto do sistema passa de 4,5:1 (WCAG AA) onde é usado.
+  // Tema escuro: texto em superfícies passa de 4,5:1 (WCAG AA).
   final textos = {
-    'text': EngColors.text, 'muted': EngColors.muted, 'green': EngColors.green, 'forest': EngColors.forest,
+    'text': EngColors.text, 'muted': EngColors.muted, 'green': EngColors.green,
     'cyan': EngColors.cyan, 'violet': EngColors.violet, 'warning': EngColors.warning, 'error': EngColors.error,
   };
   final fundos = {
@@ -29,7 +29,7 @@ void main() {
       test('${t.key} sobre ${f.key} >= 4,5:1', () => expect(contrast(t.value, f.value), greaterThanOrEqualTo(4.5)));
     }
   }
-  for (final f in ['green', 'forest', 'cyan', 'warning', 'error', 'violet']) {
+  for (final f in ['green', 'cyan', 'warning', 'error', 'violet']) {
     test('onPrimary sobre $f >= 4,5:1', () => expect(contrast(EngColors.onPrimary, textos[f]!), greaterThanOrEqualTo(4.5)));
   }
   test('forest sobre lime >= 4,5:1 (marca e aba ativa)', () => expect(contrast(EngColors.forest, EngColors.lime), greaterThanOrEqualTo(4.5)));

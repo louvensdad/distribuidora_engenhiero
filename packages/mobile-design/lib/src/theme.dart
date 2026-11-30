@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'tokens.dart';
 
-/// Tema claro do redesign v2 (ADR-036): fundo claro, cartões brancos, destaque verde floresta, alvos de toque >= 48.
+/// Tema escuro verde: fundo profundo, cartões elevados e destaque lima, alvos de toque >= 48.
 ThemeData engTheme() {
-  const scheme = ColorScheme.light(
+  const scheme = ColorScheme.dark(
     primary: EngColors.green,
     onPrimary: EngColors.onPrimary,
     primaryContainer: EngColors.selected,
-    onPrimaryContainer: EngColors.forest,
+    onPrimaryContainer: EngColors.text,
     secondary: EngColors.cyan,
     onSecondary: EngColors.onPrimary,
     tertiary: EngColors.violet,
@@ -20,7 +20,7 @@ ThemeData engTheme() {
     surfaceContainerHighest: EngColors.surfaceRaised,
     outline: EngColors.border,
   );
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: Brightness.light);
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: Brightness.dark);
   const minTouch = Size(EngSize.touchTarget, EngSize.touchTarget);
   final control = RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusControl));
   return base.copyWith(
@@ -34,7 +34,7 @@ ThemeData engTheme() {
               fontSize: EngSize.headingMobile, fontWeight: FontWeight.w700, color: EngColors.text),
         ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: EngColors.surface,
+      backgroundColor: EngColors.background,
       foregroundColor: EngColors.text,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -47,19 +47,21 @@ ThemeData engTheme() {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+        borderRadius: BorderRadius.circular(EngSize.radiusPanel - 4),
         side: const BorderSide(color: EngColors.border),
       ),
     ),
     listTileTheme: const ListTileThemeData(minTileHeight: EngSize.touchTarget, iconColor: EngColors.green),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: EngColors.surface,
+      backgroundColor: EngColors.forest,
       surfaceTintColor: Colors.transparent,
       indicatorColor: EngColors.selected,
+      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusControl)),
+      height: 72,
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
           fontSize: 12,
-          color: s.contains(WidgetState.selected) ? EngColors.forest : EngColors.muted,
-          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500)),
+          color: s.contains(WidgetState.selected) ? EngColors.green : EngColors.muted,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400)),
       iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(color: s.contains(WidgetState.selected) ? EngColors.green : EngColors.muted)),
     ),
@@ -68,13 +70,13 @@ ThemeData engTheme() {
       indicatorColor: EngColors.selected,
       selectedIconTheme: IconThemeData(color: EngColors.green),
       unselectedIconTheme: IconThemeData(color: EngColors.muted),
-      selectedLabelTextStyle: TextStyle(fontSize: 12, color: EngColors.forest, fontWeight: FontWeight.w700),
+      selectedLabelTextStyle: TextStyle(fontSize: 12, color: EngColors.green, fontWeight: FontWeight.w700),
       unselectedLabelTextStyle: TextStyle(fontSize: 12, color: EngColors.muted),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: EngColors.green,
-        foregroundColor: EngColors.onPrimary,
+        foregroundColor: EngColors.forest,
         minimumSize: const Size(EngSize.touchTarget, 52),
         shape: control,
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
@@ -83,7 +85,7 @@ ThemeData engTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: minTouch,
-        foregroundColor: EngColors.forest,
+        foregroundColor: EngColors.text,
         side: const BorderSide(color: EngColors.border),
         shape: control,
       ),
@@ -116,7 +118,7 @@ ThemeData engTheme() {
     ),
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: EngColors.forest,
-      contentTextStyle: TextStyle(color: EngColors.onPrimary),
+      contentTextStyle: TextStyle(color: EngColors.text),
     ),
     dividerTheme: const DividerThemeData(color: EngColors.border, space: 1),
   );

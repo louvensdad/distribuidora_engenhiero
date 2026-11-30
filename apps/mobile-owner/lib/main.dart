@@ -32,52 +32,69 @@ const sectorShortcuts = <String, List<(String, Widget)>>{
 
 void main() => runApp(EngenheiroApp(config: config));
 
-/// P12 — Mais (redesign v2, desenho patrao-mais): busca e todos os módulos do site no celular, além de Minha conta.
+/// P12 — Mais (desenho escuro "Encontre o que precisa."): busca e todos os módulos do site no celular, em grupos.
 /// Cada item aparece só com a permissão correspondente (o servidor confere de novo em cada tela).
 class ModulesScreen extends StatelessWidget {
   const ModulesScreen({super.key});
   @override
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
-    Widget item(String icon, String title, String sub, Widget screen) =>
-        EngNavCard(icon: icon, title: title, subtitle: sub, onTap: () => pushScreen(context, title, screen));
+    Widget item(String icon, String title, String sub, Widget screen, {Color color = EngColors.green}) =>
+        EngGroupTile(icon: icon, title: title, subtitle: sub, color: color, onTap: () => pushScreen(context, title, screen));
+    final operacao = [
+      if (me.can('orders.pickup.view') || me.can('orders.delivery.view'))
+        item('order', 'Pedidos', 'Retirada e entrega', const OwnerOrdersScreen()),
+      item('box', 'Estoque e fornecedores', 'Saldos, entradas, perdas, produtos e clientes', const OperationHubScreen()),
+      if (me.can('vehicles.view') || me.can('trips.view'))
+        item('truck', 'Frota e viagens', 'Carros, motoristas e gastos',
+            OwnerSectorScreen(sector: 'DELIVERY', enter: sectorShortcuts['DELIVERY']!), color: EngColors.cyan),
+    ];
+    final administracao = [
+      item('wallet', 'Financeiro', 'Contas e despesas', const FinanceHubScreen()),
+      if (me.can('taxes.view') || me.can('payroll.view') || me.can('invoices.view') || me.can('documents.view'))
+        item('tax', 'Contabilidade', 'Guias, folha e documentos', const AccountingHubScreen(), color: EngColors.warning),
+      item('users', 'Equipe e acessos', 'Pessoas e permissões', const TeamHubScreen()),
+    ];
+    final preferencias = [
+      item('approve', 'Aprovações', 'Tudo que espera a sua decisão', const ApprovalsScreen(), color: EngColors.warning),
+      if (me.can('audit.view')) item('history', 'Histórico completo', 'Quem fez e o que mudou', const HistoryScreen()),
+      if (me.can('own_cash.view')) item('cash', 'Meu caixa', 'Fundo, recebimentos e fechamento', const CashScreen()),
+      if (me.can('invoices.view') || me.can('payments.confirm') || me.admin)
+        item('settings', 'Integrações', 'IA, fiscal e pagamentos', const IntegrationsScreen(), color: EngColors.cyan),
+      EngGroupTile(icon: 'shield', title: 'Minha conta', subtitle: '${me.displayName} · sair e o que você pode fazer',
+          onTap: () => pushRaw(context, const AccountScreen())),
+    ];
     return ListView(padding: const EdgeInsets.all(16), children: [
+      const EngPageHeader(eyebrow: 'SEUS MÓDULOS', title: 'Encontre o que precisa.'),
       Semantics(
         button: true,
         label: 'Buscar registro ou função',
         excludeSemantics: true,
         child: Material(
           color: EngColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusPanel),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EngSize.radiusControl),
               side: const BorderSide(color: EngColors.border)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => pushScreen(context, 'Buscar registro', const OwnerSearchScreen()),
             child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(children: [
-                EngIcon('search', color: EngColors.muted),
-                SizedBox(width: 12),
-                Expanded(child: Text('Buscar pedido, viagem, placa, cliente…', style: TextStyle(color: EngColors.muted, fontSize: 16))),
+                EngIcon('search', size: 18, color: EngColors.muted),
+                SizedBox(width: 10),
+                Expanded(child: Text('Buscar pedido, viagem, placa, cliente…', style: TextStyle(color: EngColors.muted, fontSize: 14))),
               ]),
             ),
           ),
         ),
       ),
-      const SizedBox(height: 16),
-      item('order', 'Vendas e operação', 'Pedidos, clientes, fornecedores, produtos, estoque, frota e viagens', const OperationHubScreen()),
-      item('wallet', 'Financeiro', 'Contas, despesas, pagar e receber, fechamento, Open Finance', const FinanceHubScreen()),
-      if (me.can('taxes.view') || me.can('payroll.view') || me.can('invoices.view') || me.can('documents.view'))
-        item('tax', 'Contabilidade', 'Guias, folha, notas fiscais e documentos privados', const AccountingHubScreen()),
-      item('users', 'Equipe e acessos', 'Pessoas, permissões, funcionários, cargos, folgas e unidades', const TeamHubScreen()),
-      if (me.can('audit.view'))
-        item('history', 'Histórico', 'Cada movimento com autor, app e o que mudou', const HistoryScreen()),
-      if (me.can('own_cash.view')) item('cash', 'Meu caixa', 'Fundo, recebimentos em dinheiro e fechamento', const CashScreen()),
-      item('approve', 'Aprovações', 'Tudo que espera a sua decisão', const ApprovalsScreen()),
-      EngNavCard(icon: 'shield', title: 'Minha conta', subtitle: '${me.displayName} · sair, unidade e o que você pode fazer',
-          onTap: () => pushRaw(context, const AccountScreen())),
       const SizedBox(height: 8),
-      FilledButton(onPressed: () => pushScreen(context, 'Buscar registro', const OwnerSearchScreen()), child: const Text('Buscar registro')),
+      const EngGroupTitle('Operação'),
+      EngGroupCard(children: operacao),
+      const EngGroupTitle('Administração'),
+      EngGroupCard(children: administracao),
+      const EngGroupTitle('Preferências'),
+      EngGroupCard(children: preferencias),
     ]);
   }
 }

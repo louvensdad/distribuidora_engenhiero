@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../../api/http";
 import type { Product } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
-import { EmptyResult, PagedList, SearchBox } from "../../components/Lists";
+import { EmptyResult, PagedList, SearchBox, FilterPanel } from "../../components/Lists";
 import { UNITS, formatDateTime, formatDecimal, formatMoney, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, fieldError } from "../../components/Form";
 import { Icon } from "../../components/Icon";
@@ -26,7 +26,9 @@ export function ProductsPage() {
         {can("catalog.create") && !creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> Novo produto</button>}
       </header>
       {creating && <CreateProduct onDone={(name) => { setCreating(false); if (name) { if (name === f.q) reload(); else setF({ q: name }); } }} />}
-      <SearchBox id="busca-produtos" label="Buscar produto por nome ou código" value={f.q} onSearch={(q) => setF({ q })} />
+      <FilterPanel id="filtros-products">
+        <SearchBox id="busca-produtos" label="Buscar produto por nome ou código" value={f.q} onSearch={(q) => setF({ q })} />
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyResult q={f.q} what="produto cadastrado" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

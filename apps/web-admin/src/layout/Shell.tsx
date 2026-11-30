@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
-import { visibleTabs } from "../app/navigation";
+import { activeTab, visibleTabs } from "../app/navigation";
 import { Icon } from "../components/Icon";
 import { OfflineBanner } from "../components/States";
 import { SessionExpiredDialog } from "../components/SessionExpiredDialog";
@@ -12,7 +12,11 @@ export function Shell() {
   const location = useLocation();
   const [leaving, setLeaving] = useState(false);
   const tabs = visibleTabs(can);
-  const active = tabs.find((t) => location.pathname.startsWith(t.path));
+  const active = activeTab(tabs, location.pathname);
+  // Abaixo de 1024 px a barra vira uma faixa rolável: mantém o item ativo à vista ao trocar de seção.
+  useEffect(() => {
+    document.querySelector<HTMLElement>(".sidebar .side-link-active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active?.id]);
   const searchable = ["orders.pickup.view", "orders.delivery.view", "trips.view", "vehicles.view", "customers.view",
     "suppliers.view", "catalog.view"].some(can);
 
@@ -41,43 +45,48 @@ export function Shell() {
         </div>
       </header>
 
-      <nav className="tabs" aria-label="Seções principais">
-        <ul>
-          {tabs.map((t) => (
-            <li key={t.id}>
-              <NavLink to={t.subtabs[0]!.path} className={() => "tab" + (active?.id === t.id ? " tab-active" : "")}
-                aria-current={active?.id === t.id ? "page" : undefined}>
-                <Icon name={t.icon} size={18} />
-                <span>{t.label}</span>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      {active && active.subtabs.length > 1 && (
-        <nav className="subtabs" aria-label={`Seções de ${active.label}`}>
+      {/* Redesign v2 (ADR-036, Fase 9): barra lateral com os 16 itens; abaixo de 1024 px vira uma faixa com rolagem própria. */}
+      <div className="shell-body">
+        <nav className="sidebar" aria-label="Seções principais">
           <ul>
-            {active.subtabs.map((s) => (
-              <li key={s.id}>
-                <NavLink to={s.path} className={({ isActive }) => "subtab" + (isActive ? " subtab-active" : "")}>
-                  {s.label}
-                  {s.pendingPhase && <span className="badge">{s.pendingPhase}</span>}
+            {tabs.map((t) => (
+              <li key={t.id}>
+                <NavLink to={t.subtabs[0]!.path} className={() => "side-link" + (active?.id === t.id ? " side-link-active" : "")}
+                  aria-current={active?.id === t.id ? "page" : undefined}>
+                  <Icon name={t.icon} size={18} />
+                  <span>{t.label}</span>
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
-      )}
 
-      <OfflineBanner />
-      <SessionExpiredDialog />
-      <main id="conteudo" tabIndex={-1} className="content">
-        <Outlet />
-      </main>
-      <footer className="footer muted small">
-        Distribuidora de Cana Engenheiro Ltda · as permissões são verificadas pelo servidor a cada ação
-      </footer>
+        <div className="shell-main">
+          {active && active.subtabs.length > 1 && (
+            <nav className="subtabs" aria-label={`Seções de ${active.label}`}>
+              <ul>
+                {active.subtabs.map((s) => (
+                  <li key={s.id}>
+                    <NavLink to={s.path} end className={({ isActive }) => "subtab" + (isActive ? " subtab-active" : "")}>
+                      {s.label}
+                      {s.pendingPhase && <span className="badge">{s.pendingPhase}</span>}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+
+          <OfflineBanner />
+          <SessionExpiredDialog />
+          <main id="conteudo" tabIndex={-1} className="content">
+            <Outlet />
+          </main>
+          <footer className="footer muted small">
+            Distribuidora de Cana Engenheiro Ltda · as permissões são verificadas pelo servidor a cada ação
+          </footer>
+        </div>
+      </div>
     </div>
   );
 }

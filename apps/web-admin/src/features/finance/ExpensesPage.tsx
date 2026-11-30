@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
 import type { Expense } from "../../api/types";
 import { qs, usePaged, useUrlFilters } from "../../api/usePaged";
-import { PagedList } from "../../components/Lists";
+import { PagedList, FilterPanel } from "../../components/Lists";
 import { formatDateTime, formatMoney, toDecimal, todayBr } from "../../app/format";
 import { Field, FormError, fieldError } from "../../components/Form";
 import { Icon } from "../../components/Icon";
@@ -31,16 +31,18 @@ export function ExpensesPage() {
         )}
       </header>
       {creating && <ExpenseForm onDone={() => { setCreating(false); reload(); }} onCancel={() => setCreating(false)} />}
-      <div className="actions" style={{ justifyContent: "flex-start" }}>
-        <div className="field inline"><label htmlFor="dp-sit">Situação</label>
-          <select id="dp-sit" value={f.state} onChange={(e) => setF({ state: e.target.value })}>
-            <option value="">Todas</option>{Object.entries(EXPENSE_STATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select></div>
-        <div className="field inline"><label htmlFor="dp-cat">Categoria</label>
-          <select id="dp-cat" value={f.category} onChange={(e) => setF({ category: e.target.value })}>
-            <option value="">Todas</option>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select></div>
-      </div>
+      <FilterPanel id="filtros-despesas">
+        <div className="filter-row">
+          <div className="field inline"><label htmlFor="dp-sit">Situação</label>
+            <select id="dp-sit" value={f.state} onChange={(e) => setF({ state: e.target.value })}>
+              <option value="">Todas</option>{Object.entries(EXPENSE_STATE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select></div>
+          <div className="field inline"><label htmlFor="dp-cat">Categoria</label>
+            <select id="dp-cat" value={f.category} onChange={(e) => setF({ category: e.target.value })}>
+              <option value="">Todas</option>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select></div>
+        </div>
+      </FilterPanel>
       <PagedList list={list} empty={<EmptyState title="Nenhuma despesa" />}>{(items) => (
         <div className="table-wrap card">
           <table className="stack">

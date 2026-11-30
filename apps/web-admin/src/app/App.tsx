@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { AccountPage } from "../features/account/AccountPage";
 import { Shell } from "../layout/Shell";
 import { useSession } from "../session/SessionContext";
-import { TABS, firstAllowedPath } from "./navigation";
+import { LEGACY_PATHS, TABS, firstAllowedPath } from "./navigation";
 import { Guard } from "./Guard";
 import { EntryPage } from "../features/entry/EntryPage";
 import { OverviewPage } from "../features/overview/OverviewPage";
@@ -50,6 +50,7 @@ import { ForbiddenState, NotFoundState, PendingModule } from "../components/Stat
 import { ApprovalsPage } from "../features/central/ApprovalsPage";
 import { SectorsPage } from "../features/central/SectorsPage";
 import { SearchPage } from "../features/central/SearchPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
 import { takeReturn } from "../session/returnPath";
 
 const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
@@ -88,6 +89,7 @@ const IMPLEMENTED: Record<string, () => React.JSX.Element> = {
   "/team/people": PeoplePage,
   "/team/access": AccessMapPage,
   "/team/audit": AuditPage,
+  "/settings": SettingsPage,
 };
 
 export function App() {
@@ -125,6 +127,7 @@ function ReadyApp({ can }: { can: (c: string) => boolean }) {
         {TABS.filter((t) => !t.subtabs.some((s) => s.path === t.path)).map((t) => (
           <Route key={t.path} path={t.path} element={<Navigate to={t.subtabs[0]!.path} replace />} />
         ))}
+        {Object.entries(LEGACY_PATHS).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
         <Route path="/search" element={<SearchPage />} />
         <Route path="/minha-conta" element={<AccountPage />} />
         <Route path="*" element={<NotFoundState />} />

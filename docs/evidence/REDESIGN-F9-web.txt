@@ -1,0 +1,53 @@
+Redesign v2 — Fase 9: web completo e paridade do patrão (mesmas capacidades com layout próprio de desktop) — ADR-036
+Data: 24/11/2026 America/Sao_Paulo. Desenhos: web-visao-geral/central/configuracoes (barra lateral) e web-historico,
+web-acessos, web-relatorios/exportar.
+
+Navegação (apps/web-admin/src/app/navigation.ts, layout/Shell.tsx):
+- Barra lateral com os 16 itens do PROMPT_MESTRE/ADR-036: Visão geral, Central, Pedidos, Clientes, Fornecedores,
+  Estoque, Entregas, Frota, Financeiro, Contabilidade, Relatórios, Equipe, Acessos, Histórico, IA, Configurações.
+  O desenho web mostra 15 (Equipe e acessos juntos); segui o ADR-036 adotado (16, Acessos separado).
+- TODAS as rotas atuais continuam iguais (links profundos, Guard e permissões): cada item agrupa as subseções que já
+  existiam; as que o pacote não lista ficam dentro do item correspondente (Produtos → Estoque; Recebimentos →
+  Fornecedores; Ranking → Clientes; Open Finance, Caixa do turno e Fechamento → Financeiro; Guias, Folha, Notas e
+  Documentos → Contabilidade; Cargos e Folgas → Equipe; Integrações e Unidades → Configurações). Endereços das abas
+  antigas (/sales, /operation, /finance, /team) redirecionam. Item ativo = subseção de caminho mais longo.
+- Abaixo de 1024 px a barra vira faixa com rolagem própria e o item ativo é trazido à vista.
+- Configurações (nova, ADR-036 item 5): índice dos ajustes existentes (Empresa e unidades, Integrações, Open Finance,
+  IA, Segurança e acessos), cada um com a própria permissão; Preferências e Notificações como NÃO CONFIGURADO.
+
+Paridade com o app do patrão (o que as fases 4–8 trouxeram ao app e faltava no site):
+- Histórico: "O que mudou" em cada movimento (antes → depois, nomes legíveis, R$, campos ocultos pela permissão),
+  buscado só ao abrir (GET /audit-events/{id}, exige audit.view). Antes o site não mostrava o detalhe.
+- Relatório: conferência exata (centavos) da soma das categorias com o total de despesas, ao lado dos arquivos.
+- Mapa de acessos: "Prévia do acesso" (aplicativos, permitido com escopos, bloqueado, campos sensíveis visíveis).
+- Já existiam no site: evolução da meta (esperado até hoje) e resumo antes de salvar acessos.
+- Sentido inverso (capacidade só do site faltando no app): nada novo; docs/PARIDADE_WEB_APP.csv continua valendo.
+
+Conciliação com os dados reais (pilha local, novembro de 2026): relatório do site 3.607,50 − 1.443,00 − 14.764,50 −
+800,42 = −13.400,42 e "Confere" na soma das categorias (6.124,00 + 20,00 + 5.000,00 + 3.620,50 + 0,00 = 14.764,50),
+iguais aos do app (Fase 7).
+
+Telas (Playwright, sessão do patrão), docs/evidence/telas-web/F9-web-*.png: overview_1440 e _390, reports_1440,
+reports_customers_1440, settings_1440 e _390, team_access_768 e _1440, team_access_previa_1440.
+
+Defeitos achados e corrigidos:
+- Ranking de clientes: tabela rolável sem foco de teclado (axe scrollable-region-focusable) — apareceu ao incluir a
+  rota no teste visual.
+- Celular: item ativo fora da faixa (agora rola até ele); coluna da barra lateral terminava na altura da tela no desktop.
+- Teste "ações por pessoa" (layout.spec) passou a achar o item "Acessos" da barra lateral: busca restrita ao conteúdo.
+
+Validação:
+- Vitest 85/85 (19 arquivos; novos: barra de 16 itens, rotas preservadas, item ativo, endereços antigos,
+  Configurações, "o que mudou", soma em centavos, prévia do acesso); tsc limpo; npm run build ok.
+- Playwright (pilha local): redesign 16/16 (320/390/768/1440, axe WCAG 2.1 AA, sem rolagem lateral, toque >= 48 px,
+  agora com a barra lateral, /reports/customers e /settings); layout.spec em 360/390/768/1024/1440 e site.spec
+  (16 itens na ordem) — 208 + 11 passaram após a correção do teste; reports.spec + central.spec + layout em 1440/390: 90.
+- Suíte Playwright completa não rodada inteira: site.spec restaura o modelo do balcão e revoga as concessões extras
+  locais (aconteceu nesta fase; reapliquei as 7 no banco local).
+- Capturas F09/F10 antigas regravadas pelos testes foram restauradas (evidência histórica preservada).
+
+Limitações (não alteradas nesta fase):
+- Telas web secundárias (pedidos, clientes, estoque, financeiro, contabilidade etc.) mantêm o layout de tabela/painel
+  das fases anteriores com o tema claro da Fase 1; não foram redesenhadas uma a uma pelos SVGs web do pacote.
+- Notificações (web-notificacoes) e Preferências: sem contrato nem provedor (NÃO CONFIGURADO).
+- Desenho web traz números "de referência" (novembro de 2026); o site mostra só os dados reais do servidor.

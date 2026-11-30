@@ -191,14 +191,33 @@ class _AppShellState extends State<AppShell> {
     );
 
     final appBar = AppBar(
-      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(current.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-        Text('${s.config.appName} · ${s.me.branchName}', style: const TextStyle(fontSize: 12, color: EngColors.muted)),
+      toolbarHeight: 68,
+      titleSpacing: 16,
+      title: Row(children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(color: EngColors.green, borderRadius: BorderRadius.circular(11)),
+          child: const Center(child: EngIcon('leaf', size: 21, color: EngColors.onPrimary)),
+        ),
+        const SizedBox(width: 10),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(engBrandShortName, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+          Text(s.me.branchName, style: const TextStyle(fontSize: 11, color: EngColors.muted)),
+        ]),
       ]),
       actions: [
         IconButton(
           tooltip: 'Minha conta',
-          icon: const EngIcon('users', semanticLabel: 'Minha conta'),
+          icon: Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle, color: EngColors.surface, border: Border.all(color: EngColors.border)),
+            child: Text(_initials(s.me.displayName),
+                semanticsLabel: 'Minha conta', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          ),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => EngScope(config: s.config, session: s.session, child: const AccountScreen()))),
         ),
@@ -235,6 +254,14 @@ class _AppShellState extends State<AppShell> {
             ),
     );
   }
+}
+
+/// Duas letras do nome (ex.: "Ana Dias" → "AD"); sem nome, a primeira letra do que houver.
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.substring(0, parts.first.length < 2 ? 1 : 2).toUpperCase();
+  return (parts.first[0] + parts.last[0]).toUpperCase();
 }
 
 /// Conta: quem está conectado, em qual app/unidade, o que pode fazer, formas de entrada (senha, Google) e sessões

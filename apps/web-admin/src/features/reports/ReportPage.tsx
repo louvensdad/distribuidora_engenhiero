@@ -119,6 +119,9 @@ function ReportBody({ r, flat, setFlat, drill, setDrill, qs }: {
             </tbody>
           </table></div>
           <p className="muted small">{hidden ? "Lucro e margem ocultos pela sua permissão." : `Margem sobre a receita líquida: ${pct(x.margin_percent)}.`} {r.formula}</p>
+          {r.expenses.length > 0 && (sumCents(r.expenses.map((e) => e.amount)) === sumCents([x.expenses_total])
+            ? <p className="small ok-text">Confere: a soma das categorias é igual ao total de despesas (o mesmo vale para os arquivos).</p>
+            : <p className="field-error" role="alert">Atenção: a soma das categorias não bate com o total de despesas. Confira antes de exportar.</p>)}
         </section>
       </div>
       {drill && <LinesCard item={drill} qs={qs} onClose={() => setDrill(null)} />}
@@ -216,4 +219,16 @@ export function LinesCard({ item, qs, onClose }: { item: ReportItem; qs: string;
       )}
     </section>
   );
+}
+
+/** Soma exata em centavos de valores decimais em texto ("1234.50"); null se algum não for número (nunca usa ponto flutuante). */
+export function sumCents(values: (string | null | undefined)[]): bigint | null {
+  let t = 0n;
+  for (const v of values) {
+    const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec((v ?? "").trim());
+    if (!m) return null;
+    const c = BigInt(m[2]!) * 100n + BigInt((m[3] ?? "").padEnd(2, "0"));
+    t += m[1] === "-" ? -c : c;
+  }
+  return t;
 }

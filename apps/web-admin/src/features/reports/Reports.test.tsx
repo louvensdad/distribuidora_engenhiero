@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { SessionProvider } from "../../session/SessionContext";
 import { App } from "../../app/App";
 import { caps, me, mockFetch } from "../../test/fixtures";
+import { sumCents } from "./ReportPage";
 
 afterEach(() => vi.unstubAllGlobals());
 const session = { body: { web_login: "CONFIGURADO", authenticated: true, login_url: "/oauth2/authorization/engenheiro" } };
@@ -76,6 +77,15 @@ describe("F09 — relatórios no site", () => {
     expect(screen.getByRole("link", { name: "CSV" })).toHaveAttribute("href", expect.stringContaining("format=csv&period=MONTH&date=2026-11-17"));
     expect(screen.getByRole("button", { name: /Analisar com a IA — não configurada/ })).toBeDisabled();
     expect(calls.some((c) => c.url === "/api/v1/reports/overview?period=MONTH&date=2026-11-17")).toBe(true);
+    // Redesign v2 (Fase 9): 8.000 + 3.000 + 2.000 + 2.000 + 0 = 15.000 = despesas totais, conferido em centavos.
+    expect(screen.getByText(/Confere: a soma das categorias é igual ao total de despesas/)).toBeInTheDocument();
+  });
+
+  it("soma das categorias em centavos, sem ponto flutuante", () => {
+    expect(sumCents(["0.10", "0.20"])).toBe(30n);
+    expect(sumCents(["6124.00", "20.00", "5000.00", "3620.50", "0.00"])).toBe(sumCents(["14764.50"]));
+    expect(sumCents(["-1.5", "2"])).toBe(50n);
+    expect(sumCents(["abc"])).toBeNull();
   });
 
   it("período livre manda fim exclusivo (até + 1 dia) e dia usa a data civil escolhida", async () => {

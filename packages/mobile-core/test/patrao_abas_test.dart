@@ -98,11 +98,12 @@ void main() {
     expect(find.text('−R\$ 13.124,86'), findsOneWidget);
     expect(find.text('R\$ 1.353,00'), findsOneWidget);
     expect(find.text('R\$ 763,31'), findsOneWidget);
-    await scrollTo(tester, find.text('44 aprovações esperam por você'));
+    await scrollTo(tester, find.text('Decisões esperando você'));
+    expect(find.text('44'), findsOneWidget);
     await scrollTo(tester, find.text('Ver relatórios'));
     await tester.tap(find.text('Ver relatórios'));
     await tester.pumpAndSettle();
-    expect(find.text('RESULTADO DO MÊS'), findsOneWidget); // aba Relatórios aberta, sem empilhar tela
+    expect(find.text('Resultado do período'), findsOneWidget); // aba Relatórios aberta, sem empilhar tela
     expect(find.byType(BackButton), findsNothing);
   });
 
@@ -110,10 +111,14 @@ void main() {
     await loginOwner(tester, (_) => const SizedBox(), _caps, (r) => _server(r), destinations: _tabs());
     await tester.tap(find.text('Central').last);
     await tester.pumpAndSettle();
-    expect(find.text('BALCÃO'), findsOneWidget);
-    expect(find.textContaining('43 esperando sua decisão'), findsOneWidget);
-    expect(find.textContaining('1 esperando sua decisão'), findsOneWidget);
+    expect(find.text('Abrir setor'), findsWidgets);
+    expect(find.text('43 decisões no setor'), findsOneWidget);
+    await scrollTo(tester, find.textContaining('Balcão Exemplo'));
     expect(find.textContaining('Balcão Exemplo'), findsOneWidget);
+    await scrollTo(tester, find.text('1 decisão no setor'));
+    expect(find.text('1 decisão no setor'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Retirada e fornecedores'));
     await tester.pumpAndSettle();
     expect(find.text('Abrir pedidos'), findsOneWidget);
@@ -132,12 +137,16 @@ void main() {
     final seen = <String>[];
     accountingFileSaver = ({required String fileName, required Uint8List bytes, required String mime}) async => true;
     await loginOwner(tester, (_) => const OwnerReportsHub(), _caps, (r) => _server(r, seen: seen));
-    expect(find.text('Fechamento em 3D'), findsOneWidget);
-    await tester.tap(find.byType(Switch));
+    expect(find.text('3D'), findsOneWidget);
+    await tester.tap(find.text('3D'));
     await tester.pumpAndSettle();
-    expect(find.text('Fechamento em 2D'), findsOneWidget);
-    expect(find.text('−R\$ 13.124,86'), findsNWidgets(2)); // destaque e tabela
-    expect(find.textContaining('Prejuízo'), findsOneWidget);
+    expect(find.text('2D'), findsOneWidget);
+    expect(find.text('Prejuízo no período'), findsOneWidget);
+    expect(find.text('−R\$ 13.124,86'), findsOneWidget); // destaque
+    await scrollTo(tester, find.text('Vendas líquidas'));
+    expect(find.text('−R\$ 13.124,86'), findsWidgets); // e tabela
+    await scrollTo(tester, find.text('Prejuízo'));
+    expect(find.text('Prejuízo'), findsOneWidget); // linha da tabela
     await scrollTo(tester, find.text('Exportar'));
     await tester.tap(find.text('Exportar'));
     await tester.pumpAndSettle();
@@ -164,7 +173,7 @@ void main() {
         (r) => _server(r, hidden: ['cogs', 'losses', 'profit']), admin: false);
     expect(find.text('oculto'), findsWidgets);
     expect(find.textContaining('13.124,86'), findsNothing);
-    await scrollTo(tester, find.text('Despesas por categoria'));
+    await scrollTo(tester, find.text('Ranking de clientes'));
     expect(find.text('Exportar'), findsNothing);
     expect(find.text('Metas'), findsNothing);
   });

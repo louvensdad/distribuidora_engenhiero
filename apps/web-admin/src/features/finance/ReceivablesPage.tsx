@@ -10,6 +10,7 @@ import { useSession } from "../../session/SessionContext";
 import { AccountSelect } from "./AccountSelect";
 import { RECEIVABLE_KIND, RECEIVABLE_STATE, brDate } from "./financeLabels";
 import { ReverseSettlement } from "./PayablesPage";
+import { FilterPanel } from "../../components/Lists";
 
 const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError({ status: 0, code: "UNKNOWN" }));
 interface Detail { receivable: Receivable; settlements: { id: string; amount: string; received: string; account_name: string; received_on: string; note: string | null; state: string; created_by_name: string; created_at: string; reverse_reason: string | null }[] }
@@ -28,16 +29,18 @@ export function ReceivablesPage() {
           <p className="muted">Cartão: o adquirente repassa o líquido em parcelas; a taxa já é despesa na venda e não é cobrada de novo na conciliação.</p>
         </div>
       </header>
-      <div className="actions" style={{ justifyContent: "flex-start" }}>
-        <div className="field inline"><label htmlFor="rc-tipo">Tipo</label>
-          <select id="rc-tipo" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">Todos</option>{Object.entries(RECEIVABLE_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select></div>
-        <div className="field inline"><label htmlFor="rc-sit">Situação</label>
-          <select id="rc-sit" value={state} onChange={(e) => setState(e.target.value)}>
-            <option value="PENDING">A receber</option><option value="SETTLED">Recebidos</option><option value="CANCELLED">Cancelados</option>
-          </select></div>
-      </div>
+      <FilterPanel id="filtros-receber">
+        <div className="filter-row">
+          <div className="field inline"><label htmlFor="rc-tipo">Tipo</label>
+            <select id="rc-tipo" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Todos</option>{Object.entries(RECEIVABLE_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select></div>
+          <div className="field inline"><label htmlFor="rc-sit">Situação</label>
+            <select id="rc-sit" value={state} onChange={(e) => setState(e.target.value)}>
+              <option value="PENDING">A receber</option><option value="SETTLED">Recebidos</option><option value="CANCELLED">Cancelados</option>
+            </select></div>
+        </div>
+      </FilterPanel>
       {res.status === "loading" && <LoadingState />}
       {res.status === "forbidden" && <ForbiddenState />}
       {res.status === "error" && <ErrorState error={res.error} onRetry={reload} />}

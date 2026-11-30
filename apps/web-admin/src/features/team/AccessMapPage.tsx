@@ -6,7 +6,7 @@ import type { Page, Policy, RoleTemplate, Scope, UserView } from "../../api/type
 import { useResource } from "../../api/useResource";
 import { ConflictState, EmptyState, ErrorState, ForbiddenState, LoadingState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
-import { CLIENTS, FIELDS, SCOPES, cellOf, describeChanges, fromPolicy, grantableMatrix, toPayload, withCell, type CellEffect, type Draft } from "./policyModel";
+import { CLIENTS, FIELDS, SCOPES, cellOf, describeChanges, fromPolicy, grantableMatrix, toPayload, previewAccess, withCell, type CellEffect, type Draft } from "./policyModel";
 
 /** W15 — mapa individual de permissões. Salvar exige motivo, versão (If-Match) e passa pela validação do servidor. */
 export function AccessMapPage() {
@@ -226,6 +226,8 @@ function PolicyEditor({ userId }: { userId: string }) {
         </div>
       </div>
 
+      <AccessPreview d={d} />
+
       {canEdit && (
         <form className="card summary" onSubmit={(e) => { e.preventDefault(); void submit(toPayload(d, reason)); }}>
           <h2 className="h3">Resumo antes de salvar</h2>
@@ -264,5 +266,22 @@ function ReasonField({ value, onChange, id }: { value: string; onChange: (v: str
       <input id={id} value={value} maxLength={300} required onChange={(e) => onChange(e.target.value)}
         placeholder="Ex.: passou a conferir recebimentos" />
     </label>
+  );
+}
+
+function AccessPreview({ d }: { d: Draft }) {
+  const p = previewAccess(d);
+  return (
+    <section className="card" aria-labelledby="titulo-previa">
+      <h2 id="titulo-previa" className="h3">Prévia do acesso</h2>
+      <p className="muted small">O que a pessoa poderá fazer com o que está marcado acima. A prévia não abre sessão no nome dela; o servidor
+        confere tudo de novo a cada ação.</p>
+      <p className="small"><strong>Aplicativos:</strong> {p.apps.length === 0 ? "nenhum" : p.apps.join(", ")}</p>
+      {p.allowed.length === 0 ? <p className="muted">Nenhuma ação permitida.</p> : (
+        <ul className="changes">{p.allowed.map((a) => <li key={a}>✓ {a}</li>)}</ul>
+      )}
+      {p.denied.length > 0 && <ul className="changes">{p.denied.map((a) => <li key={a} className="field-error">✕ {a} (bloqueado)</li>)}</ul>}
+      {p.visibleFields.length > 0 && <p className="small warn-text">Campos sensíveis visíveis: {p.visibleFields.join(", ")}</p>}
+    </section>
   );
 }

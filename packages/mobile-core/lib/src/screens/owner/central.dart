@@ -53,12 +53,18 @@ Future<void> openOrigin(BuildContext context, String? type, String? id) async {
 }
 
 const _sectors = [
-  ('COUNTER', 'Retirada e fornecedores', 'BALCÃO', 'Pedidos, caixa, estoque e recebimentos'),
-  ('DELIVERY', 'Entregas e frota', 'ENTREGAS', 'Viagens, prestação de contas e veículos'),
-  ('ACCOUNTING', 'Contabilidade', 'CONTÁBIL', 'Guias, folha, notas fiscais e documentos'),
+  ('COUNTER', 'Retirada e fornecedores', 'box', 'Balcão, caixa, estoque e recebimentos'),
+  ('DELIVERY', 'Entregas e frota', 'truck', 'Pedidos, viagens, motoristas e veículos'),
+  ('ACCOUNTING', 'Contabilidade', 'tax', 'Guias, folha, notas e documentos'),
 ];
 
-String _pendingText(int n) => switch (n) { 0 => 'Nada esperando sua decisão', 1 => '1 esperando sua decisão', _ => '$n esperando sua decisão' };
+Color _sectorColor(String sector) => switch (sector) {
+      'DELIVERY' => EngColors.cyan,
+      'ACCOUNTING' => EngColors.warning,
+      _ => EngColors.green,
+    };
+
+String _pendingText(int n) => switch (n) { 0 => 'Nada esperando sua decisão', 1 => '1 decisão no setor', _ => '$n decisões no setor' };
 
 /// P03 — central dos três setores (redesign v2, desenho patrao-central): um cartão por setor com o que espera decisão,
 /// o último movimento real e os atalhos; o detalhe abre ao tocar. O dono age com a própria conta (fica em nome dele).
@@ -85,12 +91,16 @@ class OwnerCentralScreen extends StatelessWidget {
         final counts = {for (final s in items(d['approvals'] as J, 'sectors')) str(s['sector']): s['pending'] as int? ?? 0};
         final pending = items(d['approvals'] as J).length;
         return [
-          const Text('O que você fizer nos setores fica registrado em seu nome.', style: TextStyle(color: EngColors.muted)),
-          const SizedBox(height: 12),
+          const EngPageHeader(
+            eyebrow: 'SUPERVISÃO DOS TRÊS APLICATIVOS',
+            title: 'Tudo sob controle.',
+            subtitle: 'Entre no setor e acompanhe cada movimento. O que você fizer fica registrado em seu nome.',
+          ),
           EngNoticeCard(
             attention: pending > 0,
-            title: pending == 0 ? 'Nada esperando sua decisão' : '$pending ${pending == 1 ? 'aprovação' : 'aprovações'} de todos os setores',
-            message: 'Aprovar não paga: pagamento é outra etapa.',
+            title: pending == 0 ? 'Nada esperando sua decisão' : 'Decisões esperando você',
+            message: pending == 0 ? 'Aprovar não paga: pagamento é outra etapa.' : 'Revise antes de aprovar · de todos os setores',
+            count: pending == 0 ? null : pending,
             onTap: () async {
               await pushScreen(context, 'Aprovações', const ApprovalsScreen());
               reload();
@@ -101,23 +111,108 @@ class OwnerCentralScreen extends StatelessWidget {
             Builder(builder: (context) {
               final last = d[s.$1] == null ? null : items(d[s.$1] as J).firstOrNull;
               final shortcuts = enter[s.$1] ?? const <(String, Widget)>[];
-              return EngNavCard(
-                pill: s.$3,
+              final n = counts[s.$1] ?? 0;
+              Future<void> open() async {
+                await pushScreen(context, s.$2, OwnerSectorScreen(sector: s.$1, enter: shortcuts));
+                reload();
+              }
+              return _SectorCard(
+                icon: s.$3,
+                color: _sectorColor(s.$1),
                 title: s.$2,
-                subtitle: '${_pendingText(counts[s.$1] ?? 0)} · ${shortcuts.isEmpty ? s.$4 : shortcuts.map((x) => x.$1).join(' · ')}',
-                detail: last == null
-                    ? (d[s.$1] == null ? null : 'Sem movimentos ainda.')
-                    : 'Último: ${brDateTime(last['occurred_at'])} · ${last['actor_name'] ?? 'Sistema'} ${labelOf(auditActionLabels, str(last['action']))}',
-                onTap: () async {
-                  await pushScreen(context, s.$2, OwnerSectorScreen(sector: s.$1, enter: shortcuts));
-                  reload();
-                },
+                subtitle: s.$4,
+                pending: _pendingText(n),
+                attention: n > 0,
+                shortcuts: shortcuts,
+                history: last == null
+                    ? (d[s.$1] == null ? 'Histórico por pessoa e registro' : 'Sem movimentos ainda.')
+                    : 'Último: ${brDateTime(last['occurred_at'])} · ${last['actor_name'] ?? 'Sistema'} ${labelOf(auditActionLabels, str(last['action'])).toLowerCase()}',
+                onOpen: open,
               );
             }),
         ];
       },
     );
   }
+}
+
+/// Cartão de setor da Central: selo, nome e descrição; decisões e "Abrir setor"; atalhos; última linha do histórico.
+class _SectorCard extends StatelessWidget {
+  const _SectorCard({required this.icon, required this.color, required this.title, required this.subtitle, required this.pending,
+      required this.attention, required this.shortcuts, required this.history, required this.onOpen});
+  final String icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final String pending;
+  final bool attention;
+  final List<(String, Widget)> shortcuts;
+  final String history;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: EngColors.surface,
+          borderRadius: BorderRadius.circular(EngSize.radiusPanel - 4),
+          border: Border.all(color: EngColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            InkWell(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  EngIconBadge(icon, color: color),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: const TextStyle(color: EngColors.muted, fontSize: 12)),
+                  ])),
+                  const EngIcon('arrow', size: 16, color: EngColors.muted),
+                ]),
+              ),
+            ),
+            const Divider(height: 1, indent: 14, endIndent: 14),
+            InkWell(
+              onTap: onOpen,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: EngSize.touchTarget),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(children: [
+                    Expanded(child: Text(pending,
+                        style: TextStyle(fontSize: 13, color: attention ? EngColors.warning : EngColors.text))),
+                    const Text('Abrir setor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                  ]),
+                ),
+              ),
+            ),
+            const Divider(height: 1, indent: 14, endIndent: 14),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (shortcuts.isNotEmpty) ...[
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final (label, screen) in shortcuts) EngTag(label, onTap: () => pushScreen(context, label, screen)),
+                  ]),
+                  const SizedBox(height: 12),
+                ],
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(padding: EdgeInsets.only(top: 1), child: EngIcon('clock', size: 14, color: EngColors.muted)),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(history, style: const TextStyle(color: EngColors.muted, fontSize: 12))),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// Detalhe de um setor a partir da Central: decisões pendentes, últimos movimentos (cada um abre a origem), histórico

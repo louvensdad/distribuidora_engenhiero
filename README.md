@@ -36,3 +36,14 @@ ENGENHEIRO_SENHA_LOCAL=... npx playwright test   # E2E contra a pilha local real
 ```
 
 Veja `docs/CHECKPOINT.md` para o estado atual e próximos passos.
+Rodei o infra/local/subir-tudo.sh --tudo e tudo subiu sem erro:
+
+- Postgres e Keycloak: rodando, Keycloak na porta 8180.
+- API: pronta em http://localhost:8081, com o banco já atualizado (nenhuma migração pendente).
+- Site: http://localhost:4200. Entre com o usuário patrao.
+- Emulador: ligado, com o adb reverse das portas 8180 e 8081 feito.
+- Apps: os 4 apps debug foram compilados e instalados (gestao, retirada, entregas, contabil). O app Retirada já está aberto no emulador.
+
+Para desligar tudo: infra/local/subir-tudo.sh --parar.
+
+Cooked for 3m 32s · done 10:38
