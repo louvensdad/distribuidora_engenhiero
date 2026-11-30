@@ -43,3 +43,4 @@ ou de provedores; mudanças exigem novo ADR com o modelo `docs/especificacao/tem
 | ADR-035 | Tela de login com a cara da Distribuidora (pt-BR) e "Entrar com Google" que só liga a conta existente pelo e-mail, sempre com código do autenticador depois | ADOTADA (cliente OAuth do Google: responsável) | Ver `ADR-035.md` |
 | ADR-036 | Redesign v2: tema claro, toque de 48 px, novas abas de Retirada, Entregas e Contador e barra lateral no site, sem remover recursos | ADOTADA em parte (tema claro e Fase 1; abas novas nas fases seguintes) | Ver `ADR-036.md` |
 | ADR-037 | Login social sobre o usuário interno: sem vínculo pelo e-mail, Minha conta, sessões e bloqueio | ADOTADA (pedido do responsável) | Ver `ADR-037.md`; substitui a decisão 3 do ADR-035 |
+| ADR-038 | Produção no VPS da Hostinger com borda Caddy (HTTPS automático) | ADOTADA (pedido do responsável) | Ver `ADR-038.md` |

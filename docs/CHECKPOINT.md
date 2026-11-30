@@ -6,6 +6,15 @@ Branch e commit atual: `main` — ver `git log -1`
 Fase: F17 (aceite, piloto e operação assistida) — tudo o que não depende do cliente está feito e provado; aguardando piloto real, treinamento e assinatura
 Gate: F00 **PASS** · F01 **PASS** (com limites) · F02 **PASS** (Android; iOS sem macOS) · F03 **PASS** · F04 **PASS** (pendências abaixo) · F05 **PASS** (pendências abaixo) · F06 **PASS** (pendências abaixo) · F07 **PASS** (pendências abaixo) · F08 **PASS** (critérios provados; integração real BLOCKED: D02/D03/D04) · F09 **PASS** (IA depende da F15) · F10 **PASS** (IA real: F15) · F11 **PASS** (homologação HTTPS provada na F16) · F12 **PASS** (Android; ponta a ponta real em Keycloak/API local, widget/API e APK aberto) · F13 **PASS** (Android; transmissão fiscal real BLOQUEADA: D02/D03) · F14 **PASS** (Android; matriz de paridade integral em `docs/PARIDADE_WEB_APP.csv`) · F15 **PASS** (chamada real com DeepSeek provada na homologação — ADR-032; orçamento de produção: responsável) · F16 **PASS** (homologação local com a forma da produção; produção BLOCKED: D07/D09; iOS sem macOS) · F17 **IN_PROGRESS** (ensaio PASS; piloto real, treinamento e termo: cliente)
 
+## Produção no ar — Hostinger (30/11/2026, ADR-038)
+
+Commit `3093a06` em https://canaengenheiro.digital (site/API) e https://login.canaengenheiro.digital (Keycloak), VPS
+Hostinger KVM 2 (Ubuntu 26.04), borda Caddy com Let's Encrypt, firewall 22/80/443, limites de memória e rotação de
+logs. Realm sem pessoas fictícias; empresa, matriz e dono criados pelo bootstrap (variável retirada); primeiro acesso
+do dono pede autenticador e troca de senha. Scripts: `infra/producao/preparar.sh` e `infra/producao/implantar.sh`.
+Conferido por HTTPS público: certificados, redirecionamentos, BFF, emissor, administração do IdP fechada (404).
+Pendente: backup diário cifrado fora do VPS, cliente OAuth do Google, APKs de produção, SSH só por chave.
+
 ## Login social — Google sobre o usuário interno (30/11/2026, ADR-037)
 
 Pedido do responsável: Google no site e nos 4 apps, preservando usuário e senha, sem cadastro público nem vínculo

@@ -1,0 +1,26 @@
+# Borda de PRODUÇÃO: HTTPS automático (Let's Encrypt), HSTS e separação dos dois nomes. Sem log de acesso (a busca
+# leva nome/CPF na query string). Administração do IdP nunca pela internet (operador usa kcadm no servidor).
+{$PROD_DOMINIO} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 11MB
+	}
+	reverse_proxy site:8080 {
+		header_up X-Forwarded-Port 443
+		header_up X-Request-Id {http.request.uuid}
+	}
+}
+
+www.{$PROD_DOMINIO} {
+	redir https://{$PROD_DOMINIO}{uri} permanent
+}
+
+login.{$PROD_DOMINIO} {
+	header Strict-Transport-Security "max-age=31536000"
+	@admin path /admin /admin/* /realms/master/* /resources/master/*
+	respond @admin 404
+	reverse_proxy keycloak:8080 {
+		header_up X-Forwarded-Port 443
+	}
+}

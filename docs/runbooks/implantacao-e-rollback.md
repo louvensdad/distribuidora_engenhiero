@@ -107,3 +107,13 @@ No `.env`/cofre do servidor: `ENGENHEIRO_IA_PROVEDOR=deepseek`, `DEEPSEEK_API_KE
 `ENGENHEIRO_IA_PRECO_SAIDA=1.20`, `ENGENHEIRO_IA_PRECO_CACHE=0.006` (US$/milhão; revisar se a DeepSeek mudar).
 Reimplantar. Falha do provedor aparece no log como `provedor de IA indisponível: …`. A API precisa confiar nas CAs
 públicas (o truststore de homologação é refeito por `preparar.sh`).
+
+## Produção na Hostinger (ADR-038)
+
+1. Uma vez: `infra/producao/preparar.sh canaengenheiro.digital` (segredos e realm em `~/.config/engenheiro/producao`,
+   guardar `servidor.env` no cofre).
+2. A cada versão: `infra/operacao/construir.sh <commit> && infra/producao/implantar.sh <commit>` — envia arquivos e
+   imagens por SSH, sobe a pilha, aplica `configurar-login.sh producao` e confere por HTTPS público. Na primeira vez
+   cria o client de serviço e a conta do dono (senha temporária em `~/.config/engenheiro/producao/senha-inicial-patrao`).
+3. Operação no servidor: `ssh -i ~/.ssh/engenheiro_vps_ed25519 root@179.236.91.37`, pasta `/opt/engenheiro`,
+   `docker compose --env-file .env ps|logs <serviço>`. Rollback: `implantar.sh <commit anterior>` (schema só expande).
