@@ -1,0 +1,80 @@
+Correção "Convite indisponível" no primeiro acesso — evidências (30/11/2026, America/Sao_Paulo; horários abaixo em UTC)
+Sem tokens, senhas ou links completos.
+
+1) O que aconteceu na produção (commit 7d91d4a)
+- team_invites: "Ivan", perfil Patrão, criado 17:11:36, invite_status PENDING, account_status AWAITING_FIRST_ACCESS,
+  started_at vazio (NUNCA consumido), validade até 07/12 17:17. Histórico: preregistration.created + invite.issued
+  (17:11:36), invite.replaced (17:17:24, "Reenviar"), e-mail NOT_CONFIGURED (link copiado).
+- Proxy do site: 5 consultas do link pela pessoa — 17:16:27, 17:16:29, 17:16:55 (link 1, ainda VÁLIDO: só foi
+  substituído às 17:17:24) e 17:18:05, 17:18:11 (link 2). Todas HTTP 200 com 186 bytes = JSON UNAVAILABLE (175 bytes)
+  + enquadramento chunked; a resposta READY teria ~218. As duas consultas das 17:08 foram a conferência com token
+  inválido, mesmo tamanho.
+- Código: o servidor só responde UNAVAILABLE quando o token não tem o formato ou o hash não existe; emissão e consulta
+  usam o mesmo token (SHA-256). Logo o token que chegou à API era diferente do emitido — o link foi alterado entre a
+  cópia e a abertura. Abrir/consultar não consumiu nada (started_at vazio, status PENDING).
+- Causa: token base64url com "-" e "_" (43 caracteres). Esses caracteres são cortados/alterados por apps de mensagem
+  (formatação com "_"), detectores de link e a seleção de texto do celular (para em "-"/"_"). Agravantes no código:
+  a página não limpava o token, não acompanhava a troca de link na mesma aba e link substituído tinha a mesma
+  mensagem genérica de "indisponível".
+- Conferido e correto: link aponta para https://canaengenheiro.digital/primeiro-acesso/#…; a rota é pública (sem
+  login) e as demais etapas exigem token válido; validade em UTC (timestamptz) com expires_at > agora; falha de rede
+  mostra "Tentar novamente", não "indisponível".
+
+2) Correção (commit ae93413)
+- Token novo só com letras minúsculas e dígitos (base32, 52); links anteriores continuam valendo até vencer.
+- Servidor e página tiram só o que nunca é token (espaços, invisíveis, pontuação no fim, %XX, maiúsculas do formato
+  novo); token alterado de verdade continua recusado. Cadastro público não foi liberado.
+- Link substituído: REPLACED, "Este link foi substituído" (V21 guarda só o hash antigo).
+- Página acompanha a troca de link na mesma aba; botão "Compartilhar" no detalhe do convite.
+- Log "convite.consulta resultado=… token=<formato>/<tamanho>" (nunca o token).
+
+3) Testes
+- API (suíte completa): 237 PASS, 0 falhas — inclui abrir 5x sem consumir (PENDING/started_at nulo), 7 variantes
+  coladas aceitas, token alterado e cortado recusados, link do formato anterior concluindo, substituído = REPLACED.
+- Site: 107 PASS; typecheck PASS.
+- Homologação (ae93413, fumaça PASS, schema 21):
+    Convites e primeiro acesso — HOMOLOGAÇÃO https://gestao.homolog.localtest.me:8443
+      ✓ patrão entra no site (senha + código)
+      ✓ pré-cadastro só com nome: sem acesso nem link
+      ✓ convite com link individual (HTTPS)
+      ✓ e-mail do convite enviado ao SMTP da homologação (Mailpit) com o link
+      ✓ abrir o link não consome o convite
+      ✓ abrir de novo: continua válido
+      ✓ destinatário errado não usa convite direcionado
+      ✓ primeiro acesso concluído (ACTIVE)
+      ✓ link já utilizado depois de concluir
+      ✓ pessoa nova entra no app Retirada com a própria senha e o perfil preparado
+      ✓ patrão sem destinatário: conferência mostra acesso completo e aguarda aprovação
+      ✓ novo patrão cadastra a verificação em 2 etapas no primeiro login
+      ✓ antes da aprovação: sem acesso a dados
+      ✓ patrão atual aprova (versão conferida)
+      ✓ novo patrão tem o mesmo acesso completo do patrão atual
+      ✓ 4 conclusões ao mesmo tempo → 1 sucesso ([200, 409, 409, 409]), 1 conta
+      ✓ e-mail com conta existente: nada é criado
+      ✓ conta existente vinculada sem duplicar
+      ✓ nenhum token de convite em auditoria/histórico
+      ✓ "Esqueci a senha" envia o e-mail de redefinição ao SMTP da homologação
+    limpeza: contas de teste @convite.teste removidas do Keycloak da homologação
+    RESULTADO: PASS
+  navegador real (Chrome, janela anônima, 375 px) — infra/homologacao/convite_navegador.mjs:
+    Primeiro acesso no navegador — homologação (375 px, sem login)
+      ✓ 1) link aberto sem login mostra as boas-vindas
+      ✓ 1) nenhuma sessão de login foi criada
+      ✓ 2) atualizar e abrir em outra aba: continua nas boas-vindas (convite não consumido)
+      ✓ 5) link substituído: mensagem própria; colar o link novo na mesma aba abre o convite novo
+      ✓ 3) código de verificação chegou à caixa de teste (Mailpit)
+      ✓ 2) atualizar no meio do cadastro retoma (o convite segue válido)
+      ✓ 3) cadastro concluído uma vez
+      ✓ 4) link usado: "já foi utilizado" + "Ir para o login"
+      ✓ 5) convite vencido: "Convite expirado"
+      ✓ 5) convite cancelado: "Convite cancelado"
+      ✓ consultas ao convite sem erro de servidor (9 consultas)
+    RESULTADO: PASS
+  log da API na homologação: resultados VALIDO / USED / REPLACED / EXPIRED / CANCELLED com token=atual/52.
+
+4) Produção
+- Backup antes: /var/backups/engenheiro/engenheiro-20261130T172920Z. implantar.sh ae93413: todas as conferências ✓.
+- Schema 21; convite "Ivan" intacto (PENDING, AWAITING_FIRST_ACCESS, não iniciado); 0 erros no log da API.
+- Novo convite para substituir o que falhou: NÃO gerado por esta verificação — exige a sessão do patrão com 2ª etapa
+  e reautenticação recente; credenciais do responsável não são usadas. Passo do responsável: Equipe e acessos →
+  convite "Ivan" → "Reenviar (novo link)" → "Copiar link" ou "Compartilhar".

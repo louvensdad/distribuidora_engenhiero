@@ -1,0 +1,49 @@
+ADR-040 — APKs de release de produção e página /aplicativos — evidências (30/11/2026, America/Sao_Paulo)
+Sem chave, senha ou token.
+
+1) Build (infra/operacao/construir_apps.sh producao, commit ae93413, árvore de apps limpa)
+   ENGENHEIRO_API=https://canaengenheiro.digital  ENGENHEIRO_ISSUER=https://login.canaengenheiro.digital/realms/engenheiro
+    ✓ br.com.engenheiro.gestao 0.1.0 (build 92): assinatura de producao conferida, não depurável, rede só HTTPS, CA de teste ausente — 57M sha256 f375dec0b6fd87eb…
+    ✓ br.com.engenheiro.retirada 0.1.0 (build 92): assinatura de producao conferida, não depurável, rede só HTTPS, CA de teste ausente — 54M sha256 8086edd7a1b2fdcc…
+    ✓ br.com.engenheiro.entregas 0.1.0 (build 92): assinatura de producao conferida, não depurável, rede só HTTPS, CA de teste ausente — 55M sha256 94498eaa70b1fe66…
+    ✓ br.com.engenheiro.contabil 0.1.0 (build 92): assinatura de producao conferida, não depurável, rede só HTTPS, CA de teste ausente — 54M sha256 a0d59aa57fc7bc80…
+   SHA256SUMS:
+     a0d59aa57fc7bc8017b38ee8742deeee550eba9efa1b5bfb0b0c71b534c6599c  ./br.com.engenheiro.contabil-0.1.0+92-producao.apk
+     94498eaa70b1fe6687f3a4d38bf19df678413ef5a98ad3cb14af01d00e24b13a  ./br.com.engenheiro.entregas-0.1.0+92-producao.apk
+     f375dec0b6fd87eb1fd8d28685f63a604c5fce2c248eaad6625da2e5e0eb7c37  ./br.com.engenheiro.gestao-0.1.0+92-producao.apk
+     8086edd7a1b2fdccea7e934dc6aebbf23891a2e44e9746d797c616668d737f0e  ./br.com.engenheiro.retirada-0.1.0+92-producao.apk
+   Nome/ícone/pacote próprios: Engenheiro Patrão (br.com.engenheiro.gestao), Engenheiro Retirada (…retirada),
+   Engenheiro Entregas (…entregas), Engenheiro Contábil (…contabil); ícones distintos (mipmap diferentes por app).
+   Versão 0.1.0, build (versionCode) 92 — sobe do build 81 publicado antes; mesmo certificado c8bea906…dbae0.
+   Permissões declaradas: só INTERNET (+ permissão interna do próprio pacote). Nenhum .jks/.env dentro dos APKs.
+   Endereços: libapp.so contém https://canaengenheiro.digital e o emissor de produção; não contém os endereços de
+   desenvolvimento (localhost:8081/8180, 10.0.2.2, homolog.localtest.me) — a única palavra "localhost" é da
+   biblioteca do Dart, não de configuração.
+
+2) Chave de assinatura
+   ~/.config/engenheiro/producao/android/producao.jks (600) + senha em ~/.config/engenheiro/producao/.env (600).
+   Backup cifrado com a chave PÚBLICA de backup (o servidor guarda mas não decifra):
+     ~/.local/state/engenheiro/backups-producao/chaves/chave-android-producao-20261130T173127Z.tar.gpg
+     VPS /var/backups/engenheiro-chaves/chave-android-producao-20261130T173127Z.tar.gpg (sha256 759fd01d…66b3f4)
+   Prova: decifrado com a chave privada de backup, o .jks confere byte a byte com o original.
+   Fica fora do repositório, dos APKs, do servidor em claro e da página. PENDENTE do responsável: guardar a chave
+   PRIVADA de backup (~/.config/engenheiro/producao/backup-gpg) fora desta máquina — sem ela o backup não decifra.
+
+3) Publicação (infra/producao/publicar_apps.sh): 4 APKs + manifesto.json em /opt/engenheiro/aplicativos (só
+   leitura na API); conferidos ambiente, certificado e sha256 antes de enviar. API lê os 5 arquivos; 0 chaves na pasta.
+   Produção sem login: /aplicativos → 200 só com "Entrar"; /api/v1/app-downloads → 401;
+   /api/v1/app-downloads/engenheiro-retirada/apk → 401; /api/v1/customers → 401.
+   Homologação logado como patrão (mesmos APKs): lista só "Engenheiro Patrão 0.1.0 (build 92)"; download 200
+   application/vnd.android.package-archive, 58.913.349 bytes, sha256 igual ao do build; Retirada → 403; auditoria
+   apps.download SUCCESS/DENIED. Testes: AppDownloadsIntegrationTest 4/4 (balconista pelo site vê e baixa só o
+   Retirada e continua sem dados da empresa; bloqueado não baixa; caminho fora da pasta ignorado), site 3/3.
+
+4) Emulador (apoio — NÃO substitui o aparelho físico): build 81 instalado e atualizado para 92 com "install -r" nos
+   4 apps: Success, data da instalação original mantida (sem desinstalar). Retirada 92 abre e "Entrar com usuário e
+   senha" leva à tela de login de login.canaengenheiro.digital.
+
+5) NÃO verificado — aparelho Android físico: nenhum aparelho conectado ao computador (adb e USB sem celular).
+   Pendentes no aparelho: instalação e abertura; login; comunicação com a produção; permissões; registro feito no app
+   aparecendo no painel do patrão; atualização de versão instalada. Também não verificado: página /aplicativos logada
+   na PRODUÇÃO (exige a conta de uma pessoa) e login Google (NÃO CONFIGURADO: sem cliente OAuth; o retorno do Google
+   vai ao Keycloak e de lá ao app pelo esquema br.com.engenheiro.<app>:/oauth2redirect — nada a cadastrar por app).
