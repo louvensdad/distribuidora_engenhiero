@@ -17,7 +17,9 @@ em banco VAZIO e sem SMTP (igual à produção) e corrigido:
   nota de outra execução, cujo produto não tem NCM); limpeza de dados de teste pendente.
 Validação: `./mvnw verify` 239 testes OK; Vitest 112 OK; `flutter test` mobile-core 99 OK; jornada do patrão pela tela
 em banco vazio sem SMTP (produto → contagem → pedido → funcionário com login → convite → aprovação → login do
-funcionário) toda OK. **Não implantado na produção** (aguarda autorização).
+funcionário) toda OK. Implantado em 06/12/2026 (b8cb5fb): homologação com fumaça PASS e `convites.py` PASS; produção
+com backup antes (engenheiro-20261206T152950Z), conferência HTTPS OK, provisionamento CONFIGURADO e SMTP NÃO CONFIGURADO
+(convite segue pelo caminho com aprovação). App Patrão com os cargos padrão só num APK novo (não publicado).
 
 ## APKs de produção e área Aplicativos; correção do "Convite indisponível" (30/11/2026, ADR-040/ADR-039)
 
