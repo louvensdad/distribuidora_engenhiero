@@ -8,7 +8,7 @@ produto e sem estoque, e um panorama ("como está a empresa?", "bom dia") com o 
 digitação em palavras longas, mais períodos (últimos N dias, semana passada, trimestre, ano passado, datas) e
 continuações ("e no mês passado?"). As 6 consultas novas também servem à IA externa, que recebe a pergunta anterior
 como contexto. Sugestões e atalhos novos no site e no App Patrão.
-Testes: mvnw 244 OK; vitest (IA) 4 OK; mobile-core 99 OK. Ainda não implantado.
+Testes: mvnw 244 OK; vitest (IA) 4 OK; mobile-core 99 OK. Commit 0b25c26 implantado em homologação e produção em 06/12 (backup antes; fumaça PASS); APKs build 101 publicados em /aplicativos.
 
 ## Entrada salva no aparelho (06/12/2026, ADR-042)
 
