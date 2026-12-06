@@ -49,4 +49,4 @@ ou de provedores; mudanças exigem novo ADR com o modelo `docs/especificacao/tem
 | ADR-041 | Primeiro uso real: convite sem SMTP com aprovação, login direto de funcionário e caminho do primeiro pedido | ADOTADA (pedido do responsável); produção 06/12 | Ver `ADR-041.md` |
 | ADR-042 | Entrada salva no aparelho: offline_access nos apps e no site, rede ≠ saída, revogação imediata mantida | ADOTADA (pedido do responsável) | Ver `ADR-042.md` |
 | ADR-043 | Assistente mais inteligente: 6 consultas novas, panorama, nome de produto/cliente, erro de digitação, períodos e conversa continuada | ADOTADA (pedido do responsável) | Ver `ADR-043.md` |
-| ADR-044 | Criar login numa tela só: nome, usuário, função e senha do primeiro acesso; o sistema completa o cadastro | ADOTADA (pedido do responsável) | Ver `ADR-044.md` |
+| ADR-044 | Criar login numa tela só: nome, usuário, função e senha do primeiro acesso; o sistema completa o cadastro | ADOTADA (pedido do responsável); produção 06/12 | Ver `ADR-044.md` |

@@ -6,7 +6,7 @@
 e senha do primeiro acesso (opcional; vazia = gerada) — o sistema cadastra o funcionário (admissão hoje, cargo da
 função criado se faltar) e cria a conta numa transação, sem duplicar ao repetir. Mostra usuário, senha e o
 aplicativo a instalar. A ficha também aceita a senha do primeiro acesso.
-Testes: mvnw 245 OK; vitest 115 OK; mobile-core 101 OK. Ainda não implantado.
+Testes: mvnw 245 OK; vitest 115 OK; mobile-core 101 OK. Commit 4b2db76 implantado em homologação e produção em 06/12 (backup antes; fumaça PASS); APKs build 103 publicados em /aplicativos.
 
 ## Assistente mais inteligente (06/12/2026, ADR-043)
 
