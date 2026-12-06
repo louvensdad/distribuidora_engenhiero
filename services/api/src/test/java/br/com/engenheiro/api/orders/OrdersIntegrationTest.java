@@ -207,6 +207,10 @@ class OrdersIntegrationTest {
                 "items", List.of(demais)), key());
         assertThat(sem.status()).isEqualTo(409);
         assertThat(sem.body()).contains("STOCK_INSUFFICIENT");
+        // Diz o item e quanto há, para quem está no balcão saber o que fazer.
+        assertThat(sem.json().path("errors").get(0).path("field").asString()).isEqualTo("items[0].quantity");
+        assertThat(sem.json().path("errors").get(0).path("message").asString()).startsWith("Estoque insuficiente: disponível ");
+        assertThat(sem.json().path("detail").asString()).contains("Dê entrada");
         assertThat(jdbc.sql("SELECT count(*) FROM orders WHERE organization_id = :o").param("o", org.id())
                 .query(Integer.class).single()).isEqualTo(2); // o recusado não deixou pedido nem reserva
         assertThat(stock().path("reserved").asString()).isEqualTo("4");

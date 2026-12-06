@@ -47,12 +47,14 @@ function TaxCard({ g, onDone }: { g: TaxObligation; onDone: (m: string) => void 
   const [note, setNote] = useState("");
   const [account, setAccount] = useState("");
   const [proof, setProof] = useState<string>("");
-  const [key] = useState(newIdempotencyKey);
+  const [key, setKey] = useState(newIdempotencyKey);
   const [error, setError] = useState<ApiError | null>(null);
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setError(null);
     try {
       await fn();
+      // Cada ação concluída usa chave nova: com a mesma, "Registrar pagamento" depois de "Aprovar" repetia a aprovação.
+      setKey(newIdempotencyKey());
       onDone(done);
     } catch (err) {
       setError(asError(err));

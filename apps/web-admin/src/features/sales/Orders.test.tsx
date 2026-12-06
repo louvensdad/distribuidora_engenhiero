@@ -47,6 +47,26 @@ describe("W04 pedido", () => {
     expect(within(etapas).queryByRole("button", { name: "Cancelar pedido" })).not.toBeInTheDocument();
   });
 
+  it("sistema novo: novo pedido explica o caminho e cadastra o cliente na hora", async () => {
+    const calls = mockFetch({
+      "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ capabilities: caps("orders.pickup.view", "orders.pickup.create", "customers.view", "customers.create", "catalog.view", "inventory.stock.view") }) },
+      "GET /api/v1/customers": { body: { items: [] } },
+      "GET /api/v1/products": { body: { items: [] } },
+      "GET /api/v1/inventory/balances": { body: { items: [] } },
+      "POST /api/v1/customers": { status: 201, body: { id: "c9", name: "Mercado Bom Preço", status: "ACTIVE", version: 1, masked_fields: [] } },
+    });
+    renderAt("/sales/orders/new");
+    expect(await screen.findByText("Antes do primeiro pedido:")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cadastre os produtos" })).toHaveAttribute("href", "/operation/products");
+    expect(screen.getByRole("link", { name: "registrar contagem" })).toHaveAttribute("href", "/operation/stock");
+    await userEvent.click(screen.getByRole("button", { name: "Novo cliente" }));
+    await userEvent.type(screen.getByLabelText("Nome do novo cliente"), "Mercado Bom Preço");
+    await userEvent.click(screen.getByRole("button", { name: "Cadastrar" }));
+    const post = calls.find((c) => c.url === "/api/v1/customers" && c.init.method === "POST")!;
+    expect(JSON.parse(String(post.init.body))).toEqual({ name: "Mercado Bom Preço" });
+  });
+
   it("desconto fora da alçada: balconista pede; quem tem alçada aprova na mesma tela", async () => {
     const pending = { id: "d1", order_id: "o1", order_number: 1047, order_type: "PICKUP", state: "PENDING", current_discount: "0.00",
       requested_total: "5.00", lines: [{ line_no: 1, discount: "5.00" }], reason: "Cliente fiel", requested_by_name: "Balcão",

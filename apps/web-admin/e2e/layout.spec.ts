@@ -23,7 +23,7 @@ test("barra lateral acessível em qualquer largura (faixa com rolagem própria a
   const equipe = page.getByRole("navigation", { name: "Seções principais" }).getByRole("link", { name: "Equipe" });
   await equipe.scrollIntoViewIfNeeded();
   await equipe.click();
-  await expect(page.getByRole("heading", { name: "Pessoas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Equipe e acessos" })).toBeVisible();
 });
 
 test("ações por pessoa ficam visíveis sem rolagem lateral", async ({ page }) => {

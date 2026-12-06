@@ -128,11 +128,11 @@ public class KeycloakIdentityProvisioner implements IdentityProvisioner, FirstAc
     }
 
     @Override
-    public Created create(String email, String displayName, String inviteId, String password,
+    public Created create(String email, boolean emailVerified, String displayName, String inviteId, String password,
                           boolean requireSecondFactor) {
         String tok = token();
         String[] parts = idpName(displayName, email).split(" ", 2);
-        Map<String, Object> body = Map.of("username", email, "email", email, "emailVerified", true,
+        Map<String, Object> body = Map.of("username", email, "email", email, "emailVerified", emailVerified,
                 "requiredActions", requireSecondFactor ? List.of("CONFIGURE_TOTP") : List.of(),
                 "firstName", parts[0], "lastName", parts.length > 1 ? parts[1] : parts[0], "enabled", true,
                 "attributes", Map.of("engenheiro_team_invite_id", List.of(inviteId)),

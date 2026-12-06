@@ -16,7 +16,7 @@ test("tela de entrada (sem sessão) no tema claro", async ({ browser }) => {
   for (const w of LARGURAS) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto("/");
-    await page.getByRole("link", { name: /entrar com segurança/i }).waitFor();
+    await page.getByRole("link", { name: /entrar com usuário e senha/i }).waitFor();
     const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`), `entrada ${w}px`).toEqual([]);
     await page.screenshot({ path: `test-results/redesign-f1/entrada_${w}.png`, fullPage: true });

@@ -1,5 +1,24 @@
 # Checkpoint
 
+## Primeiro uso real: pedidos e logins de funcionários (06/12/2026, ADR-041)
+
+Reclamação do responsável: patrão não cadastrava pedidos nem criava login para os outros apps. Reproduzido com API local
+em banco VAZIO e sem SMTP (igual à produção) e corrigido:
+- Convite sem SMTP travava no código de e-mail → segue sem código, com aprovação obrigatória do patrão e e-mail "não
+  verificado" no provedor e nas telas. "Reativar" não pula mais a aprovação (409).
+- Equipe › Pessoas: "Criar login com usuário e senha" (funcionário + senha temporária) ao lado de "Convidar pessoa";
+  "Criar cargos padrão" no site e no App Patrão quando não há cargo.
+- Pedido: erro de estoque por item com disponível × pedido e o caminho; formulário com estoque disponível, link de preço
+  da medida, passo a passo no sistema vazio e cliente rápido. Novo produto aceita preço no cadastro.
+- Guias (Contabilidade): o cartão trocava de chave de idempotência só ao recarregar; agora troca a cada ação concluída
+  (pagamento pela tela conferido).
+- e2e: seletor do botão de login atualizado ("Entrar com usuário e senha"), menu com 17 itens (Aplicativos) e título
+  "Equipe e acessos". Playwright desktop: 70/71 — `invoices.spec` falha com notas antigas da base local (escolhe uma
+  nota de outra execução, cujo produto não tem NCM); limpeza de dados de teste pendente.
+Validação: `./mvnw verify` 239 testes OK; Vitest 112 OK; `flutter test` mobile-core 99 OK; jornada do patrão pela tela
+em banco vazio sem SMTP (produto → contagem → pedido → funcionário com login → convite → aprovação → login do
+funcionário) toda OK. **Não implantado na produção** (aguarda autorização).
+
 ## APKs de produção e área Aplicativos; correção do "Convite indisponível" (30/11/2026, ADR-040/ADR-039)
 
 Produção em `5460fa0` (schema 21): área "Aplicativos" no menu (cartões com ícone, versão/build, data, tamanho, download,

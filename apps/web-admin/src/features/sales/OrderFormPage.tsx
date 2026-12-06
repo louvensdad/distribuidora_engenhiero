@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
-import type { Customer, Order, Product } from "../../api/types";
+import type { Balance, Customer, Order, Page, Product } from "../../api/types";
+import { useResource } from "../../api/useResource";
 import { PickerSearch, usePicker } from "../../api/usePicker";
-import { formatMoney, unitLabel, toDecimal } from "../../app/format";
+import { formatMoney, formatQty, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, fieldError } from "../../components/Form";
 import { Icon } from "../../components/Icon";
 import { ErrorState, ForbiddenState, LoadingState } from "../../components/States";
@@ -31,12 +32,35 @@ export function OrderFormPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const mayDiscount = me?.admin || can("orders.pickup.edit_draft") || can("orders.delivery.edit_draft");
+  const [balances] = useResource<Page<Balance>>(can("inventory.stock.view") ? "/api/v1/inventory/balances?limit=100" : null);
+  const available = (productId: string) => balances.status === "ready"
+    ? balances.data.items.find((b) => b.product_id === productId && b.branch_id === me?.branch.id) : undefined;
+  const [newCustomer, setNewCustomer] = useState<{ name: string; contact: string } | null>(null);
+  const [customerError, setCustomerError] = useState<ApiError | null>(null);
 
   if (customers.status === "loading" || products.status === "loading") return <LoadingState />;
   if (customers.status === "forbidden" || products.status === "forbidden") return <ForbiddenState />;
   if (customers.status === "error") return <ErrorState error={customers.error!} onRetry={customers.reload} />;
   if (products.status === "error") return <ErrorState error={products.error!} onRetry={products.reload} />;
   const set = (i: number, patch: Partial<Item>) => setItems(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  // Sistema recém-implantado: sem cliente ou produto o pedido não tem como sair — diz o caminho em vez de uma lista vazia.
+  const noCustomers = customers.status === "ready" && !customers.q && customers.items.length === 0;
+  const noProducts = products.status === "ready" && !products.q && products.items.length === 0;
+
+  const createCustomer = async () => {
+    if (!newCustomer?.name.trim()) return;
+    setCustomerError(null);
+    try {
+      const { data } = await api.post<Customer>("/api/v1/customers", { name: newCustomer.name.trim(),
+        ...(newCustomer.contact.trim() && seesContact ? { contact: newCustomer.contact.trim() } : {}) });
+      customers.setQ(data.name);
+      customers.reload();
+      setCustomer(data.id);
+      setNewCustomer(null);
+    } catch (err) {
+      setCustomerError(err instanceof ApiError ? err : new ApiError({ status: 0, code: "UNKNOWN" }));
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -69,6 +93,16 @@ export function OrderFormPage() {
           <p className="muted">Preço e total são calculados pelo servidor com a tabela vigente. O estoque fica reservado ao salvar.</p>
         </div>
       </header>
+      {(noCustomers || noProducts) && (
+        <div className="notice" role="note">
+          <p><strong>Antes do primeiro pedido:</strong></p>
+          <ol className="small">
+            {noProducts && <li><Link to="/operation/products">Cadastre os produtos</Link> com o preço de venda de cada medida.</li>}
+            {noProducts && <li>Dê entrada no estoque: <Link to="/operation/receipts/new">receber mercadoria</Link> do fornecedor ou <Link to="/operation/stock">registrar contagem</Link> do que já existe.</li>}
+            {noCustomers && <li>Cadastre o cliente (pode ser aqui mesmo, em “Novo cliente”).</li>}
+          </ol>
+        </div>
+      )}
       <form className="card form-grid" onSubmit={submit} noValidate>
         <Field id="np-tipo" label="Tipo *" error={fieldError(error, "type")}>
           <select id="np-tipo" value={type} onChange={(e) => setType(e.target.value)}>
@@ -85,6 +119,21 @@ export function OrderFormPage() {
             <option value="">Selecione</option>
             {customers.options(customer).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          {can("customers.create") && (newCustomer ? (
+            <span className="inline-form" role="group" aria-label="Novo cliente">
+              <label className="visually-hidden" htmlFor="np-nc-nome">Nome do novo cliente</label>
+              <input id="np-nc-nome" placeholder="Nome do cliente" maxLength={200} value={newCustomer.name} autoFocus
+                onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} />
+              {seesContact && <>
+                <label className="visually-hidden" htmlFor="np-nc-contato">Contato do novo cliente</label>
+                <input id="np-nc-contato" placeholder="Telefone (opcional)" maxLength={100} value={newCustomer.contact}
+                  onChange={(e) => setNewCustomer({ ...newCustomer, contact: e.target.value })} />
+              </>}
+              <button type="button" className="btn btn-small btn-primary" disabled={!newCustomer.name.trim()} onClick={() => void createCustomer()}>Cadastrar</button>
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setNewCustomer(null)}>Cancelar</button>
+              {customerError && <span className="field-error" role="alert">{customerError.fieldErrors[0]?.message ?? customerError.message}</span>}
+            </span>
+          ) : <button type="button" className="btn btn-small btn-ghost" onClick={() => setNewCustomer({ name: "", contact: "" })}><Icon name="plus" size={14} /> Novo cliente</button>)}
         </Field>
         {type === "DELIVERY" && (
           <fieldset className="span-2 form-grid" aria-describedby="np-entrega-dica">
@@ -144,7 +193,10 @@ export function OrderFormPage() {
                 <Field id={`np-q${i}`} label="Quantidade *" error={fieldError(error, f + ".quantity")}>
                   <input id={`np-q${i}`} inputMode="decimal" value={it.quantity} onChange={(e) => set(i, { quantity: e.target.value })} />
                 </Field>
-                <div className="field"><span>Preço vigente</span><strong>{p ? (price ? `${formatMoney(price.price)} / ${unitLabel(unit!, "1")}` : "sem preço") : "—"}</strong></div>
+                <div className="field"><span>Preço vigente</span><strong>{p ? (price ? `${formatMoney(price.price)} / ${unitLabel(unit!, "1")}` : "sem preço") : "—"}</strong>
+                  {p && !price && <Link className="small" to="/operation/products">Definir preço desta medida</Link>}
+                  {p && balances.status === "ready" && <span className="muted small">Disponível: {formatQty(available(p.id)?.available ?? "0", p.base_unit)}</span>}
+                </div>
                 {mayDiscount ? (
                   <Field id={`np-d${i}`} label="Desconto (R$)" error={fieldError(error, f + ".requested_discount")}>
                     <input id={`np-d${i}`} className="money" inputMode="decimal" value={it.discount} onChange={(e) => set(i, { discount: e.target.value })} />

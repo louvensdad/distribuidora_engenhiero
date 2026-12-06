@@ -126,6 +126,7 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
 function CreateProduct({ onDone }: { onDone: (createdName: string | false) => void }) {
   const [form, setForm] = useState({ sku: "", name: "", base_unit: "DUZIA", base_unit_confirmed: false });
   const [convs, setConvs] = useState<{ unit: string; factor: string }[]>([]);
+  const [price, setPrice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const submit = async (e: FormEvent) => {
@@ -133,7 +134,9 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
     setBusy(true);
     setError(null);
     try {
-      await api.post<Product>("/api/v1/products", { ...form, conversions: convs.filter((c) => c.unit).map((c) => ({ unit: c.unit, factor: toDecimal(c.factor) })) });
+      const { data } = await api.post<Product>("/api/v1/products", { ...form, conversions: convs.filter((c) => c.unit).map((c) => ({ unit: c.unit, factor: toDecimal(c.factor) })) });
+      // Preço já no cadastro: sem ele o produto não entra em pedido. Falha aqui não desfaz o produto (dá para pôr depois).
+      if (price.trim()) await api.post<Product>(`/api/v1/products/${data.id}/prices`, { unit: null, price: toDecimal(price) }, `"${data.version}"`).catch(() => undefined);
       onDone(form.name.trim());
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError({ status: 0, code: "UNKNOWN" }));
@@ -153,6 +156,9 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
         <select id="p-base" value={form.base_unit} onChange={(e) => setForm({ ...form, base_unit: e.target.value })}>
           {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u, "1")}</option>)}
         </select>
+      </Field>
+      <Field id="p-preco" label={`Preço de venda por ${unitLabel(form.base_unit, "1")}`} hint="Opcional agora; obrigatório para vender" error={fieldError(error, "price")}>
+        <input id="p-preco" className="money" inputMode="decimal" placeholder="R$" value={price} onChange={(e) => setPrice(e.target.value)} />
       </Field>
       <div className="field">
         <span>Unidade comercial</span>

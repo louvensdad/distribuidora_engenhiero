@@ -93,7 +93,7 @@ export function InviteDetailPage() {
             {i.phone && <><dt>Telefone</dt><dd>{i.phone}</dd></>}
             <dt>Situação do convite</dt><dd>{i.invite_status ? ({ PENDING: "Pendente", IN_PROGRESS: "Em andamento", COMPLETED: "Concluído", EXPIRED: "Expirado", CANCELLED: "Cancelado" } as const)[i.invite_status] : "Não emitido"}</dd>
             {i.expires_at && open && <><dt>Validade</dt><dd>{formatDateTime(i.expires_at)}</dd></>}
-            {i.approval_required && <><dt>Aprovação</dt><dd>Obrigatória ({admin ? "perfil Patrão" : "link sem destinatário"})</dd></>}
+            {i.approval_required && <><dt>Aprovação</dt><dd>Obrigatória ({admin ? "perfil Patrão" : !i.email ? "link sem destinatário" : "e-mail sem verificação"})</dd></>}
           </dl>
           <div className="actions">
             {i.role_template && (i.account_status === "INCOMPLETE" || i.account_status === "AWAITING_FIRST_ACCESS") &&
@@ -105,7 +105,8 @@ export function InviteDetailPage() {
 
       {i.account_status === "AWAITING_APPROVAL" && <section className="card" aria-labelledby="titulo-aprovar">
         <h2 id="titulo-aprovar" className="h3">Aprovar primeiro acesso</h2>
-        <p>Dados confirmados pela pessoa (e-mail verificado por código):</p>
+        <p>Dados confirmados pela pessoa{d.email_verified ? " (e-mail verificado por código)" : ""}:</p>
+        {!d.email_verified && <p className="notice">E-mail NÃO verificado: a empresa ainda não tem envio de e-mail configurado. Confira com a pessoa que os dados são dela antes de aprovar.</p>}
         <dl className="kv"><dt>Nome</dt><dd>{d.confirmed_name}</dd><dt>E-mail</dt><dd>{d.confirmed_email} {d.email_verified && <span className="badge badge-ok">verificado</span>}</dd>
           {d.confirmed_phone && <><dt>Telefone</dt><dd>{d.confirmed_phone}</dd></>}</dl>
         {admin && <p className="notice notice-error">Ao aprovar, esta pessoa terá <strong>acesso completo à empresa</strong>, igual ao seu, e poderá administrar inclusive outros patrões.</p>}

@@ -10,7 +10,7 @@ type Landing = {
   organization_name: string | null; prepared_name: string | null; step: "DATA" | "VERIFY" | "PASSWORD" | null;
   recipient_defined: boolean; email_service: boolean; confirmed_name: string | null; confirmed_phone: string | null;
 };
-type Summary = { display_name: string; email: string; phone: string | null; profile: string; full_access: boolean;
+type Summary = { display_name: string; email: string; email_verified: boolean; phone: string | null; profile: string; full_access: boolean;
   custom: boolean; clients: string[]; branch_name: string; approval_required: boolean };
 type Step = "WELCOME" | "DATA" | "VERIFY" | "PASSWORD" | "REVIEW" | "EXISTING" | "DONE_ACTIVE" | "DONE_APPROVAL";
 
@@ -116,8 +116,8 @@ export function PublicInvitePage() {
               <p>A {landing.organization_name} usa seu nome, e-mail e telefone só para identificar você no sistema, enviar o código de verificação e avisos da sua conta. Não pedimos CPF, endereço ou documentos. Os dados ficam no sistema da empresa e no provedor de login; você pode pedir correção ao patrão.</p>
             </details>
             <label className="check"><input type="checkbox" required checked={form.privacy} onChange={(e) => setForm({ ...form, privacy: e.target.checked })} /> Li o aviso de privacidade e concordo com o uso descrito.</label>
-            {!landing.email_service && <p className="notice notice-error">A verificação de e-mail ainda NÃO está configurada nesta empresa. Seus dados serão guardados; avise o patrão.</p>}
-            <button className="btn btn-primary" disabled={busy}>{busy ? "Enviando código…" : "Enviar código para o e-mail"}</button>
+            {!landing.email_service && <p className="notice">A verificação de e-mail NÃO está configurada nesta empresa: você segue sem código, e o patrão confere e aprova seu acesso antes do primeiro uso.</p>}
+            <button className="btn btn-primary" disabled={busy}>{landing.email_service ? (busy ? "Enviando código…" : "Enviar código para o e-mail") : (busy ? "Salvando…" : "Continuar")}</button>
           </form>}
 
           {step === "VERIFY" && <form onSubmit={(e) => { e.preventDefault(); void call<Landing>("/api/v1/public/team-invites/verify-email", { code: form.code }, () => setStep("PASSWORD")); }}>
@@ -146,7 +146,7 @@ export function PublicInvitePage() {
           {step === "REVIEW" && summary && <>
             <h1 id="pa-titulo">Confira seu acesso</h1>
             <dl className="kv">
-              <dt>Nome</dt><dd>{summary.display_name}</dd><dt>E-mail</dt><dd>{summary.email} <span className="badge badge-ok">verificado</span></dd>
+              <dt>Nome</dt><dd>{summary.display_name}</dd><dt>E-mail</dt><dd>{summary.email} {summary.email_verified ? <span className="badge badge-ok">verificado</span> : <span className="badge">não verificado</span>}</dd>
               {summary.phone && <><dt>Telefone</dt><dd>{summary.phone}</dd></>}
               <dt>Perfil</dt><dd>{summary.full_access ? <strong>Patrão — acesso completo à empresa</strong> : summary.custom ? "Personalizado pelo patrão" : profileName(summary.profile)}</dd>
               <dt>Aplicativos</dt><dd>{summary.clients.map((c) => label(CLIENT_LABELS, c)).join(", ")}</dd>

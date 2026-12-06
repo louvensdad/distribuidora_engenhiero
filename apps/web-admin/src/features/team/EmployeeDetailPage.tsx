@@ -13,6 +13,14 @@ import { EMPLOYEE_STATUS } from "./EmployeesRegistryPage";
 
 const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError({ status: 0, code: "UNKNOWN" }));
 const TEMPLATES: TemplateKey[] = ["BALCAO", "RECEBIMENTO", "COORDENADOR_ENTREGAS", "MOTORISTA", "CONTADOR"];
+/** Cargos comuns de uma distribuidora, criados de uma vez quando a empresa ainda não tem nenhum (sistema novo). */
+export const DEFAULT_POSITIONS = [
+  { name: "Balconista", sector: "RETIRADA", suggested_template: "BALCAO" },
+  { name: "Conferente de recebimento", sector: "RETIRADA", suggested_template: "RECEBIMENTO" },
+  { name: "Coordenador de entregas", sector: "ENTREGAS", suggested_template: "COORDENADOR_ENTREGAS" },
+  { name: "Motorista", sector: "ENTREGAS", suggested_template: "MOTORISTA" },
+  { name: "Contador", sector: "CONTABILIDADE", suggested_template: "CONTADOR" },
+];
 
 export function NewEmployeePage() {
   const navigate = useNavigate();
@@ -90,7 +98,20 @@ export function EmployeeDetailPage() {
 
 function EmployeeForm({ employee, onSaved, onCancel }: { employee: Employee | null; onSaved: (e: Employee) => void; onCancel: () => void }) {
   const { canSeeField, me } = useSession();
-  const [positions] = useResource<{ items: JobPosition[] }>("/api/v1/job-positions");
+  const [positions, reloadPositions] = useResource<{ items: JobPosition[] }>("/api/v1/job-positions");
+  const [creatingPositions, setCreatingPositions] = useState(false);
+  const createDefaultPositions = async () => {
+    setCreatingPositions(true);
+    setError(null);
+    try {
+      for (const p of DEFAULT_POSITIONS) await api.post<JobPosition>("/api/v1/job-positions", p);
+    } catch (e) {
+      setError(asError(e));
+    } finally {
+      setCreatingPositions(false);
+      reloadPositions();
+    }
+  };
   const [branches] = useResource<{ items: { id: string; name: string; status: string }[] }>("/api/v1/branches");
   const [form, setForm] = useState({
     full_name: employee?.full_name ?? "", job_position_id: employee?.job_position_id ?? "", branch_id: employee?.branch_id ?? me?.branch.id ?? "",
@@ -136,12 +157,20 @@ function EmployeeForm({ employee, onSaved, onCancel }: { employee: Employee | nu
       <Field id="fn-nome" label="Nome completo *" error={fieldError(error, "full_name")}>
         <input id="fn-nome" maxLength={160} value={form.full_name} onChange={set("full_name")} autoFocus={!employee} />
       </Field>
-      <Field id="fn-cargo-sel" label="Cargo *" hint={active.length === 0 ? "Cadastre os cargos em Equipe › Cargos" : undefined} error={fieldError(error, "job_position_id")}>
+      <Field id="fn-cargo-sel" label="Cargo *" hint={active.length === 0 ? "Nenhum cargo cadastrado ainda" : undefined} error={fieldError(error, "job_position_id")}>
         <select id="fn-cargo-sel" value={form.job_position_id} onChange={set("job_position_id")}>
           <option value="">Escolha…</option>
           {active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           {employee && !active.some((p) => p.id === employee.job_position_id) && <option value={employee.job_position_id}>{employee.job_position} (arquivado)</option>}
         </select>
+        {positions.status === "ready" && active.length === 0 && (
+          <span className="small">
+            <button type="button" className="btn btn-small" disabled={creatingPositions} onClick={() => void createDefaultPositions()}>
+              {creatingPositions ? "Criando…" : "Criar cargos padrão"}
+            </button>{" "}
+            <span className="muted">Balconista, Conferente, Coordenador de entregas, Motorista e Contador — ou <Link to="/team/positions">cadastre os seus</Link>.</span>
+          </span>
+        )}
       </Field>
       <Field id="fn-funcao" label="Função / atividades" error={fieldError(error, "duties")}>
         <input id="fn-funcao" maxLength={500} value={form.duties} onChange={set("duties")} placeholder="Ex.: atende o balcão e confere o caixa" />

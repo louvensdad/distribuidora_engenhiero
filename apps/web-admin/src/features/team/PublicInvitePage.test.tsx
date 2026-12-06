@@ -30,7 +30,7 @@ describe("primeiro acesso (ADR-039)", () => {
       "POST /api/v1/public/team-invites/inspect": landing(),
       "POST /api/v1/public/team-invites/data": landing({ status: "IN_PROGRESS", step: "VERIFY" }),
       "POST /api/v1/public/team-invites/verify-email": landing({ status: "IN_PROGRESS", step: "PASSWORD" }),
-      "POST /api/v1/public/team-invites/summary": { body: { display_name: "Joana", email: "joana@ex.com", phone: null,
+      "POST /api/v1/public/team-invites/summary": { body: { display_name: "Joana", email: "joana@ex.com", email_verified: true, phone: null,
         profile: "ADMIN", full_access: true, custom: false, clients: ["engenheiro-web", "engenheiro-gestao"], branch_name: "Matriz", approval_required: true } },
       "POST /api/v1/public/team-invites/complete": { body: { status: "AWAITING_APPROVAL" } },
     });
@@ -75,7 +75,8 @@ describe("primeiro acesso (ADR-039)", () => {
     mockFetch({ "GET /bff/session": session, "POST /api/v1/public/team-invites/inspect": landing({ status: "IN_PROGRESS", step: "DATA", email_service: false, confirmed_name: "Joana S." }) });
     render(<PublicInvitePage />);
     expect(await screen.findByDisplayValue("Joana S.")).toBeInTheDocument();
-    expect(screen.getByText(/NÃO está configurada/)).toBeInTheDocument();
+    expect(screen.getByText(/NÃO está configurada/)).toHaveTextContent(/patrão confere e aprova/);
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeInTheDocument();
   });
 
   it("e-mail que já tem conta leva ao login e volta ao convite", async () => {
@@ -83,7 +84,7 @@ describe("primeiro acesso (ADR-039)", () => {
     mockFetch({
       "GET /bff/session": session,
       "POST /api/v1/public/team-invites/inspect": landing({ status: "IN_PROGRESS", step: "PASSWORD" }),
-      "POST /api/v1/public/team-invites/summary": { body: { display_name: "Joana", email: "j@ex.com", phone: null, profile: "BALCAO",
+      "POST /api/v1/public/team-invites/summary": { body: { display_name: "Joana", email: "j@ex.com", email_verified: true, phone: null, profile: "BALCAO",
         full_access: false, custom: false, clients: ["engenheiro-retirada"], branch_name: "Matriz", approval_required: false } },
       "POST /api/v1/public/team-invites/complete": { body: { status: "EXISTING_ACCOUNT" } },
     });

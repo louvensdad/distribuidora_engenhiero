@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 
 /** Convites, primeiro acesso e patrões iguais (ADR-039): um teste por critério de aceite do pedido. */
@@ -40,6 +41,8 @@ class TeamInviteIntegrationTest {
     Fixtures fx;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    TeamInviteEmailSender emailSender;
     Api api;
     Org org;
     Person patrao;
@@ -231,6 +234,48 @@ class TeamInviteIntegrationTest {
                 "privacy_accepted", true));
         assertThat(r.status()).isEqualTo(403);
         assertThat(TestMailSender.lastCode("outro@exemplo.com.br")).isEmpty();
+    }
+
+    @Test
+    void semServicoDeEmailConcluiSemCodigoMasSoComAprovacao() {
+        // Produção sem SMTP (ADR-041): o convite não pode travar no código; o patrão aprova antes do primeiro uso.
+        String host = (String) ReflectionTestUtils.getField(emailSender, "host");
+        ReflectionTestUtils.setField(emailSender, "host", "");
+        try {
+            String mail = email();
+            JsonNode inv = invite(patrao, Map.of("display_name", "Sem SMTP", "email", mail, "role_template", "BALCAO"));
+            assertThat(inv.path("approval_required").asBoolean()).isFalse();
+            String t = token(inv);
+            Api.Res data = pub("data", Map.of("token", t, "name", "Sem SMTP", "email", mail, "privacy_accepted", true));
+            assertThat(data.status()).as(data.body()).isEqualTo(200);
+            assertThat(data.json().path("step").asString()).isEqualTo("PASSWORD");
+            assertThat(data.json().path("email_service").asBoolean()).isFalse();
+            assertThat(TestMailSender.lastCode(mail)).isEmpty();
+            assertThat(pub("summary", Map.of("token", t)).json().path("approval_required").asBoolean()).isTrue();
+            Api.Res done = pub("complete", Map.of("token", t, "password", "Senha-Forte-123", "password_confirmation",
+                    "Senha-Forte-123"));
+            assertThat(done.status()).as(done.body()).isEqualTo(200);
+            assertThat(done.json().path("status").asString()).isEqualTo("AWAITING_APPROVAL");
+            assertThat(TestFirstAccessProvider.UNVERIFIED).contains(mail);
+            String sub = subjectOf(mail);
+            assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(sub, AppClients.RETIRADA)).status()).isEqualTo(403);
+            // "Reativar" na lista de pessoas não pode pular a aprovação.
+            String userId = jdbc.sql("SELECT app_user_id::text FROM team_invites WHERE id = :id")
+                    .param("id", UUID.fromString(inv.path("id").asString())).query(String.class).single();
+            Long version = jdbc.sql("SELECT version FROM memberships WHERE user_id = :u")
+                    .param("u", UUID.fromString(userId)).query(Long.class).single();
+            Api.Res bypass = api.post("/api/v1/users/" + userId + "/status", patrao.token(),
+                    Map.of("status", "ACTIVE", "reason", "liberar"), "\"" + version + "\"");
+            assertThat(bypass.status()).as(bypass.body()).isEqualTo(409);
+            assertThat(bypass.body()).contains("aguarda aprovação");
+            JsonNode detail = api.get("/api/v1/team/invites/" + inv.path("id").asString(), patrao.token()).json();
+            Api.Res ok = api.post("/api/v1/team/invites/" + inv.path("id").asString() + "/approve", patrao.token(),
+                    Map.of("access_version", detail.path("invite").path("access_version").asInt()), null);
+            assertThat(ok.status()).as(ok.body()).isEqualTo(200);
+            assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(sub, AppClients.RETIRADA)).status()).isEqualTo(200);
+        } finally {
+            ReflectionTestUtils.setField(emailSender, "host", host);
+        }
     }
 
     @Test

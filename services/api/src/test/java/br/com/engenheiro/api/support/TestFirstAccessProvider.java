@@ -24,7 +24,11 @@ public class TestFirstAccessProvider implements FirstAccessIdentityProvider {
         ACCOUNTS.clear();
         CREATED.set(0);
         SECOND_FACTOR.clear();
+        UNVERIFIED.clear();
     }
+
+    /** Contas criadas com o e-mail NÃO verificado (empresa sem serviço de e-mail, ADR-041). */
+    public static final java.util.Set<String> UNVERIFIED = ConcurrentHashMap.newKeySet();
 
     /** Conta que já existia no provedor (de outra origem). */
     public static String existing(String email) {
@@ -47,7 +51,7 @@ public class TestFirstAccessProvider implements FirstAccessIdentityProvider {
     public static final java.util.Set<String> SECOND_FACTOR = ConcurrentHashMap.newKeySet();
 
     @Override
-    public synchronized Created create(String email, String displayName, String inviteId, String password,
+    public synchronized Created create(String email, boolean emailVerified, String displayName, String inviteId, String password,
                                        boolean requireSecondFactor) {
         if (requireSecondFactor) {
             SECOND_FACTOR.add(email);
@@ -64,6 +68,9 @@ public class TestFirstAccessProvider implements FirstAccessIdentityProvider {
         }
         String sub = UUID.randomUUID().toString();
         ACCOUNTS.put(email, new String[] {sub, inviteId});
+        if (!emailVerified) {
+            UNVERIFIED.add(email);
+        }
         CREATED.incrementAndGet();
         return new Created(TestJwt.ISSUER, sub);
     }

@@ -2,11 +2,11 @@ import { expect, test } from "@playwright/test";
 import { loginPeloSite } from "./keycloak";
 
 test.describe("site do patrão — pilha real", () => {
-  test("barra lateral com os 16 itens na ordem e indicadores financeiros sem números inventados", async ({ page }) => {
+  test("barra lateral com os 17 itens na ordem e indicadores financeiros sem números inventados", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Seções principais" });
     await expect(nav.getByRole("link")).toHaveText(["Visão geral", "Central", "Pedidos", "Clientes", "Fornecedores", "Estoque", "Entregas",
-      "Frota", "Financeiro", "Contabilidade", "Relatórios", "Equipe", "Acessos", "Histórico", "IA", "Configurações"]);
+      "Frota", "Financeiro", "Contabilidade", "Relatórios", "Equipe", "Acessos", "Histórico", "IA", "Aplicativos", "Configurações"]);
     await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
     // Indicadores: exatamente o resultado do servidor (F06), nunca número de exemplo.
     const sum = await (await page.request.get("/api/v1/reports/summary")).json();
@@ -73,7 +73,7 @@ test.describe("site do patrão — pilha real", () => {
     const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await ctx.newPage();
     await page.goto("/");
-    await page.getByRole("link", { name: /entrar com segurança/i }).click();
+    await page.getByRole("link", { name: /entrar com usuário e senha/i }).click();
     await page.locator("#username").fill("contador");
     await page.locator("#password").fill(process.env.ENGENHEIRO_SENHA_LOCAL!);
     await page.locator("#kc-login").click();
@@ -89,7 +89,7 @@ test.describe("site do patrão — pilha real", () => {
     await loginPeloSite(page, "patrao");
     await page.getByRole("button", { name: "Sair" }).click();
     await page.waitForURL("http://localhost:4200/");
-    await expect(page.getByRole("link", { name: /entrar com segurança/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /entrar com usuário e senha/i })).toBeVisible();
     const status = await page.evaluate(async () => (await fetch("/api/v1/me/capabilities")).status);
     expect(status).toBe(401);
     await ctx.close();

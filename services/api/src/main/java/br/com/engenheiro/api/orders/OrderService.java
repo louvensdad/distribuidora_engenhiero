@@ -5,6 +5,7 @@ import br.com.engenheiro.api.audit.AuditService;
 import br.com.engenheiro.api.catalogparties.customers.CustomerService;
 import br.com.engenheiro.api.catalogparties.products.ProductService;
 import br.com.engenheiro.api.catalogparties.products.ProductService.Resolved;
+import br.com.engenheiro.api.catalogparties.products.Units;
 import br.com.engenheiro.api.finance.Journal;
 import br.com.engenheiro.api.finance.Journal.Line;
 import br.com.engenheiro.api.identityaccess.application.AuthorizationService;
@@ -194,7 +195,8 @@ public class OrderService {
             }
             Optional<BigDecimal> price = products.currentPrice(p.productId(), p.unit());
             if (price.isEmpty()) {
-                errors.add(new FieldError(f + ".product_id", "Produto sem preço de venda nesta medida"));
+                errors.add(new FieldError(f + ".product_id", "Produto sem preço de venda por "
+                        + Units.quantity(BigDecimal.ONE, p.unit()).substring(2) + ". Defina em Estoque › Produtos › Preço"));
                 continue;
             }
             BigDecimal gross = Decimals.money(qty.multiply(price.get()));
@@ -210,6 +212,36 @@ public class OrderService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
         }
         requireDiscountWithinLimit(actor, resource, discountTotal);
+        // Conferência antes de gravar: diz qual item não tem estoque e quanto há (a reserva atômica continua valendo).
+        Map<UUID, BigDecimal> wanted = new java.util.LinkedHashMap<>();
+        for (Parsed x : parsed) {
+            wanted.merge(x.p().productId(), x.qty().multiply(x.p().factor()), BigDecimal::add);
+        }
+        List<FieldError> shortages = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<UUID, BigDecimal> w : wanted.entrySet()) {
+            record Avail(String name, String baseUnit, BigDecimal available) {
+            }
+            Avail a = jdbc.sql("""
+                            SELECT p.name, p.base_unit, coalesce(b.physical - b.reserved, 0) AS available
+                              FROM products p LEFT JOIN inventory_balances b ON b.product_id = p.id AND b.branch_id = :b
+                             WHERE p.id = :p""")
+                    .param("b", actor.branchId()).param("p", w.getKey()).query(Avail.class).single();
+            if (a.available().compareTo(w.getValue()) < 0) {
+                String msg = "Estoque insuficiente: disponível " + Units.quantity(a.available().max(BigDecimal.ZERO), a.baseUnit())
+                        + ", pedido " + Units.quantity(w.getValue(), a.baseUnit());
+                names.add(a.name() + " (disponível " + Units.quantity(a.available().max(BigDecimal.ZERO), a.baseUnit()) + ")");
+                for (int i = 0; i < parsed.size(); i++) {
+                    if (parsed.get(i).p().productId().equals(w.getKey())) {
+                        shortages.add(new FieldError("items[" + i + "].quantity", msg));
+                    }
+                }
+            }
+        }
+        if (!shortages.isEmpty()) {
+            throw new ApiException(ErrorCode.STOCK_INSUFFICIENT, "Estoque insuficiente para " + String.join(", ", names)
+                    + ". Dê entrada pelo recebimento de mercadoria ou pela contagem de estoque.", shortages);
+        }
 
         long number = jdbc.sql("""
                         INSERT INTO order_counters (branch_id, last_no) VALUES (:b, 1)

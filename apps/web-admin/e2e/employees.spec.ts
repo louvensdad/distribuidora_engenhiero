@@ -51,7 +51,7 @@ test("cargo, funcionário, conta real no provedor e desligamento", async ({ page
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const p2 = await ctx.newPage();
   await p2.goto("/");
-  await p2.getByRole("link", { name: /entrar com segurança/i }).click();
+  await p2.getByRole("link", { name: /entrar com usuário e senha/i }).click();
   await p2.locator("#username").fill(usuario);
   await p2.locator("#password").fill(senha);
   await p2.locator("#kc-login").click();

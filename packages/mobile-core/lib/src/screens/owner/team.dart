@@ -637,9 +637,40 @@ class _AccessEditorScreenState extends State<AccessEditorScreen> {
 
 const employeeStatus = {'ACTIVE': 'Ativo', 'ON_LEAVE': 'Afastado', 'TERMINATED': 'Desligado'};
 
+/// Cargos comuns de uma distribuidora, oferecidos quando a empresa ainda não tem nenhum (sistema recém-implantado).
+const defaultPositions = [
+  {'name': 'Balconista', 'sector': 'RETIRADA', 'suggested_template': 'BALCAO'},
+  {'name': 'Conferente de recebimento', 'sector': 'RETIRADA', 'suggested_template': 'RECEBIMENTO'},
+  {'name': 'Coordenador de entregas', 'sector': 'ENTREGAS', 'suggested_template': 'COORDENADOR_ENTREGAS'},
+  {'name': 'Motorista', 'sector': 'ENTREGAS', 'suggested_template': 'MOTORISTA'},
+  {'name': 'Contador', 'sector': 'CONTABILIDADE', 'suggested_template': 'CONTADOR'},
+];
+
 Future<Map<String, String>> _positions(BuildContext context) async {
-  final j = await EngScope.of(context).api.getJson('/api/v1/job-positions');
-  return {for (final p in items(j)) if (p['status'] == 'ACTIVE') str(p['id']): '${p['name']} (${labelOf(sectorLabels, str(p['sector']))})'};
+  final api = EngScope.of(context).api;
+  Map<String, String> active(J j) =>
+      {for (final p in items(j)) if (p['status'] == 'ACTIVE') str(p['id']): '${p['name']} (${labelOf(sectorLabels, str(p['sector']))})'};
+  final found = active(await api.getJson('/api/v1/job-positions'));
+  if (found.isNotEmpty || !context.mounted) return found;
+  // Sem cargo o formulário não tem o que escolher: oferece os cargos padrão em vez de travar.
+  final create = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+    title: const Text('Nenhum cargo cadastrado'),
+    content: const Text('Criar os cargos padrão (Balconista, Conferente de recebimento, Coordenador de entregas, Motorista e '
+        'Contador)? Depois você pode editar ou arquivar em Cargos.'),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Agora não')),
+      FilledButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('Criar cargos padrão')),
+    ],
+  ));
+  if (create != true || !context.mounted) return found;
+  final ok = await runCommand(context, (api) async {
+    for (final p in defaultPositions) {
+      await api.sendJson('POST', '/api/v1/job-positions', p);
+    }
+    return <String, dynamic>{};
+  }, ok: 'Cargos padrão criados.');
+  if (ok == null || !context.mounted) return found;
+  return active(await api.getJson('/api/v1/job-positions'));
 }
 
 List<FieldSpec> _employeeFields(Map<String, String> positions, J? e) => [

@@ -184,6 +184,10 @@ public class AccessAdministrationService {
         if (target.admin()) {
             recentAuth.require("bloquear ou desbloquear um patrão");
         }
+        if ("ACTIVE".equals(status) && repo.firstAccessUndecided(target.membershipId())) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este primeiro acesso aguarda aprovação (ou foi recusado): "
+                    + "decida em Equipe › Convites e pré-cadastros › Conferir e aprovar.");
+        }
         if ("DISABLED".equals(status) && target.admin() && "ACTIVE".equals(target.status())
                 && repo.countActiveAdmins(actor.organizationId()) <= 1) {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Não é possível bloquear o último administrador.");

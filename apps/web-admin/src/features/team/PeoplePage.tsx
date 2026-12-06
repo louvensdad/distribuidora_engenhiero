@@ -27,8 +27,16 @@ export function PeoplePage() {
           <h1 id="titulo-pessoas">Equipe e acessos</h1>
           <p className="muted">{people.length} {people.length === 1 ? "pessoa vinculada" : "pessoas vinculadas"} à empresa.</p>
         </div>
-        {me?.admin && <Link className="btn btn-primary" to="/team/invites/new">Convidar pessoa</Link>}
+        {me?.admin && (
+          <div className="actions">
+            <Link className="btn" to="/team/employees/new" title="Para quem não tem e-mail: cadastre o funcionário e use “Dar acesso aos apps” na ficha">Criar login com usuário e senha</Link>
+            <Link className="btn btn-primary" to="/team/invites/new">Convidar pessoa</Link>
+          </div>
+        )}
       </header>
+      {me?.admin && (
+        <p className="muted small">Duas formas de dar acesso aos aplicativos: <strong>Convidar pessoa</strong> gera um link para a própria pessoa criar a senha (precisa de e-mail); <strong>Criar login com usuário e senha</strong> cadastra o funcionário e cria a conta na hora, com senha temporária que você entrega pessoalmente.</p>
+      )}
       {me?.admin && <InvitesPanel />}
       {people.length === 0 ? (
         <EmptyState title="Ninguém vinculado ainda" />

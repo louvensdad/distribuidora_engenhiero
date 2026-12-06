@@ -35,7 +35,7 @@ export async function loginPeloSite(page: Page, username: string) {
   mkdirSync(AUTH_DIR, { recursive: true });
   if (!SENHA) throw new Error("Defina ENGENHEIRO_SENHA_LOCAL (senha dos usuários fictícios locais)");
   await page.goto("/");
-  await page.getByRole("link", { name: /entrar com segurança/i }).click();
+  await page.getByRole("link", { name: /entrar com usuário e senha/i }).click();
   await page.waitForURL(/localhost:8180\/realms\/engenheiro/);
   await page.locator("#username").fill(username);
   await page.locator("#password").fill(SENHA);

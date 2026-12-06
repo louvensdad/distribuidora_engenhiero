@@ -125,6 +125,14 @@ public class IdentityRepository {
                 .param("org", organizationId).query(UUID.class).list();
     }
 
+    /** Primeiro acesso por convite ainda sem decisão do patrão, ou recusado (ADR-039): não se reativa por fora. */
+    public boolean firstAccessUndecided(UUID membershipId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM team_invites WHERE membership_id = :m
+                           AND (account_status = 'AWAITING_APPROVAL' OR rejected_at IS NOT NULL)""")
+                .param("m", membershipId).query(Integer.class).single() > 0;
+    }
+
     public int countActiveAdmins(UUID organizationId) {
         return jdbc.sql("""
                         SELECT count(*) FROM memberships m JOIN app_users u ON u.id = m.user_id

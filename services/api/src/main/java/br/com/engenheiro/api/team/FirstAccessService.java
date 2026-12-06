@@ -66,8 +66,9 @@ public class FirstAccessService {
                           String confirmed_phone) {
     }
 
-    public record Summary(String display_name, String email, String phone, String profile, boolean full_access,
-                          boolean custom, List<String> clients, String branch_name, boolean approval_required) {
+    public record Summary(String display_name, String email, boolean email_verified, String phone, String profile,
+                          boolean full_access, boolean custom, List<String> clients, String branch_name,
+                          boolean approval_required) {
     }
 
     public record Result(String status) {
@@ -91,7 +92,7 @@ public class FirstAccessService {
         if (closed != null) {
             return new Landing(closed, null, null, null, false, false, null, null);
         }
-        String step = i.emailVerified ? "PASSWORD" : i.confirmedEmail != null && i.codeHash != null ? "VERIFY" : "DATA";
+        String step = verified(i) ? "PASSWORD" : i.confirmedEmail != null && i.codeHash != null ? "VERIFY" : "DATA";
         return new Landing(i.started ? "IN_PROGRESS" : "READY", i.orgName, i.name, step, i.boundEmail != null,
                 email.configured(), i.confirmedName, i.confirmedPhone);
     }
@@ -135,6 +136,14 @@ public class FirstAccessService {
         if (!changedEmail && i.emailVerified) {
             return inspect(token);
         }
+        if (!email.configured()) {
+            // Sem SMTP (ADR-041): o link entregue pelo patrão é a prova; o e-mail fica NÃO verificado no provedor e o
+            // acesso só vale depois que o patrão conferir e aprovar.
+            jdbc.sql("UPDATE team_invites SET approval_required = true, updated_at = now() WHERE id = :id")
+                    .param("id", i.id).update();
+            invites.event(i.orgId, null, i.id, "first_access.email_not_verified", Map.of("reason", "email_not_configured"));
+            return inspect(token);
+        }
         sendCode(i, normalized, name.strip());
         return inspect(token);
     }
@@ -146,7 +155,7 @@ public class FirstAccessService {
         if (i.confirmedEmail == null) {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Confirme seus dados primeiro.");
         }
-        if (i.emailVerified) {
+        if (verified(i)) {
             return inspect(token);
         }
         if (i.codeExpires != null && i.codeExpires.isAfter(clock.instant().plus(CODE_VALIDITY).minusSeconds(60))) {
@@ -210,8 +219,8 @@ public class FirstAccessService {
         Inv i = open(token);
         requireVerified(i);
         RoleTemplate t = RoleTemplate.valueOf(i.role);
-        return new Summary(i.confirmedName, i.confirmedEmail, i.confirmedPhone, t.name(), t.admin(), i.custom,
-                i.clients, i.branchName, i.approvalRequired);
+        return new Summary(i.confirmedName, i.confirmedEmail, i.emailVerified, i.confirmedPhone, t.name(), t.admin(), i.custom,
+                i.clients, i.branchName, i.approvalRequired || !i.emailVerified);
     }
 
     // ------------------------------------------------------------------ E. conclusão (nova conta)
@@ -226,7 +235,7 @@ public class FirstAccessService {
         FirstAccessIdentityProvider idp = provider();
         FirstAccessIdentityProvider.Created created;
         try {
-            created = idp.create(i.confirmedEmail, i.confirmedName, i.id.toString(), password,
+            created = idp.create(i.confirmedEmail, i.emailVerified, i.confirmedName, i.id.toString(), password,
                     RoleTemplate.valueOf(i.role).admin());
         } catch (FirstAccessIdentityProvider.PasswordRejected e) {
             throw validation("password", "Senha recusada: use ao menos 12 caracteres e não repita o e-mail.");
@@ -272,7 +281,7 @@ public class FirstAccessService {
         }
         RoleTemplate t = RoleTemplate.valueOf(i.role);
         UUID membership = Ids.newId();
-        boolean pending = i.approvalRequired;
+        boolean pending = i.approvalRequired || !i.emailVerified; // e-mail não verificado (ADR-041): sempre aprovação
         jdbc.sql("""
                         INSERT INTO memberships (id, user_id, organization_id, branch_id, sector, role_template, is_admin,
                                                  status, created_by)
@@ -370,10 +379,18 @@ public class FirstAccessService {
         return null;
     }
 
-    private static void requireVerified(Inv i) {
-        if (!i.emailVerified) {
+    private void requireVerified(Inv i) {
+        if (!verified(i)) {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Confirme seu e-mail com o código antes de continuar.");
         }
+    }
+
+    /**
+     * Dados confirmados e e-mail verificado pelo código — ou, sem serviço de e-mail (ADR-041), só os dados confirmados:
+     * nesse caso o convite passa a exigir a aprovação do patrão e a conta nasce com o e-mail não verificado.
+     */
+    private boolean verified(Inv i) {
+        return i.emailVerified || i.confirmedEmail != null && !email.configured();
     }
 
     private FirstAccessIdentityProvider provider() {
