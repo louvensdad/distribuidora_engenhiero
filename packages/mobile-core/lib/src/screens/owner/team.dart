@@ -30,6 +30,73 @@ const fieldLabels = {
 };
 const _effects = {'NONE': 'Sem acesso', 'ALLOW': 'Permitir', 'DENY': 'Bloquear'};
 
+/// Função → (rótulo, aplicativo que a pessoa instala). Mesmas opções do site (ADR-044).
+const loginRoles = {
+  'BALCAO': ('Balconista', 'App Engenheiro Retirada'),
+  'RECEBIMENTO': ('Conferente de recebimento', 'App Engenheiro Retirada'),
+  'COORDENADOR_ENTREGAS': ('Coordenador de entregas', 'App Engenheiro Entregas'),
+  'MOTORISTA': ('Motorista', 'App Engenheiro Entregas'),
+  'CONTADOR': ('Contador', 'App Engenheiro Contábil'),
+};
+
+/// Usuário sugerido pelo nome: "João da Silva" → "joao.silva".
+String suggestUsername(String name) {
+  const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+  const to = 'aaaaaeeeeiiiiooooouuuucn';
+  final b = StringBuffer();
+  for (final c in name.toLowerCase().split('')) {
+    final i = from.indexOf(c);
+    b.write(i >= 0 ? to[i] : c);
+  }
+  final parts = b.toString().replaceAll(RegExp('[^a-z0-9 ]+'), ' ').trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final u = parts.isEmpty ? '' : parts.length > 1 ? '${parts.first}.${parts.last}' : parts.first;
+  return u.length > 40 ? u.substring(0, 40) : u;
+}
+
+/// Criar login numa tela só (ADR-044): cadastra o funcionário e cria a conta; mostra usuário e senha uma vez.
+Future<bool> createLogin(BuildContext context) async {
+  final r = await openForm(context, title: 'Criar login', submitLabel: 'Criar login',
+      intro: 'O sistema cadastra o funcionário (admissão hoje) e cria o acesso ao aplicativo da função.',
+      fields: [
+        const FieldSpec('full_name', 'Nome', required: true),
+        const FieldSpec('username', 'Usuário (opcional)', help: 'Vazio = sugerido pelo nome (ex.: joao.silva)'),
+        FieldSpec('role_template', 'Função', kind: FieldKind.select, required: true,
+            options: {for (final f in loginRoles.entries) f.key: '${f.value.$1} · ${f.value.$2}'}),
+        const FieldSpec('password', 'Senha do primeiro acesso (opcional)', help: 'Mínimo 12 caracteres. Vazio = o sistema gera.'),
+        const FieldSpec('phone', 'Telefone (opcional)'),
+      ],
+      submit: (api, v, key) => api.sendJson('POST', '/api/v1/team/logins', {
+            ...v,
+            'username': (v['username'] ?? '').isEmpty ? suggestUsername(v['full_name'] ?? '') : v['username']!.toLowerCase(),
+          }, idempotencyKey: key));
+  if (r == null || !context.mounted) return false;
+  await showLoginCreated(context, r);
+  return true;
+}
+
+Future<void> showLoginCreated(BuildContext context, J r) {
+  final emp = r['employee'] as J? ?? const {};
+  final role = loginRoles[str((emp['account'] as J?)?['role_template'])];
+  final text = 'Usuário: ${r['username']}\nSenha do primeiro acesso: ${r['temporary_password']}';
+  return showDialog<void>(context: context, builder: (d) => AlertDialog(
+    title: const Text('Login criado'),
+    content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (emp['full_name'] != null) Text(str(emp['full_name']), style: const TextStyle(fontWeight: FontWeight.w700)),
+      if (role != null) Text('Função: ${role.$1}'),
+      SelectableText('Usuário: ${r['username']}'),
+      SelectableText('Senha do primeiro acesso: ${r['temporary_password']}'),
+      if (role != null) Text('Aplicativo: ${role.$2}'),
+      const SizedBox(height: 8),
+      const Text('A senha aparece só agora: entregue pessoalmente. No primeiro acesso a pessoa cria a dela.',
+          style: TextStyle(color: EngColors.muted)),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: text)), child: const Text('Copiar')),
+      FilledButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Entreguei à pessoa')),
+    ],
+  ));
+}
+
 class TeamHubScreen extends StatelessWidget {
   const TeamHubScreen({super.key});
   @override
@@ -39,6 +106,10 @@ class TeamHubScreen extends StatelessWidget {
         leading: EngIcon(icon, color: EngColors.cyan), title: Text(title), subtitle: Text(sub),
         onTap: () => pushScreen(context, title, screen)));
     return ListView(padding: const EdgeInsets.all(16), children: [
+      if (me.can('permissions.edit_draft'))
+        Card(child: ListTile(
+            leading: const EngIcon('plus', color: EngColors.cyan), title: const Text('Criar login'),
+            subtitle: const Text('Nome, usuário, função e senha do primeiro acesso'), onTap: () => createLogin(context))),
       if (me.can('users.view')) item('lock', 'Pessoas e acessos', 'Escolher acesso a dedo, bloquear conta', const PeopleAccessScreen()),
       if (me.admin) item('users', 'Convites e pré-cadastros', 'Preparar o acesso e acompanhar primeiro acesso', const TeamInvitesScreen()),
       if (me.can('users.view')) item('users', 'Funcionários', 'Cadastro, cargo, desligamento e conta de acesso', const EmployeesScreen()),
@@ -251,17 +322,12 @@ class _PeopleAccessScreenState extends State<PeopleAccessScreen> {
   Widget build(BuildContext context) {
     final me = EngScope.of(context).me;
     return Scaffold(
-      floatingActionButton: me.can('users.edit_draft')
+      floatingActionButton: me.can('permissions.edit_draft')
           ? FloatingActionButton.extended(
               icon: const EngIcon('plus', color: EngColors.onPrimary),
-              label: const Text('Adicionar funcionário'),
+              label: const Text('Criar login'),
               onPressed: () async {
-                final pos = await _positions(context);
-                if (!context.mounted) return;
-                final r = await openForm(context, title: 'Adicionar funcionário', fields: _employeeFields(pos, null), review: true,
-                    intro: 'A conta de acesso é criada depois, no cadastro do funcionário.',
-                    submit: (api, v, key) => api.sendJson('POST', '/api/v1/employees', v));
-                if (r != null) setState(() => _k = UniqueKey());
+                if (await createLogin(context)) setState(() => _k = UniqueKey());
               })
           : null,
       body: EngReadableWidth(child: JsonView(key: _k, load: (api) => api.getJson('/api/v1/users'), builder: (context, d, reload) {
@@ -780,25 +846,14 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
           if (account == null && me.can('permissions.edit_draft'))
             OutlinedButton(onPressed: () async {
               final r = await openForm(context, title: 'Criar conta de acesso', submitLabel: 'Criar conta',
-                  intro: 'A senha temporária aparece uma única vez; a pessoa troca no primeiro acesso.', fields: const [
-                FieldSpec('username', 'Usuário', required: true),
-                FieldSpec('role_template', 'Modelo de acesso', kind: FieldKind.select, required: true,
-                    options: {'BALCAO': 'Balcão', 'RECEBIMENTO': 'Recebimento de fornecedor', 'COORDENADOR_ENTREGAS': 'Coordenação de entregas',
-                      'MOTORISTA': 'Motorista', 'CONTADOR': 'Contador'}),
+                  intro: 'A senha aparece uma única vez; a pessoa troca no primeiro acesso.', fields: [
+                const FieldSpec('username', 'Usuário', required: true),
+                FieldSpec('role_template', 'Função', kind: FieldKind.select, required: true,
+                    options: {for (final f in loginRoles.entries) f.key: f.value.$1}),
+                const FieldSpec('password', 'Senha do primeiro acesso (opcional)', help: 'Mínimo 12 caracteres. Vazio = o sistema gera.'),
               ], submit: (api, x, key) => api.sendJson('POST', '/api/v1/employees/${widget.id}/access', x));
               if (r != null && context.mounted) {
-                await showDialog<void>(context: context, builder: (d) => AlertDialog(
-                  title: const Text('Conta criada'),
-                  content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Usuário: ${r['username']}'),
-                    SelectableText('Senha temporária: ${r['temporary_password']}'),
-                    Text(str(r['note']), style: const TextStyle(color: EngColors.muted)),
-                  ]),
-                  actions: [
-                    TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: str(r['temporary_password']))), child: const Text('Copiar senha')),
-                    FilledButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Entreguei à pessoa')),
-                  ],
-                ));
+                await showLoginCreated(context, r);
                 _reload();
               }
             }, child: const Text('Criar conta de acesso')),

@@ -28,7 +28,7 @@ export function NewEmployeePage() {
     <section className="page" aria-labelledby="titulo-novo-func">
       <header className="page-head"><div>
         <h1 id="titulo-novo-func">Novo funcionário</h1>
-        <p className="muted">O cadastro não cria conta de acesso. Depois de salvar, use “Dar acesso aos apps” se a pessoa for usar o sistema.</p>
+        <p className="muted">Ficha completa do funcionário. Só quer dar acesso aos aplicativos? Use <Link to="/team/logins/new">Criar login</Link>.</p>
       </div></header>
       <EmployeeForm employee={null} onSaved={(e) => navigate(`/team/employees/${e.id}`, { replace: true })} onCancel={() => navigate("/team/employees")} />
     </section>
@@ -230,6 +230,7 @@ function AccessCard({ e, onChanged }: { e: Employee; onChanged: () => void }) {
   const [username, setUsername] = useState(() => e.full_name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "").slice(0, 40));
   const [template, setTemplate] = useState<string>("");
+  const [password, setPassword] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -240,7 +241,7 @@ function AccessCard({ e, onChanged }: { e: Employee; onChanged: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const { data } = await api.post<EmployeeAccessResult>(`/api/v1/employees/${e.id}/access`, { username: username.trim(), role_template: tpl });
+      const { data } = await api.post<EmployeeAccessResult>(`/api/v1/employees/${e.id}/access`, { username: username.trim(), role_template: tpl, ...(password ? { password } : {}) });
       setCreated(data);
     } catch (err) {
       setError(asError(err));
@@ -266,7 +267,7 @@ function AccessCard({ e, onChanged }: { e: Employee; onChanged: () => void }) {
       {created && (
         <div className="notice notice-ok" role="alert">
           <p><strong>Conta criada: {created.username}</strong> · modelo {label(TEMPLATE_LABELS, tpl)}</p>
-          <p>Senha temporária (aparece só agora): <code className="big">{created.temporary_password}</code></p>
+          <p>Senha do primeiro acesso (aparece só agora): <code className="big">{created.temporary_password}</code></p>
           <p className="small">{created.note}</p>
           <button className="btn btn-small" onClick={() => { setCreated(null); onChanged(); }}>Já entreguei a senha</button>
         </div>
@@ -296,6 +297,9 @@ function AccessCard({ e, onChanged }: { e: Employee; onChanged: () => void }) {
                   <option value="">Escolha…</option>
                   {TEMPLATES.map((t) => <option key={t} value={t}>{label(TEMPLATE_LABELS, t)}</option>)}
                 </select>
+              </Field>
+              <Field id="ac-senha" label="Senha do primeiro acesso" hint="Mínimo 12 caracteres. Vazio = o sistema gera." error={fieldError(error, "password")}>
+                <input id="ac-senha" value={password} onChange={(ev) => setPassword(ev.target.value)} maxLength={128} autoComplete="new-password" spellCheck={false} />
               </Field>
               <div className="actions span-2">
                 <button className="btn btn-primary" disabled={busy || !tpl || username.length < 3 || !can("permissions.edit_draft")} onClick={() => void grant()}>

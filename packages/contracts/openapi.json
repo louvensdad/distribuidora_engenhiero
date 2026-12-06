@@ -10183,6 +10183,12 @@
               "MOTORISTA",
               "CONTADOR"
             ]
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "description": "Senha do primeiro acesso (opcional; vazia = gerada). A pessoa troca ao entrar."
           }
         },
         "required": [
@@ -11268,6 +11274,48 @@
             }
           }
         }
+      },
+      "TeamLoginInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{2,39}$"
+          },
+          "role_template": {
+            "enum": [
+              "BALCAO",
+              "RECEBIMENTO",
+              "COORDENADOR_ENTREGAS",
+              "MOTORISTA",
+              "CONTADOR"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "description": "Senha do primeiro acesso (opcional; vazia = gerada)"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "full_name",
+          "username",
+          "role_template"
+        ]
       }
     }
   },
@@ -22202,6 +22250,59 @@
                 "$ref": "#/components/schemas/EmployeeAccessInput"
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/team/logins": {
+      "post": {
+        "summary": "Criar login numa tela só (ADR-044): cadastra o funcionário (cargo da função, admissão hoje) e cria a conta; mesma Idempotency-Key retoma a mesma conta",
+        "x-capability": "users.edit_draft + permissions.edit_draft",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamLoginInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeAccessResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       }

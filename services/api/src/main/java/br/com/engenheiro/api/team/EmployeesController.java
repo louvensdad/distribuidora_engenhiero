@@ -98,6 +98,13 @@ public class EmployeesController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(employees.grantAccess(actor, id, body));
     }
 
+    /** Criar login numa tela só (ADR-044): nome, usuário, função e senha do primeiro acesso. */
+    @PostMapping("/api/v1/team/logins")
+    public ResponseEntity<EmployeeService.AccessResult> createLogin(Actor actor,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody(required = false) EmployeeService.LoginCommand body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(employees.createLogin(actor, body, key));
+    }
+
     @PostMapping("/api/v1/employees/{id}/account-link")
     public ResponseEntity<EmployeeService.EmployeeView> link(Actor actor, @PathVariable UUID id,
             @RequestBody(required = false) EmployeeService.LinkCommand body) {

@@ -11,9 +11,11 @@ public interface IdentityProvisioner {
 
     /**
      * Cria (ou retoma, se uma tentativa anterior criou a mesma conta para o mesmo funcionário) a conta com senha
-     * temporária que o provedor obriga a trocar no primeiro acesso. A senha volta só nesta resposta; não é guardada.
+     * temporária que o provedor obriga a trocar no primeiro acesso. {@code password} é a senha do primeiro acesso
+     * escolhida por quem cria (null = gerada aqui); recusada pela política → {@link FirstAccessIdentityProvider.PasswordRejected}.
+     * A senha volta só nesta resposta; não é guardada.
      */
-    Provisioned createUser(String username, String displayName, String employeeRef);
+    Provisioned createUser(String username, String displayName, String employeeRef, String password);
 
     record Provisioned(String issuer, String subject, String temporaryPassword) {
     }

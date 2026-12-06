@@ -2,6 +2,7 @@ package br.com.engenheiro.api.team;
 
 import br.com.engenheiro.api.audit.AuditEntry;
 import br.com.engenheiro.api.audit.AuditService;
+import br.com.engenheiro.api.finance.Journal;
 import br.com.engenheiro.api.identityaccess.application.AccessAdministrationService;
 import br.com.engenheiro.api.identityaccess.application.AuthorizationService;
 import br.com.engenheiro.api.identityaccess.application.ScopeSql;
@@ -20,6 +21,7 @@ import br.com.engenheiro.api.shared.web.ApiProblem.FieldError;
 import br.com.engenheiro.api.shared.web.ErrorCode;
 import br.com.engenheiro.api.shared.web.SearchText;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -69,7 +71,13 @@ public class EmployeeService {
     public record TerminationCommand(String termination_date, String reason) {
     }
 
-    public record AccessCommand(String username, String role_template) {
+    /** {@code password}: senha do primeiro acesso escolhida por quem cria (vazia = gerada); a pessoa troca ao entrar. */
+    public record AccessCommand(String username, String role_template, String password) {
+    }
+
+    /** Criar login numa tela só (ADR-044): cadastra o funcionário e cria a conta de uma vez. */
+    public record LoginCommand(String full_name, String username, String role_template, String password, UUID branch_id,
+                               String phone) {
     }
 
     public record AccessResult(EmployeeView employee, String username, String temporary_password, String provider,
@@ -331,6 +339,11 @@ public class EmployeeService {
         authz.requireRecord(actor, "users", "edit_draft", "employee", "novo",
                 new RecordRef(actor.organizationId(), c.branchId(), null, actor.userId(), null));
         UUID id = Ids.newId();
+        insert(actor, c, id);
+        return view(actor, find(id).orElseThrow());
+    }
+
+    private void insert(Actor actor, Clean c, UUID id) {
         try {
             jdbc.sql("""
                             INSERT INTO employees (id, organization_id, branch_id, full_name, job_position_id, duties,
@@ -345,7 +358,115 @@ public class EmployeeService {
         }
         audit.record(new AuditEntry(actor.organizationId(), c.branchId(), actor.userId(), "USER", actor.clientId(),
                 "employees.create", "employee", id.toString(), "SUCCESS", null, Map.of("fields_set", fieldsSet(c)), "api"));
-        return view(actor, find(id).orElseThrow());
+    }
+
+    /**
+     * Criar login (ADR-044): nome, usuário, função e senha do primeiro acesso. O cargo vem da função (o padrão é criado
+     * se faltar), admissão hoje, unidade de quem cria. Tudo numa transação: se a conta não sai, o cadastro também não.
+     * A mesma chave de idempotência gera o mesmo funcionário, então repetir após falha de rede retoma a conta já criada
+     * no provedor em vez de esbarrar em "usuário em uso".
+     */
+    @Transactional
+    public AccessResult createLogin(Actor actor, LoginCommand cmd, String idempotencyKey) {
+        authz.require(actor, "users", "edit_draft");
+        authz.require(actor, "permissions", "edit_draft");
+        if (cmd == null) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corpo obrigatório.");
+        }
+        List<FieldError> errors = new ArrayList<>();
+        String name = Text.trim(cmd.full_name());
+        if (name == null) {
+            errors.add(new FieldError("full_name", "Informe o nome da pessoa"));
+        }
+        String username = username(cmd.username(), errors);
+        RoleTemplate template = template(cmd.role_template(), errors);
+        String password = password(cmd.password(), username, errors);
+        if (!errors.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
+        }
+        UUID id = idempotencyKey == null || idempotencyKey.isBlank() ? Ids.newId()
+                : UUID.nameUUIDFromBytes((actor.organizationId() + ":login:" + idempotencyKey.strip()).getBytes(StandardCharsets.UTF_8));
+        Row existing = find(id).orElse(null);
+        if (existing != null && existing.membershipId() != null) {
+            throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este login já foi criado.");
+        }
+        if (existing == null) {
+            String today = LocalDate.now(Journal.COMMERCIAL).toString();
+            Clean c = validate(actor, new Command(name, cmd.branch_id(), positionFor(actor, template), null, today, "ACTIVE",
+                    null, cmd.phone(), null, null, null, null, null), null);
+            authz.requireRecord(actor, "users", "edit_draft", "employee", "novo",
+                    new RecordRef(actor.organizationId(), c.branchId(), null, actor.userId(), null));
+            insert(actor, c, id);
+        }
+        return grantAccess(actor, id, new AccessCommand(username, template.name(), password));
+    }
+
+    /** Cargo da função: o ativo que sugere este modelo; senão o cargo padrão (reativado ou criado). */
+    private UUID positionFor(Actor actor, RoleTemplate template) {
+        Optional<UUID> active = jdbc.sql("""
+                        SELECT id FROM job_positions WHERE organization_id = :o AND status = 'ACTIVE' AND suggested_template = :t
+                        ORDER BY created_at LIMIT 1
+                        """).param("o", actor.organizationId()).param("t", template.name()).query(UUID.class).optional();
+        if (active.isPresent()) {
+            return active.get();
+        }
+        String name = DEFAULT_POSITION.get(template);
+        Optional<UUID> same = jdbc.sql("SELECT id FROM job_positions WHERE organization_id = :o AND lower(name) = lower(:n)")
+                .param("o", actor.organizationId()).param("n", name).query(UUID.class).optional();
+        if (same.isPresent()) {
+            jdbc.sql("UPDATE job_positions SET status = 'ACTIVE', version = version + 1, updated_at = now(), updated_by = :by WHERE id = :id")
+                    .param("by", actor.userId()).param("id", same.get()).update();
+            return same.get();
+        }
+        UUID id = Ids.newId();
+        jdbc.sql("""
+                        INSERT INTO job_positions (id, organization_id, name, sector, suggested_template, created_by)
+                        VALUES (:id, :o, :n, :s, :t, :by)
+                        """).param("id", id).param("o", actor.organizationId()).param("n", name).param("s", template.sector().name())
+                .param("t", template.name()).param("by", actor.userId()).update();
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER", actor.clientId(),
+                "job_positions.create", "job_position", id.toString(), "SUCCESS", null,
+                Map.of("name", name, "sector", template.sector().name()), "api"));
+        return id;
+    }
+
+    private static final Map<RoleTemplate, String> DEFAULT_POSITION = Map.of(RoleTemplate.BALCAO, "Balconista",
+            RoleTemplate.RECEBIMENTO, "Conferente de recebimento", RoleTemplate.COORDENADOR_ENTREGAS, "Coordenador de entregas",
+            RoleTemplate.MOTORISTA, "Motorista", RoleTemplate.CONTADOR, "Contador");
+
+    private static String username(String raw, List<FieldError> errors) {
+        String username = raw == null ? null : raw.strip().toLowerCase();
+        if (username == null || !username.matches("[a-z0-9][a-z0-9._-]{2,39}")) {
+            errors.add(new FieldError("username", "3 a 40 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado"));
+        }
+        return username;
+    }
+
+    private static RoleTemplate template(String raw, List<FieldError> errors) {
+        RoleTemplate template;
+        try {
+            template = raw == null || raw.isBlank() ? null : RoleTemplate.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            template = null;
+        }
+        if (template == null || template.admin() || !DEFAULT_POSITION.containsKey(template)) {
+            errors.add(new FieldError("role_template", "Escolha a função (administrador não é concedido por aqui)"));
+            return null;
+        }
+        return template;
+    }
+
+    /** Vazia = gerada. Mesma política do provedor: 12+ caracteres e diferente do usuário. */
+    private static String password(String raw, String username, List<FieldError> errors) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        if (raw.length() < 12 || raw.length() > 128) {
+            errors.add(new FieldError("password", "A senha do primeiro acesso precisa ter de 12 a 128 caracteres"));
+        } else if (raw.equalsIgnoreCase(username)) {
+            errors.add(new FieldError("password", "A senha não pode ser igual ao usuário"));
+        }
+        return raw;
     }
 
     private static List<String> fieldsSet(Clean c) {
@@ -480,19 +601,9 @@ public class EmployeeService {
             throw new ApiException(ErrorCode.INVALID_TRANSITION, "Este funcionário já tem conta de acesso.");
         }
         List<FieldError> errors = new ArrayList<>();
-        String username = cmd == null || cmd.username() == null ? null : cmd.username().strip().toLowerCase();
-        if (username == null || !username.matches("[a-z0-9][a-z0-9._-]{2,39}")) {
-            errors.add(new FieldError("username", "3 a 40 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado"));
-        }
-        RoleTemplate template = null;
-        try {
-            template = cmd == null || cmd.role_template() == null ? null : RoleTemplate.valueOf(cmd.role_template());
-        } catch (IllegalArgumentException e) {
-            template = null;
-        }
-        if (template == null || template.admin()) {
-            errors.add(new FieldError("role_template", "Escolha um modelo de acesso (administrador não é concedido por aqui)"));
-        }
+        String username = username(cmd == null ? null : cmd.username(), errors);
+        RoleTemplate template = template(cmd == null ? null : cmd.role_template(), errors);
+        String password = password(cmd == null ? null : cmd.password(), username, errors);
         if (!errors.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
         }
@@ -509,7 +620,10 @@ public class EmployeeService {
         }
         IdentityProvisioner.Provisioned p;
         try {
-            p = prov.createUser(username, cur.fullName(), id.toString());
+            p = prov.createUser(username, cur.fullName(), id.toString(), password);
+        } catch (FirstAccessIdentityProvider.PasswordRejected e) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Senha recusada.",
+                    List.of(new FieldError("password", "Senha recusada: use ao menos 12 caracteres e não repita o usuário")));
         } catch (IdentityProvisioner.UsernameTaken e) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Nome de usuário já em uso.",
                     List.of(new FieldError("username", "Já existe uma conta com esse nome de usuário")));
@@ -548,7 +662,8 @@ public class EmployeeService {
                 "employees.access_granted", "employee", id.toString(), "SUCCESS", null,
                 Map.of("username", username, "template", template.name(), "provider", prov.name()), "api"));
         return new AccessResult(view(actor, find(id).orElseThrow()), username, p.temporaryPassword(), prov.name(),
-                "Senha temporária mostrada só agora: entregue pessoalmente. No primeiro acesso o provedor obriga a trocar.");
+                (password == null ? "Senha temporária mostrada só agora: entregue pessoalmente." : "Entregue a senha pessoalmente.")
+                        + " No primeiro acesso a pessoa entra com o usuário e esta senha e cria a dela.");
     }
 
     /** Liga o cadastro a uma conta que já existe na empresa (ex.: criada antes deste cadastro). */

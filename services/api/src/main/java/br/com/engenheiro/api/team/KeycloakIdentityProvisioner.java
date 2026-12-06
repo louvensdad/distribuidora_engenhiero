@@ -73,9 +73,9 @@ public class KeycloakIdentityProvisioner implements IdentityProvisioner, FirstAc
     }
 
     @Override
-    public Provisioned createUser(String username, String displayName, String employeeRef) {
+    public Provisioned createUser(String username, String displayName, String employeeRef, String chosen) {
         String tok = token();
-        String password = temporaryPassword();
+        String password = chosen != null ? chosen : temporaryPassword();
         String[] parts = idpName(displayName, username).split(" ", 2);
         Map<String, Object> body = Map.of("username", username, "firstName", parts[0],
                 "lastName", parts.length > 1 ? parts[1] : parts[0], "enabled", true,
@@ -109,6 +109,9 @@ public class KeycloakIdentityProvisioner implements IdentityProvisioner, FirstAc
                 }
             }
             throw new UsernameTaken();
+        }
+        if (r.statusCode() == 400 && r.body() != null && r.body().contains("invalidPassword")) {
+            throw new PasswordRejected();
         }
         throw new Unavailable("provedor respondeu " + r.statusCode() + reason(r.body()));
     }

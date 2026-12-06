@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:engenheiro_core/engenheiro_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -28,7 +29,7 @@ void main() {
     expect(find.text('Buscar, filtrar e conferir'), findsOneWidget);
     expect(find.text('Ana Balcão'), findsOneWidget);
     expect(find.text('BLOQUEADA'), findsOneWidget);
-    expect(find.text('Adicionar funcionário'), findsNothing); // sem users.edit_draft
+    expect(find.text('Criar login'), findsNothing); // sem permissions.edit_draft
     await tester.tap(find.text('Bloqueadas'));
     await tester.pumpAndSettle();
     expect(find.text('Ana Balcão'), findsNothing);
@@ -40,6 +41,45 @@ void main() {
     expect(find.text('Bruno Motorista'), findsNothing);
     expect(find.text('1 de 2 pessoa(s). O servidor nega tudo que não estiver concedido; a mudança vale na próxima ação da pessoa.'),
         findsOneWidget);
+  });
+
+  test('usuário sugerido pelo nome', () {
+    expect(suggestUsername('João da Silva Araújo'), 'joao.araujo');
+    expect(suggestUsername('Zé'), 'ze');
+  });
+
+  testWidgets('criar login: nome, função e senha numa tela; usuário sugerido; mostra usuário, senha e aplicativo', (tester) async {
+    Map<String, dynamic>? sent;
+    String? key;
+    await loginOwner(tester, (_) => const PeopleAccessScreen(), const ['users.view', 'users.edit_draft', 'permissions.edit_draft'],
+        (http.Request r) async {
+      if (r.url.path == '/api/v1/users') return j(200, {'items': [], 'next_cursor': null});
+      if (r.url.path == '/api/v1/team/logins' && r.method == 'POST') {
+        sent = jsonDecode(r.body) as Map<String, dynamic>;
+        key = r.headers['Idempotency-Key'];
+        return j(200, {'username': 'joao.silva', 'temporary_password': 'PrimeiroAcesso2026', 'provider': 'keycloak', 'note': '',
+          'employee': {'id': 'e1', 'full_name': 'João Silva', 'account': {'role_template': 'BALCAO'}}});
+      }
+      return j(404, {});
+    });
+    await tester.tap(find.text('Criar login'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nome *'), 'João Silva');
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Balconista · App Engenheiro Retirada').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Senha do primeiro acesso (opcional)'), 'PrimeiroAcesso2026');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Criar login'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Criar login'));
+    await tester.pumpAndSettle();
+    expect(sent, containsPair('username', 'joao.silva'));
+    expect(sent, containsPair('role_template', 'BALCAO'));
+    expect(sent, containsPair('password', 'PrimeiroAcesso2026'));
+    expect(key, isNotNull);
+    expect(find.text('Login criado'), findsOneWidget);
+    expect(find.text('Senha do primeiro acesso: PrimeiroAcesso2026'), findsOneWidget);
+    expect(find.text('Aplicativo: App Engenheiro Retirada'), findsOneWidget);
   });
 
   testWidgets('mapa de acessos: pessoa, aplicativos e prévia do acesso (permitido, bloqueado, campos sensíveis)', (tester) async {

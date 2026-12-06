@@ -39,6 +39,7 @@ import { PayrollPage } from "../features/finance/PayrollPage";
 import { DocumentsCenterPage } from "../features/finance/DocumentsCenterPage";
 import { EmployeesPage } from "../features/team/EmployeesPage";
 import { EmployeesRegistryPage } from "../features/team/EmployeesRegistryPage";
+import { CreateLoginPage } from "../features/team/CreateLoginPage";
 import { EmployeeDetailPage, NewEmployeePage } from "../features/team/EmployeeDetailPage";
 import { PositionsPage } from "../features/team/PositionsPage";
 import { OrdersPage } from "../features/sales/OrdersPage";
@@ -139,6 +140,7 @@ function ReadyApp({ can }: { can: (c: string) => boolean }) {
         <Route path="/operation/receipts/new" element={<Guard anyOf={["inventory.receipts.create"]}><ReceiptFormPage /></Guard>} />
         <Route path="/operation/fleet/:id" element={<Guard anyOf={["vehicles.view"]}><VehicleDetailPage /></Guard>} />
         <Route path="/operation/trips/:id" element={<Guard anyOf={["trips.view"]}><TripDetailPage /></Guard>} />
+        <Route path="/team/logins/new" element={<Guard anyOf={["permissions.edit_draft"]}><CreateLoginPage /></Guard>} />
         <Route path="/team/employees/new" element={<Guard anyOf={["users.edit_draft"]}><NewEmployeePage /></Guard>} />
         <Route path="/team/employees/:id" element={<Guard anyOf={["users.view"]}><EmployeeDetailPage /></Guard>} />
         <Route path="/operation/receipts/:id" element={<Guard anyOf={["inventory.receipts.view"]}><ReceiptDetailPage /></Guard>} />

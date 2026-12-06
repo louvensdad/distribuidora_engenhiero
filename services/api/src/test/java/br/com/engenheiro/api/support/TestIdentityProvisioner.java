@@ -30,7 +30,7 @@ public class TestIdentityProvisioner implements IdentityProvisioner {
     }
 
     @Override
-    public Provisioned createUser(String username, String displayName, String employeeRef) {
+    public Provisioned createUser(String username, String displayName, String employeeRef, String password) {
         if (down) {
             throw new Unavailable("fora do ar");
         }
@@ -40,6 +40,6 @@ public class TestIdentityProvisioner implements IdentityProvisioner {
         }
         String subject = existing != null ? existing[0] : UUID.randomUUID().toString();
         ACCOUNTS.put(username, new String[] {subject, employeeRef});
-        return new Provisioned(TestJwt.ISSUER, subject, "Temp" + UUID.randomUUID().toString().substring(0, 8));
+        return new Provisioned(TestJwt.ISSUER, subject, password != null ? password : "Temp" + UUID.randomUUID().toString().substring(0, 8));
     }
 }

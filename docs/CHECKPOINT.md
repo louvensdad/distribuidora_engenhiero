@@ -1,5 +1,13 @@
 # Checkpoint
 
+## Criar login numa tela só (06/12/2026, ADR-044)
+
+"Criar login" (site em Equipe › Pessoas e App Patrão em Equipe) pede só nome, usuário (sugerido pelo nome), função
+e senha do primeiro acesso (opcional; vazia = gerada) — o sistema cadastra o funcionário (admissão hoje, cargo da
+função criado se faltar) e cria a conta numa transação, sem duplicar ao repetir. Mostra usuário, senha e o
+aplicativo a instalar. A ficha também aceita a senha do primeiro acesso.
+Testes: mvnw 245 OK; vitest 115 OK; mobile-core 101 OK. Ainda não implantado.
+
 ## Assistente mais inteligente (06/12/2026, ADR-043)
 
 O assistente interno (quem responde sem chave de IA) passou a entender: quem está devendo (geral ou por cliente),

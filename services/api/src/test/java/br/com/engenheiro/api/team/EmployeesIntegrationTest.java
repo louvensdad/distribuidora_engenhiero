@@ -216,6 +216,65 @@ class EmployeesIntegrationTest {
                 .isEqualTo(422);
     }
 
+    // ---------- Criar login numa tela só (ADR-044) ----------
+    @Test
+    void criarLoginNumaTelaSoComSenhaDoPrimeiroAcesso() {
+        String user = "joao." + UUID.randomUUID().toString().substring(0, 6);
+        String key = "web-" + UUID.randomUUID();
+        Map<String, Object> body = new HashMap<>(Map.of("full_name", "João da Retirada", "username", user,
+                "role_template", "BALCAO", "password", "PrimeiroAcesso2026"));
+        Map<String, String> idem = Map.of("Idempotency-Key", key);
+
+        // Sem credencial do provedor: recusa e não deixa cadastro pela metade.
+        Api.Res off = api.postWith("/api/v1/team/logins", patrao.token(), body, idem);
+        assertThat(off.status()).as(off.body()).isEqualTo(503);
+        TestIdentityProvisioner.enabled = true;
+        TestIdentityProvisioner.down = true;
+        assertThat(api.postWith("/api/v1/team/logins", patrao.token(), body, idem).status()).isEqualTo(503);
+        TestIdentityProvisioner.down = false;
+        assertThat(jdbc.sql("SELECT count(*) FROM employees WHERE organization_id = :o AND full_name = 'João da Retirada'")
+                .param("o", org.id()).query(Long.class).single()).isZero();
+
+        // Todos os erros de uma vez.
+        Api.Res bad = api.postWith("/api/v1/team/logins", patrao.token(), Map.of("full_name", " ", "username", "J",
+                "role_template", "ADMIN", "password", "curta"), Map.of());
+        assertThat(bad.status()).isEqualTo(422);
+        assertThat(bad.body()).contains("full_name", "username", "role_template", "password");
+        Api.Res same = api.postWith("/api/v1/team/logins", patrao.token(), Map.of("full_name", "X Fictício",
+                "username", "senha.igual.usuario", "role_template", "BALCAO", "password", "senha.igual.usuario"), Map.of());
+        assertThat(same.status()).isEqualTo(422);
+        // Balconista não cria login.
+        assertThat(api.postWith("/api/v1/team/logins", balcao.token(), body, Map.of()).status()).isIn(403, 404);
+
+        Api.Res r = api.postWith("/api/v1/team/logins", patrao.token(), body, idem);
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        assertThat(r.header("Cache-Control")).contains("no-store");
+        assertThat(r.json().path("username").asString()).isEqualTo(user);
+        assertThat(r.json().path("temporary_password").asString()).isEqualTo("PrimeiroAcesso2026");
+        JsonNode emp = r.json().path("employee");
+        assertThat(emp.path("job_position").asString()).isEqualTo("Balconista");
+        assertThat(emp.path("status").asString()).isEqualTo("ACTIVE");
+        assertThat(emp.path("admission_date").asString()).isNotBlank();
+        assertThat(emp.path("account").path("role_template").asString()).isEqualTo("BALCAO");
+        String subject = TestIdentityProvisioner.ACCOUNTS.get(user)[0];
+        assertThat(api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.RETIRADA)).status()).isEqualTo(200);
+        // Mesma chave de novo: não duplica.
+        assertThat(api.postWith("/api/v1/team/logins", patrao.token(), body, idem).status()).isEqualTo(409);
+        // Senha nunca vai para a trilha.
+        String trail = String.join("\n", jdbc.sql("SELECT coalesce(CAST(changes AS text), '') FROM audit_events WHERE organization_id = :o")
+                .param("o", org.id()).query(String.class).list());
+        assertThat(trail).doesNotContain("PrimeiroAcesso2026");
+
+        // Sem senha: gerada; a segunda pessoa da mesma função reaproveita o cargo.
+        String user2 = "ana." + UUID.randomUUID().toString().substring(0, 6);
+        Api.Res g = api.postWith("/api/v1/team/logins", patrao.token(), Map.of("full_name", "Ana do Balcão", "username", user2,
+                "role_template", "BALCAO"), Map.of("Idempotency-Key", "web-" + UUID.randomUUID()));
+        assertThat(g.status()).as(g.body()).isEqualTo(200);
+        assertThat(g.json().path("temporary_password").asString()).isNotBlank();
+        assertThat(jdbc.sql("SELECT count(*) FROM job_positions WHERE organization_id = :o AND name = 'Balconista'")
+                .param("o", org.id()).query(Long.class).single()).isEqualTo(1L);
+    }
+
     // ---------- Ligar conta que já existe ----------
     @Test
     void ligarContaExistenteSemDuplicar() {

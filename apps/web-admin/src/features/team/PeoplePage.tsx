@@ -29,13 +29,13 @@ export function PeoplePage() {
         </div>
         {me?.admin && (
           <div className="actions">
-            <Link className="btn" to="/team/employees/new" title="Para quem não tem e-mail: cadastre o funcionário e use “Dar acesso aos apps” na ficha">Criar login com usuário e senha</Link>
-            <Link className="btn btn-primary" to="/team/invites/new">Convidar pessoa</Link>
+            <Link className="btn btn-primary" to="/team/logins/new">Criar login</Link>
+            <Link className="btn" to="/team/invites/new">Convidar pessoa</Link>
           </div>
         )}
       </header>
       {me?.admin && (
-        <p className="muted small">Duas formas de dar acesso aos aplicativos: <strong>Convidar pessoa</strong> gera um link para a própria pessoa criar a senha (precisa de e-mail); <strong>Criar login com usuário e senha</strong> cadastra o funcionário e cria a conta na hora, com senha temporária que você entrega pessoalmente.</p>
+        <p className="muted small"><strong>Criar login</strong>: nome, usuário, função e senha do primeiro acesso — a conta sai na hora e você entrega a senha pessoalmente. <strong>Convidar pessoa</strong>: gera um link para a própria pessoa criar a senha (precisa de e-mail).</p>
       )}
       {me?.admin && <InvitesPanel />}
       {people.length === 0 ? (

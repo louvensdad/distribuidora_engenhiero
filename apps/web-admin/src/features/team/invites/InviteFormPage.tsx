@@ -71,7 +71,7 @@ function InviteForm({ existing }: { existing: TeamInviteDetail | null }) {
       <header className="page-head"><div>
         <h1 id="titulo-convite">{existing ? "Editar cadastro" : "Convidar pessoa"}</h1>
         <p className="muted">Só o nome é obrigatório. Sem perfil, fica como “Cadastro incompleto”, sem nenhum acesso e sem convite.</p>
-        <p className="muted small">A pessoa conclui o convite com o próprio e-mail. Funcionário sem e-mail? <Link to="/team/employees/new">Cadastre o funcionário</Link> e use “Dar acesso aos apps”: usuário e senha temporária na hora.</p>
+        <p className="muted small">A pessoa conclui o convite com o próprio e-mail. Funcionário sem e-mail? Use <Link to="/team/logins/new">Criar login</Link>: usuário e senha do primeiro acesso na hora.</p>
       </div></header>
       <form className="card form-grid" onSubmit={(e) => { e.preventDefault(); void save(!existing && !!profile); }}>
         <label className="field"><span>Nome *</span><input required maxLength={160} autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
