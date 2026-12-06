@@ -6,6 +6,9 @@ Apps pedem `offline_access` (vale até sair/bloqueio/encerrar sessões ou 90 dia
 mais a entrada. Site: sessão de 30 dias sem uso com cookie persistente e `offline_access`. Minha conta lista e encerra
 também as sessões offline. Verificado local (renovação sem sessão online; encerrar um/todos → `invalid_grant` e 401).
 Testes: mvnw 239, vitest 112, mobile-core 99, mobile-auth 10, apps 19.
+Implantado em 06/12/2026: homologação (fumaça e convites PASS) e produção 6954d98 (backup antes; IdP aceita
+offline_access nos 5 clients). APKs de produção build 99 publicados em /aplicativos (cada pessoa entra uma última vez
+depois de atualizar). Validação no aparelho físico: com o responsável.
 
 ## Primeiro uso real: pedidos e logins de funcionários (06/12/2026, ADR-041)
 
