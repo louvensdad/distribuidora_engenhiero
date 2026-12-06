@@ -1,5 +1,6 @@
 package br.com.engenheiro.api.identityaccess.idp;
 
+import br.com.engenheiro.api.identityaccess.domain.AppClients;
 import br.com.engenheiro.api.shared.security.OidcProperties;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -10,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Keycloak via Admin REST com o mesmo client de serviço do provisionamento (ADR-027; papéis manage-users,
- * view-users, query-users e view-identity-providers). Segredo só no ambiente; nada daqui vai para o cliente.
+ * view-users, query-users, view-identity-providers e view-clients). Segredo só no ambiente; nada daqui vai para o
+ * cliente. Sessões = online + offline dos clients da empresa (ADR-042: a entrada fica salva no aparelho).
  */
 @Component
 public class KeycloakLoginAccounts implements LoginAccounts {
@@ -27,6 +30,7 @@ public class KeycloakLoginAccounts implements LoginAccounts {
     private final String realmBase;
     private final String clientId;
     private final String clientSecret;
+    private final Map<String, String> clientUuids = new java.util.concurrent.ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -86,23 +90,62 @@ public class KeycloakLoginAccounts implements LoginAccounts {
 
     @Override
     public List<IdpSession> sessions(String subject) {
-        HttpResponse<String> r = ok(admin("GET", "/users/" + enc(subject) + "/sessions", null));
-        List<IdpSession> out = new ArrayList<>();
+        Map<String, IdpSession> out = new LinkedHashMap<>();
+        collect(out, ok(admin("GET", "/users/" + enc(subject) + "/sessions", null)));
+        // Aparelhos conectados por offline_access: a sessão online some após 30 min, a offline continua.
+        for (String uuid : clientUuids()) {
+            HttpResponse<String> r = admin("GET", "/users/" + enc(subject) + "/offline-sessions/" + enc(uuid), null);
+            if (r.statusCode() != 404) {
+                collect(out, ok(r));
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    private static void collect(Map<String, IdpSession> out, HttpResponse<String> r) {
         for (JsonNode n : JSON.readTree(r.body())) {
             List<String> clients = new ArrayList<>();
             n.path("clients").properties().forEach(e -> clients.add(e.getValue().asString()));
-            out.add(new IdpSession(n.path("id").asString(), n.path("ipAddress").asString(""),
+            IdpSession s = new IdpSession(n.path("id").asString(), n.path("ipAddress").asString(""),
                     Instant.ofEpochMilli(n.path("start").asLong()), Instant.ofEpochMilli(n.path("lastAccess").asLong()),
-                    clients));
+                    clients);
+            out.merge(s.id(), s, (a, b) -> {
+                List<String> all = new ArrayList<>(a.clients());
+                b.clients().stream().filter(c -> !all.contains(c)).forEach(all::add);
+                return new IdpSession(a.id(), a.ipAddress().isBlank() ? b.ipAddress() : a.ipAddress(), a.started(),
+                        a.lastAccess().isAfter(b.lastAccess()) ? a.lastAccess() : b.lastAccess(), all);
+            });
         }
-        return out;
+    }
+
+    /** Ids internos dos clients da empresa (o endpoint de sessões offline pede o id, não o clientId). */
+    private List<String> clientUuids() {
+        List<String> ids = new ArrayList<>();
+        for (String c : List.of(AppClients.WEB, AppClients.GESTAO, AppClients.RETIRADA, AppClients.ENTREGAS,
+                AppClients.CONTABIL)) {
+            String cached = clientUuids.get(c);
+            if (cached == null) {
+                HttpResponse<String> r = ok(admin("GET", "/clients?clientId=" + enc(c), null));
+                JsonNode arr = JSON.readTree(r.body());
+                if (arr.isEmpty()) {
+                    continue;
+                }
+                cached = arr.get(0).path("id").asString();
+                clientUuids.put(c, cached);
+            }
+            ids.add(cached);
+        }
+        return ids;
     }
 
     @Override
     public void endSession(String sessionId) {
-        HttpResponse<String> r = admin("DELETE", "/sessions/" + enc(sessionId), null);
-        if (r.statusCode() != 404) {
-            ok(r);
+        // A mesma sessão pode ter a parte online e a offline (aparelho que ficou conectado): encerra as duas.
+        for (String q : List.of("", "?isOffline=true")) {
+            HttpResponse<String> r = admin("DELETE", "/sessions/" + enc(sessionId) + q, null);
+            if (r.statusCode() != 404) {
+                ok(r);
+            }
         }
     }
 

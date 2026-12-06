@@ -4,7 +4,8 @@ class AuthConfig {
     required this.issuer,
     required this.clientId,
     required this.redirectScheme,
-    this.scopes = const ['openid', 'profile'],
+    // offline_access: a entrada vale no aparelho até sair, ser bloqueado ou ficar 90 dias sem abrir o app (ADR-042).
+    this.scopes = const ['openid', 'profile', 'offline_access'],
     this.allowInsecureConnections = false,
   });
 

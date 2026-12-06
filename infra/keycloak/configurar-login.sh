@@ -133,10 +133,26 @@ $K update realms/engenheiro -s registrationAllowed=false -s eventsEnabled=true -
    -s 'enabledEventTypes=["LOGIN","LOGIN_ERROR","LOGOUT","IDENTITY_PROVIDER_LOGIN","IDENTITY_PROVIDER_LOGIN_ERROR","IDENTITY_PROVIDER_FIRST_LOGIN","IDENTITY_PROVIDER_FIRST_LOGIN_ERROR","IDENTITY_PROVIDER_LINK_ACCOUNT","IDENTITY_PROVIDER_LINK_ACCOUNT_ERROR","FEDERATED_IDENTITY_LINK","FEDERATED_IDENTITY_LINK_ERROR","REMOVE_FEDERATED_IDENTITY","CODE_TO_TOKEN_ERROR","REFRESH_TOKEN_ERROR"]'
 echo "eventos de login e vínculo ligados no IdP (90 dias)"
 
+# Entrada que dura no aparelho (ADR-042): os 4 apps e o site pedem offline_access. A sessão offline vale até a pessoa sair,
+# ser bloqueada, ter as sessões encerradas ou ficar 90 dias sem abrir o app — sem prazo máximo. A API continua
+# recusando token de sessão encerrada/bloqueada (login_sessions), então revogar segue valendo na hora.
+OA=$($K get client-scopes $R --fields id,name --format csv --noquotes | grep ',offline_access$' | cut -d, -f1)
+for c in engenheiro-web engenheiro-gestao engenheiro-retirada engenheiro-entregas engenheiro-contabil; do
+  CID=$($K get clients $R -q clientId=$c --fields id --format csv --noquotes)
+  [ -n "$CID" ] && [ -n "$OA" ] && $K update "clients/$CID/optional-client-scopes/$OA" $R >/dev/null 2>&1 || true
+done
+$K update realms/engenheiro -s offlineSessionIdleTimeout=7776000 -s offlineSessionMaxLifespanEnabled=false
+$K add-roles $R --rname default-roles-engenheiro --rolename offline_access >/dev/null 2>&1 || true
+for u in $($K get users $R -l 100000 --fields username --format csv --noquotes); do
+  case "$u" in service-account-*) continue ;; esac
+  $K add-roles $R --uusername "$u" --rolename offline_access >/dev/null 2>&1 || true
+done
+echo "apps e site: entrada salva no aparelho (offline_access; expira só após 90 dias sem uso)"
+
 if $K get clients $R -q clientId=engenheiro-provisioner --fields id --format csv --noquotes | grep -q .; then
   $K add-roles $R --uusername service-account-engenheiro-provisioner --cclientid realm-management \
-     --rolename view-identity-providers >/dev/null
-  echo "client de serviço: papel view-identity-providers"
+     --rolename view-identity-providers --rolename view-clients >/dev/null
+  echo "client de serviço: papéis view-identity-providers e view-clients (aparelhos conectados em Minha conta)"
 fi
 
 # IdP Google já existente (ADR-035): perde o vínculo automático pelo e-mail mesmo sem o arquivo de credenciais.

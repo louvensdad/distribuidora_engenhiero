@@ -61,7 +61,7 @@ class _EngenheiroAppState extends State<EngenheiroApp> {
               SessionSigningIn() => const EntryScreen(busy: true),
               SessionNoAccess(:final requestId) => NoAccessScreen(requestId: requestId),
               SessionFailed(:final error) => Scaffold(
-                  body: ErrorStateView(message: error.message, requestId: error.requestId, offline: error.isNetwork, onRetry: session.reload)),
+                  body: ErrorStateView(message: error.message, requestId: error.requestId, offline: error.isNetwork, onRetry: session.retry)),
               SessionReady() => const AppShell(),
             };
           },

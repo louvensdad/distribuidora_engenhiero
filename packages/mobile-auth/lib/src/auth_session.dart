@@ -18,7 +18,8 @@ class AuthSession {
 
   bool get isSignedIn => _tokens != null;
 
-  /// Retoma sessão salva (renova com o refresh token). Falha → sessão limpa, sem dado sensível em cache.
+  /// Retoma sessão salva (renova com o refresh token). Recusa do provedor → sessão limpa, sem dado sensível em
+  /// cache; sem conexão → [AuthUnavailable] e a entrada salva fica para a próxima tentativa.
   Future<bool> restore() async {
     final refresh = await store.read(_refreshKey);
     if (refresh == null) return false;
@@ -60,6 +61,9 @@ class AuthSession {
     } on RefreshRejected {
       await _clear();
       return null;
+    } on AuthUnavailable {
+      // Sem conexão: segue com o token atual; a chamada falha como "sem conexão" e a sessão continua salva.
+      return _tokens?.accessToken;
     }
   }
 

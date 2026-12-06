@@ -30,7 +30,8 @@ public class WebLoginConfig {
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
-                .scope("openid", "profile")
+                // offline_access (ADR-042): a renovação no servidor não cai com os 30 min de inatividade do IdP.
+                .scope("openid", "profile", "offline_access")
                 .authorizationUri(web.authorizationUri())
                 .tokenUri(web.tokenUri())
                 .jwkSetUri(oidc.jwkSetUri())

@@ -78,9 +78,20 @@ class SessionController extends ChangeNotifier {
       } else {
         _set(const SessionSignedOut());
       }
+    } on AuthUnavailable {
+      // Entrada salva, mas sem conexão agora: não pede senha de novo; "Tentar novamente" retoma.
+      _set(SessionFailed(ApiException(status: 0, code: 'NETWORK_ERROR',
+          detail: 'Sem conexão com o servidor. Sua entrada continua salva neste aparelho.')));
     } catch (_) {
       _set(const SessionSignedOut());
     }
+  }
+
+  /// "Tentar novamente" da tela de falha: recarrega o acesso, ou retoma a entrada salva se ainda não retomou.
+  Future<void> retry() async {
+    if (auth.isSignedIn) return _loadMe();
+    _set(const SessionStarting());
+    return start();
   }
 
   /// [google]: entra pelo Google (navegador do sistema, via IdP da empresa). Só funciona se a conta Google já

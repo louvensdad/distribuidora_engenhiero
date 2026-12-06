@@ -16,8 +16,9 @@ spring:
     virtual:
       enabled: true
   # F16: sessão do site no banco; tabelas criadas pelo Flyway (V15), nunca pelo Spring.
+  # ADR-042: o aparelho fica conectado — vence só após 30 dias sem uso (sair, bloqueio e "encerrar sessões" valem na hora).
   session:
-    timeout: 30m
+    timeout: ${ENGENHEIRO_WEB_SESSION_TIMEOUT:30d}
     jdbc:
       initialize-schema: never
       cleanup-cron: "0 * * * * *"
@@ -32,9 +33,11 @@ server:
     max-swallow-size: 12MB  # lê o excesso até este teto para responder 422 em vez de cortar a conexão
   servlet:
     session:
-      timeout: 30m
+      timeout: ${ENGENHEIRO_WEB_SESSION_TIMEOUT:30d}
       cookie:
         name: ENGENHEIRO_SESSION
+        # Cookie persistente: fechar o navegador não desconecta (o token continua só no servidor).
+        max-age: ${ENGENHEIRO_WEB_SESSION_TIMEOUT:30d}
         http-only: true
         secure: ${ENGENHEIRO_COOKIE_SECURE:true}
         same-site: lax

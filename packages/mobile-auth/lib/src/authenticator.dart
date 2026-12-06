@@ -18,6 +18,9 @@ class LoginCancelled implements Exception {}
 /// Provedor recusou o refresh (conta bloqueada, sessão revogada no IdP...).
 class RefreshRejected implements Exception {}
 
+/// Não deu para falar com o provedor (sem internet, servidor fora): a entrada salva continua valendo.
+class AuthUnavailable implements Exception {}
+
 /// O IdP recusou a ação (ex.: conta Google já vinculada a outro usuário). A sessão continua válida.
 class LinkFailed implements Exception {}
 
@@ -33,6 +36,9 @@ abstract interface class Authenticator {
   Future<TokenSet> refresh(String refreshToken);
   Future<void> endSession(String? idToken);
 }
+
+/// Resposta OAuth do provedor ao refresh (AppAuth: tipo 2 = erro do endpoint de token), e não falha de transporte.
+bool refreshRejectedByProvider(String? type, String? error) => type == '2' || (error != null && error.isNotEmpty);
 
 /// Implementação AppAuth: Custom Tabs no Android, ASWebAuthenticationSession no iOS. PKCE S256 automático.
 class AppAuthAuthenticator implements Authenticator {
@@ -98,8 +104,14 @@ class AppAuthAuthenticator implements Authenticator {
         allowInsecureConnections: config.allowInsecureConnections,
       ));
       return _toSet(r.accessToken, r.accessTokenExpirationDateTime, r.refreshToken ?? refreshToken, r.idToken);
+    } on FlutterAppAuthPlatformException catch (e) {
+      // Só a resposta do provedor (invalid_grant: sessão encerrada, conta bloqueada) apaga a entrada salva.
+      // Falha de rede não: sem internet o app não pode "esquecer" a pessoa e pedir senha de novo.
+      throw refreshRejectedByProvider(e.platformErrorDetails.type, e.platformErrorDetails.error)
+          ? RefreshRejected()
+          : AuthUnavailable();
     } on PlatformException {
-      throw RefreshRejected();
+      throw AuthUnavailable();
     }
   }
 

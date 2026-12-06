@@ -46,3 +46,5 @@ ou de provedores; mudanças exigem novo ADR com o modelo `docs/especificacao/tem
 | ADR-038 | Produção no VPS da Hostinger com borda Caddy (HTTPS automático) | ADOTADA (pedido do responsável) | Ver `ADR-038.md` |
 | ADR-039 | Convites, primeiro acesso por código de e-mail, aprovação por versão do acesso e Minha conta | ADOTADA (pedido do responsável); homologação PASS | Ver `ADR-039.md` |
 | ADR-040 | APKs de release distribuídos pela página /aplicativos (só apps liberados; arquivos fora da imagem) | ADOTADA (pedido do responsável) | Ver `ADR-040.md` |
+| ADR-041 | Primeiro uso real: convite sem SMTP com aprovação, login direto de funcionário e caminho do primeiro pedido | ADOTADA (pedido do responsável); produção 06/12 | Ver `ADR-041.md` |
+| ADR-042 | Entrada salva no aparelho: offline_access nos apps e no site, rede ≠ saída, revogação imediata mantida | ADOTADA (pedido do responsável) | Ver `ADR-042.md` |

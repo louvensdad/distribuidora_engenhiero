@@ -1,5 +1,12 @@
 # Checkpoint
 
+## Entrada salva no aparelho (06/12/2026, ADR-042)
+
+Apps pedem `offline_access` (vale até sair/bloqueio/encerrar sessões ou 90 dias sem uso); falta de internet não apaga
+mais a entrada. Site: sessão de 30 dias sem uso com cookie persistente e `offline_access`. Minha conta lista e encerra
+também as sessões offline. Verificado local (renovação sem sessão online; encerrar um/todos → `invalid_grant` e 401).
+Testes: mvnw 239, vitest 112, mobile-core 99, mobile-auth 10, apps 19.
+
 ## Primeiro uso real: pedidos e logins de funcionários (06/12/2026, ADR-041)
 
 Reclamação do responsável: patrão não cadastrava pedidos nem criava login para os outros apps. Reproduzido com API local
