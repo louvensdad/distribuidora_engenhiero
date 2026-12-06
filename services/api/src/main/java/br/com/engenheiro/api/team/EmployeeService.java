@@ -72,16 +72,17 @@ public class EmployeeService {
     }
 
     /** {@code password}: senha do primeiro acesso escolhida por quem cria (vazia = gerada); a pessoa troca ao entrar. */
-    public record AccessCommand(String username, String role_template, String password) {
+    /** {@code role_templates}: mais de uma função na mesma conta (ADR-044); vazio = só {@code role_template}. */
+    public record AccessCommand(String username, String role_template, String password, List<String> role_templates) {
     }
 
     /** Criar login numa tela só (ADR-044): cadastra o funcionário e cria a conta de uma vez. */
     public record LoginCommand(String full_name, String username, String role_template, String password, UUID branch_id,
-                               String phone) {
+                               String phone, List<String> role_templates) {
     }
 
     public record AccessResult(EmployeeView employee, String username, String temporary_password, String provider,
-                               String note) {
+                               String note, List<String> role_templates) {
     }
 
     public record LinkCommand(UUID user_id) {
@@ -379,11 +380,12 @@ public class EmployeeService {
             errors.add(new FieldError("full_name", "Informe o nome da pessoa"));
         }
         String username = username(cmd.username(), errors);
-        RoleTemplate template = template(cmd.role_template(), errors);
+        List<RoleTemplate> templates = templates(cmd.role_template(), cmd.role_templates(), errors);
         String password = password(cmd.password(), username, errors);
         if (!errors.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
         }
+        RoleTemplate primary = templates.get(0);
         UUID id = idempotencyKey == null || idempotencyKey.isBlank() ? Ids.newId()
                 : UUID.nameUUIDFromBytes((actor.organizationId() + ":login:" + idempotencyKey.strip()).getBytes(StandardCharsets.UTF_8));
         Row existing = find(id).orElse(null);
@@ -392,13 +394,15 @@ public class EmployeeService {
         }
         if (existing == null) {
             String today = LocalDate.now(Journal.COMMERCIAL).toString();
-            Clean c = validate(actor, new Command(name, cmd.branch_id(), positionFor(actor, template), null, today, "ACTIVE",
+            String duties = templates.size() > 1
+                    ? "Funções: " + String.join(", ", templates.stream().map(DEFAULT_POSITION::get).toList()) : null;
+            Clean c = validate(actor, new Command(name, cmd.branch_id(), positionFor(actor, primary), duties, today, "ACTIVE",
                     null, cmd.phone(), null, null, null, null, null), null);
             authz.requireRecord(actor, "users", "edit_draft", "employee", "novo",
                     new RecordRef(actor.organizationId(), c.branchId(), null, actor.userId(), null));
             insert(actor, c, id);
         }
-        return grantAccess(actor, id, new AccessCommand(username, template.name(), password));
+        return grantAccess(actor, id, new AccessCommand(username, null, password, templates.stream().map(Enum::name).toList()));
     }
 
     /** Cargo da função: o ativo que sugere este modelo; senão o cargo padrão (reativado ou criado). */
@@ -454,6 +458,25 @@ public class EmployeeService {
             return null;
         }
         return template;
+    }
+
+    /** Uma ou mais funções, sem repetir, na ordem escolhida (a primeira dá o cargo e o setor). */
+    private static List<RoleTemplate> templates(String single, List<String> many, List<FieldError> errors) {
+        List<String> raw = many == null || many.isEmpty() ? (single == null ? List.of() : List.of(single)) : many;
+        List<RoleTemplate> out = new ArrayList<>();
+        for (String r : raw) {
+            RoleTemplate t = template(r, errors);
+            if (t == null) {
+                return List.of();
+            }
+            if (!out.contains(t)) {
+                out.add(t);
+            }
+        }
+        if (out.isEmpty()) {
+            errors.add(new FieldError("role_template", "Escolha ao menos uma função"));
+        }
+        return out;
     }
 
     /** Vazia = gerada. Mesma política do provedor: 12+ caracteres e diferente do usuário. */
@@ -602,12 +625,24 @@ public class EmployeeService {
         }
         List<FieldError> errors = new ArrayList<>();
         String username = username(cmd == null ? null : cmd.username(), errors);
-        RoleTemplate template = template(cmd == null ? null : cmd.role_template(), errors);
+        List<RoleTemplate> templates = templates(cmd == null ? null : cmd.role_template(), cmd == null ? null : cmd.role_templates(), errors);
         String password = password(cmd == null ? null : cmd.password(), username, errors);
         if (!errors.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
         }
-        for (RoleTemplate.TemplateGrant g : template.grants()) {
+        RoleTemplate template = templates.get(0);
+        // Várias funções: soma das permissões; o mesmo recurso/ação fica com o alcance maior.
+        Map<String, RoleTemplate.TemplateGrant> merged = new java.util.LinkedHashMap<>();
+        java.util.Set<String> clients = new java.util.LinkedHashSet<>();
+        Map<FieldClass, Effect> fields = new java.util.LinkedHashMap<>();
+        for (RoleTemplate t : templates) {
+            for (RoleTemplate.TemplateGrant g : t.grants()) {
+                merged.merge(g.resource() + "." + g.action(), g, (a, b) -> b.scope().ordinal() > a.scope().ordinal() ? b : a);
+            }
+            clients.addAll(t.clients());
+            t.fields().forEach((f, e) -> fields.merge(f, e, (a, b) -> a == Effect.DENY || b == Effect.DENY ? Effect.DENY : Effect.ALLOW));
+        }
+        for (RoleTemplate.TemplateGrant g : merged.values()) {
             if (!authz.decide(actor, g.resource(), g.action()).allowed()) {
                 throw new ApiException(ErrorCode.FORBIDDEN, "Você não pode conceder " + g.resource() + "." + g.action() + ".");
             }
@@ -650,20 +685,22 @@ public class EmployeeService {
                         VALUES (:id, :u, :o, :b, :s, :t, false, 'ACTIVE', :by)
                         """).param("id", membership).param("u", userId).param("o", actor.organizationId()).param("b", cur.branchId())
                 .param("s", template.sector().name()).param("t", template.name()).param("by", actor.userId()).update();
-        identity.replaceClients(membership, template.clients());
-        for (RoleTemplate.TemplateGrant g : template.grants()) {
+        identity.replaceClients(membership, clients);
+        for (RoleTemplate.TemplateGrant g : merged.values()) {
             identity.insertGrant(Ids.newId(), membership, g.resource(), g.action(), g.scope(), Effect.ALLOW, null, null, actor.userId());
         }
         final UUID m = membership;
-        template.fields().forEach((f, e) -> identity.insertFieldPolicy(Ids.newId(), m, f, e, actor.userId()));
+        fields.forEach((f, e) -> identity.insertFieldPolicy(Ids.newId(), m, f, e, actor.userId()));
         jdbc.sql("UPDATE employees SET membership_id = :m, version = version + 1, updated_at = now(), updated_by = :by WHERE id = :id")
                 .param("m", membership).param("by", actor.userId()).param("id", id).update();
         audit.record(new AuditEntry(actor.organizationId(), cur.branchId(), actor.userId(), "USER", actor.clientId(),
                 "employees.access_granted", "employee", id.toString(), "SUCCESS", null,
-                Map.of("username", username, "template", template.name(), "provider", prov.name()), "api"));
+                Map.of("username", username, "template", template.name(), "templates", templates.stream().map(Enum::name).toList(),
+                        "provider", prov.name()), "api"));
         return new AccessResult(view(actor, find(id).orElseThrow()), username, p.temporaryPassword(), prov.name(),
                 (password == null ? "Senha temporária mostrada só agora: entregue pessoalmente." : "Entregue a senha pessoalmente.")
-                        + " No primeiro acesso a pessoa entra com o usuário e esta senha e cria a dela.");
+                        + " No primeiro acesso a pessoa entra com o usuário e esta senha e cria a dela.",
+                templates.stream().map(Enum::name).toList());
     }
 
     /** Liga o cadastro a uma conta que já existe na empresa (ex.: criada antes deste cadastro). */

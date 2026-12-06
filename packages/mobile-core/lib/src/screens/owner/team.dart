@@ -60,13 +60,14 @@ Future<bool> createLogin(BuildContext context) async {
       fields: [
         const FieldSpec('full_name', 'Nome', required: true),
         const FieldSpec('username', 'Usuário (opcional)', help: 'Vazio = sugerido pelo nome (ex.: joao.silva)'),
-        FieldSpec('role_template', 'Função', kind: FieldKind.select, required: true,
+        FieldSpec('role_template', 'Funções', kind: FieldKind.multi, required: true, help: 'Marque uma ou mais',
             options: {for (final f in loginRoles.entries) f.key: '${f.value.$1} · ${f.value.$2}'}),
         const FieldSpec('password', 'Senha do primeiro acesso (opcional)', help: 'Mínimo 12 caracteres. Vazio = o sistema gera.'),
         const FieldSpec('phone', 'Telefone (opcional)'),
       ],
       submit: (api, v, key) => api.sendJson('POST', '/api/v1/team/logins', {
-            ...v,
+            for (final e in v.entries) if (e.key != 'role_template') e.key: e.value,
+            'role_templates': (v['role_template'] ?? '').split(',').where((x) => x.isNotEmpty).toList(),
             'username': (v['username'] ?? '').isEmpty ? suggestUsername(v['full_name'] ?? '') : v['username']!.toLowerCase(),
           }, idempotencyKey: key));
   if (r == null || !context.mounted) return false;
@@ -76,20 +77,24 @@ Future<bool> createLogin(BuildContext context) async {
 
 Future<void> showLoginCreated(BuildContext context, J r) {
   final emp = r['employee'] as J? ?? const {};
-  final role = loginRoles[str((emp['account'] as J?)?['role_template'])];
+  final chosen = [
+    for (final t in (r['role_templates'] as List?) ?? [(emp['account'] as J?)?['role_template']])
+      if (loginRoles[str(t)] != null) loginRoles[str(t)]!,
+  ];
+  final apps = {for (final c in chosen) c.$2}.join(' e ');
   final text = 'Usuário: ${r['username']}\nSenha do primeiro acesso: ${r['temporary_password']}';
   return showDialog<void>(context: context, builder: (d) => AlertDialog(
     title: const Text('Login criado'),
-    content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (emp['full_name'] != null) Text(str(emp['full_name']), style: const TextStyle(fontWeight: FontWeight.w700)),
-      if (role != null) Text('Função: ${role.$1}'),
+      if (chosen.isNotEmpty) Text('${chosen.length > 1 ? 'Funções' : 'Função'}: ${chosen.map((c) => c.$1).join(', ')}'),
       SelectableText('Usuário: ${r['username']}'),
       SelectableText('Senha do primeiro acesso: ${r['temporary_password']}'),
-      if (role != null) Text('Aplicativo: ${role.$2}'),
+      if (chosen.isNotEmpty) Text('Aplicativo: $apps'),
       const SizedBox(height: 8),
       const Text('A senha aparece só agora: entregue pessoalmente. No primeiro acesso a pessoa cria a dela.',
           style: TextStyle(color: EngColors.muted)),
-    ]),
+    ])),
     actions: [
       TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: text)), child: const Text('Copiar')),
       FilledButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Entreguei à pessoa')),

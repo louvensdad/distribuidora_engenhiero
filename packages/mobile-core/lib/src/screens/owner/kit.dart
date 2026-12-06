@@ -266,7 +266,7 @@ class _CursorListState extends State<CursorList> {
 }
 
 /// Campo de formulário declarativo.
-enum FieldKind { text, multiline, money, decimal, date, month, select, account, integer }
+enum FieldKind { text, multiline, money, decimal, date, month, select, account, integer, multi }
 
 class FieldSpec {
   const FieldSpec(this.key, this.label, {this.kind = FieldKind.text, this.required = false, this.options = const {},
@@ -275,7 +275,7 @@ class FieldSpec {
   final String label;
   final FieldKind kind;
   final bool required;
-  /// select: valor → rótulo.
+  /// select/multi: valor → rótulo (multi envia os valores marcados separados por vírgula).
   final Map<String, String> options;
   final String? initial;
   final String? help;
@@ -302,6 +302,7 @@ class FormScreen extends StatefulWidget {
 class _FormScreenState extends State<FormScreen> {
   late final _ctl = {for (final f in widget.fields) f.key: TextEditingController(text: f.initial ?? _default(f))};
   late final _sel = {for (final f in widget.fields) if (f.kind == FieldKind.select || f.kind == FieldKind.account) f.key: f.initial};
+  late final _multi = {for (final f in widget.fields) if (f.kind == FieldKind.multi) f.key: <String>[]};
   final _key = ApiClient.newIdempotencyKey();
   Map<String, String> _accounts = const {};
   bool _busy = false;
@@ -343,7 +344,7 @@ class _FormScreenState extends State<FormScreen> {
     final nav = Navigator.of(context);
     final values = <String, String>{};
     for (final f in widget.fields) {
-      final raw = (f.kind == FieldKind.select || f.kind == FieldKind.account) ? (_sel[f.key] ?? '') : _ctl[f.key]!.text.trim();
+      final raw = _raw(f);
       if (raw.isEmpty) continue;
       values[f.key] = (f.kind == FieldKind.money || f.kind == FieldKind.decimal) ? decimalText(raw) : raw;
     }
@@ -362,7 +363,11 @@ class _FormScreenState extends State<FormScreen> {
     }
   }
 
-  String _raw(FieldSpec f) => (f.kind == FieldKind.select || f.kind == FieldKind.account) ? (_sel[f.key] ?? '') : _ctl[f.key]!.text.trim();
+  String _raw(FieldSpec f) => switch (f.kind) {
+        FieldKind.select || FieldKind.account => _sel[f.key] ?? '',
+        FieldKind.multi => _multi[f.key]!.join(','),
+        _ => _ctl[f.key]!.text.trim(),
+      };
 
   /// Valor como a pessoa vai conferir: rótulo da opção, dinheiro em R$, data em dd/mm/aaaa.
   String _shown(FieldSpec f) {
@@ -370,6 +375,7 @@ class _FormScreenState extends State<FormScreen> {
     if (raw.isEmpty) return '—';
     return switch (f.kind) {
       FieldKind.select => f.options[raw] ?? raw,
+      FieldKind.multi => [for (final v in _multi[f.key]!) f.options[v] ?? v].join(', '),
       FieldKind.account => _accounts[raw] ?? raw,
       FieldKind.money => formatMoney(decimalText(raw)),
       FieldKind.date => brDate(raw),
@@ -403,6 +409,19 @@ class _FormScreenState extends State<FormScreen> {
   Widget _field(FieldSpec f) {
     final label = f.required ? '${f.label} *' : f.label;
     switch (f.kind) {
+      case FieldKind.multi:
+        final err = _fe(f.key);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
+          if (f.help != null) Text(f.help!, style: const TextStyle(color: EngColors.muted)),
+          for (final e in f.options.entries)
+            CheckboxListTile(
+              dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+              title: Text(e.value), value: _multi[f.key]!.contains(e.key),
+              onChanged: (on) => setState(() => on == true ? _multi[f.key]!.add(e.key) : _multi[f.key]!.remove(e.key)),
+            ),
+          if (err != null) Text(err, style: const TextStyle(color: EngColors.error)),
+        ]);
       case FieldKind.select:
       case FieldKind.account:
         final opts = f.kind == FieldKind.account ? _accounts : f.options;

@@ -58,6 +58,7 @@ void main() {
         sent = jsonDecode(r.body) as Map<String, dynamic>;
         key = r.headers['Idempotency-Key'];
         return j(200, {'username': 'joao.silva', 'temporary_password': 'PrimeiroAcesso2026', 'provider': 'keycloak', 'note': '',
+          'role_templates': ['BALCAO', 'RECEBIMENTO'],
           'employee': {'id': 'e1', 'full_name': 'João Silva', 'account': {'role_template': 'BALCAO'}}});
       }
       return j(404, {});
@@ -65,20 +66,23 @@ void main() {
     await tester.tap(find.text('Criar login'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Nome *'), 'João Silva');
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.tap(find.text('Balconista · App Engenheiro Retirada'));
+    await tester.tap(find.text('Conferente de recebimento · App Engenheiro Retirada'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Balconista · App Engenheiro Retirada').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Senha do primeiro acesso (opcional)'), 'PrimeiroAcesso2026');
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Criar login'));
+    final senha = find.widgetWithText(TextField, 'Senha do primeiro acesso (opcional)');
+    await tester.scrollUntilVisible(senha, 200, scrollable: find.byType(Scrollable).last);
+    await tester.enterText(senha, 'PrimeiroAcesso2026');
+    await tester.scrollUntilVisible(find.widgetWithText(FilledButton, 'Criar login'), 200, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.widgetWithText(FilledButton, 'Criar login'));
     await tester.pumpAndSettle();
     expect(sent, containsPair('username', 'joao.silva'));
-    expect(sent, containsPair('role_template', 'BALCAO'));
+    expect(sent!['role_templates'], ['BALCAO', 'RECEBIMENTO']);
+    expect(sent!.containsKey('role_template'), isFalse);
     expect(sent, containsPair('password', 'PrimeiroAcesso2026'));
     expect(key, isNotNull);
     expect(find.text('Login criado'), findsOneWidget);
     expect(find.text('Senha do primeiro acesso: PrimeiroAcesso2026'), findsOneWidget);
+    expect(find.text('Funções: Balconista, Conferente de recebimento'), findsOneWidget);
     expect(find.text('Aplicativo: App Engenheiro Retirada'), findsOneWidget);
   });
 

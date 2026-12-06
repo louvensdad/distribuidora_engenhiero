@@ -667,6 +667,7 @@ export interface EmployeeAccessResult {
   temporary_password: string;
   provider: string;
   note: string;
+  role_templates?: string[];
 }
 
 // ---- F15: IA da gestão (/api/v1/ai) ----

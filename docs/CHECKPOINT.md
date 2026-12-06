@@ -1,5 +1,10 @@
 # Checkpoint
 
+## Login com várias funções (06/12/2026, ADR-044 item 6)
+
+"Criar login" aceita mais de uma função na mesma conta (ex.: Retirada + Fornecedor; Entregas + Motorista): soma das
+permissões, alcance maior quando repetem. Testes: mvnw 246 OK; vitest 115 OK; mobile-core 101 OK. Ainda não implantado.
+
 ## Criar login numa tela só (06/12/2026, ADR-044)
 
 "Criar login" (site em Equipe › Pessoas e App Patrão em Equipe) pede só nome, usuário (sugerido pelo nome), função

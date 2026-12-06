@@ -10189,11 +10189,25 @@
             "minLength": 12,
             "maxLength": 128,
             "description": "Senha do primeiro acesso (opcional; vazia = gerada). A pessoa troca ao entrar."
+          },
+          "role_templates": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "BALCAO",
+                "RECEBIMENTO",
+                "COORDENADOR_ENTREGAS",
+                "MOTORISTA",
+                "CONTADOR"
+              ]
+            },
+            "description": "Mais de uma função na mesma conta (soma das permissões); a primeira dá o cargo e o setor"
           }
         },
         "required": [
-          "username",
-          "role_template"
+          "username"
         ]
       },
       "EmployeeAccessResult": {
@@ -10214,6 +10228,12 @@
           },
           "note": {
             "type": "string"
+          },
+          "role_templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -11309,12 +11329,26 @@
           "phone": {
             "type": "string",
             "maxLength": 40
+          },
+          "role_templates": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "BALCAO",
+                "RECEBIMENTO",
+                "COORDENADOR_ENTREGAS",
+                "MOTORISTA",
+                "CONTADOR"
+              ]
+            },
+            "description": "Mais de uma função na mesma conta (soma das permissões); a primeira dá o cargo e o setor"
           }
         },
         "required": [
           "full_name",
-          "username",
-          "role_template"
+          "username"
         ]
       }
     }

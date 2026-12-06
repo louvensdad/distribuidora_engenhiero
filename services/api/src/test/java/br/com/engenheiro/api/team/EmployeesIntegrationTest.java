@@ -275,6 +275,39 @@ class EmployeesIntegrationTest {
                 .param("o", org.id()).query(Long.class).single()).isEqualTo(1L);
     }
 
+    @Test
+    void criarLoginComVariasFuncoesSomaAsPermissoes() {
+        TestIdentityProvisioner.enabled = true;
+        String marcos = "marcos." + UUID.randomUUID().toString().substring(0, 6);
+        Api.Res r = api.postWith("/api/v1/team/logins", patrao.token(), Map.of("full_name", "Marcos Fictício", "username", marcos,
+                "role_templates", List.of("BALCAO", "RECEBIMENTO")), Map.of("Idempotency-Key", "web-" + UUID.randomUUID()));
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        assertThat(r.json().path("role_templates").toString()).contains("BALCAO", "RECEBIMENTO");
+        assertThat(r.json().path("employee").path("job_position").asString()).isEqualTo("Balconista");
+        assertThat(r.json().path("employee").path("duties").asString()).contains("Balconista", "Conferente de recebimento");
+        String subject = TestIdentityProvisioner.ACCOUNTS.get(marcos)[0];
+        Api.Res me = api.get("/api/v1/me/capabilities", TestJwt.token(subject, AppClients.RETIRADA));
+        assertThat(me.status()).as(me.body()).isEqualTo(200);
+        assertThat(me.body()).contains("orders.pickup.create", "inventory.receipts.create").doesNotContain("trips.view");
+
+        String vagner = "vagner." + UUID.randomUUID().toString().substring(0, 6);
+        Api.Res v = api.postWith("/api/v1/team/logins", patrao.token(), Map.of("full_name", "Vagner Fictício", "username", vagner,
+                "role_templates", List.of("COORDENADOR_ENTREGAS", "MOTORISTA")), Map.of("Idempotency-Key", "web-" + UUID.randomUUID()));
+        assertThat(v.status()).as(v.body()).isEqualTo(200);
+        String vs = TestIdentityProvisioner.ACCOUNTS.get(vagner)[0];
+        Api.Res vm = api.get("/api/v1/me/capabilities", TestJwt.token(vs, AppClients.ENTREGAS));
+        assertThat(vm.status()).as(vm.body()).isEqualTo(200);
+        assertThat(vm.body()).contains("orders.delivery.create", "trips.confirm", "fuel.create");
+        // Mesmo recurso/ação em duas funções: um alcance só, o maior (trips.view: SECTOR em vez de ASSIGNED).
+        UUID membership = jdbc.sql("SELECT e.membership_id FROM employees e WHERE e.id = :id")
+                .param("id", UUID.fromString(v.json().path("employee").path("id").asString())).query(UUID.class).single();
+        assertThat(jdbc.sql("SELECT scope FROM permission_grants WHERE membership_id = :m AND resource = 'trips' AND action = 'view'")
+                .param("m", membership).query(String.class).list()).containsExactly("SECTOR");
+        // Patrão não entra por aqui.
+        assertThat(api.postWith("/api/v1/team/logins", patrao.token(), Map.of("full_name", "X", "username", "x.adm",
+                "role_templates", List.of("BALCAO", "ADMIN")), Map.of()).status()).isEqualTo(422);
+    }
+
     // ---------- Ligar conta que já existe ----------
     @Test
     void ligarContaExistenteSemDuplicar() {
