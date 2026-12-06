@@ -50,7 +50,7 @@ void main() {
     await scrollTo(tester, find.text('Assistente interno ativo (sem IA externa)'));
     expect(find.text('Assistente interno ativo (sem IA externa)'), findsOneWidget);
     expect(find.text('Configurar IA'), findsNothing); // só o dono
-    await scrollTo(tester, find.text('O que está esperando aprovação?'));
+    await scrollTo(tester, find.text('O que está esperando aprovação?'), delta: -300); // sugestões ficam acima do aviso
     await tester.tap(find.text('O que está esperando aprovação?')); // sugestão
     await tester.pump();
     await scrollTo(tester, find.byTooltip('Enviar pergunta'));

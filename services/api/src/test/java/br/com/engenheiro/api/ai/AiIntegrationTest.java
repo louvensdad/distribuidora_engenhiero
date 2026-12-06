@@ -166,7 +166,8 @@ class AiIntegrationTest {
         assertThat(TestLlmProvider.LOG.get(0).user()).contains(from.toString()).contains("Dados até:");
         assertThat(TestLlmProvider.LOG.get(0).tools()).containsExactly("consultar_resumo", "listar_despesas_por_categoria",
                 "detalhar_veiculo", "consultar_pendencias_contador", "consultar_estoque_perdas", "comparar_periodos",
-                "consultar_meta");
+                "consultar_meta", "ranking_clientes", "ranking_produtos", "contas_a_receber", "contas_a_pagar",
+                "pedidos_em_aberto", "estoque_por_produto");
         // Reserva liberada, custo real somado; auditoria com o ator e o app.
         JsonNode st = api.get("/api/v1/ai/status", app).json();
         assertThat(st.path("spent_usd").asString()).isEqualTo("0.02");

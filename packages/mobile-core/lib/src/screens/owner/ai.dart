@@ -5,10 +5,10 @@ import '../../labels.dart' show formatDecimal;
 import '../../scope.dart';
 import '../accounting_screens.dart' show AccountingDocumentsScreen;
 import '../reports_screens.dart' show ReportsScreen, isoDate, todaySaoPaulo;
-import 'finance.dart' show OwnerPayrollScreen, OwnerTaxesScreen;
+import 'finance.dart' show OwnerPayrollScreen, OwnerTaxesScreen, PayablesScreen, ReceivablesScreen;
 import 'kit.dart';
-import 'operation.dart' show OwnerStockScreen, OwnerVehicleScreen;
-import 'reports.dart' show CategoriesScreen, GoalsAdminScreen;
+import 'operation.dart' show OwnerOrdersScreen, OwnerStockScreen, OwnerVehicleScreen;
+import 'reports.dart' show CategoriesScreen, CustomerRankingScreen, GoalsAdminScreen;
 
 /// F15/ADR-034 — IA da gestão no app Patrão, em forma de conversa: a mesma do site (mesmo endpoint, mesmas regras).
 /// Com chave de IA ativa responde a IA externa; sem ela, o assistente interno do sistema (mesmas consultas e
@@ -30,8 +30,9 @@ const aiStateLabels = {
 const aiProviderLabels = {'deepseek': 'DeepSeek', 'anthropic': 'Claude (Anthropic)', 'teste': 'Teste'};
 /// Sugestões do desenho (patrao-ia) primeiro; todas entendidas pelo assistente interno (InternalAssistant da API).
 const aiSuggestions = [
-  'Qual foi o resultado do mês?', 'Quais foram os maiores gastos do mês?', 'O que está esperando aprovação?',
-  'Quanto tem em estoque hoje?', 'Como faço para dar desconto?',
+  'Como está a empresa?', 'Quem está devendo?', 'O que está esperando aprovação?', 'Quanto tem em estoque hoje?',
+  'Qual foi o resultado do mês?', 'Quais foram os maiores gastos do mês?', 'Pedidos em aberto',
+  'Produto mais vendido do mês', 'O que vence esta semana?', 'Como faço para dar desconto?',
 ];
 
 class _OwnerAiScreenState extends State<OwnerAiScreen> {
@@ -368,6 +369,10 @@ Widget? aiSourceScreen(String href) {
     '/finance/payroll' => const OwnerPayrollScreen(),
     '/finance/documents' => const AccountingDocumentsScreen(),
     '/operation/stock' => const OwnerStockScreen(),
+    '/finance/receivables' => const ReceivablesScreen(),
+    '/finance/payables' => const PayablesScreen(),
+    '/reports/customers' => const CustomerRankingScreen(),
+    '/sales/orders' => const OwnerOrdersScreen(),
     _ => null,
   };
 }

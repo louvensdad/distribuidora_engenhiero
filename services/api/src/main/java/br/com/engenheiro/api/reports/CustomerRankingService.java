@@ -142,6 +142,47 @@ public class CustomerRankingService {
                         + (names ? "" : " Nomes ocultos: sem permissão de ver clientes."));
     }
 
+    public record ProductRow(int position, UUID product_id, String product_name, String unit, String quantity,
+                             String net_revenue, int orders) {
+    }
+
+    public record ProductRanking(LocalDate from, LocalDate to, String label, UUID branch_id, List<ProductRow> items,
+                                 String note) {
+    }
+
+    record RawProduct(UUID productId, String name, String unit, BigDecimal qty, BigDecimal net, int orders) {
+    }
+
+    /** Produtos mais vendidos no período (assistente/IA): mesma base do relatório — retirada/entrega menos devolução. */
+    @Transactional(readOnly = true)
+    public ProductRanking products(Actor actor, ReportService.Filter filter) {
+        ReportService.Access a = reports.access(actor, "reports", "view", filter.branchId());
+        ReportService.Range r = reports.range(filter);
+        List<RawProduct> raw = jdbc.sql("""
+                        SELECT p.id AS product_id, p.name AS name, p.base_unit AS unit,
+                               sum(CASE WHEN f.kind = 'FULFILLMENT' THEN fl.base_quantity ELSE -fl.base_quantity END) AS qty,
+                               sum(fl.net_revenue) AS net,
+                               CAST(count(DISTINCT f.order_id) FILTER (WHERE f.kind = 'FULFILLMENT') AS int) AS orders
+                          FROM journal_entries e JOIN fulfillments f ON f.id = e.source_id
+                          JOIN fulfillment_lines fl ON fl.fulfillment_id = f.id
+                          JOIN order_lines ol ON ol.id = fl.order_line_id JOIN products p ON p.id = ol.product_id
+                         WHERE e.organization_id = :o AND e.source_type IN ('order_fulfillment', 'order_return')
+                           AND coalesce(e.competence, e.entry_date) >= :f AND coalesce(e.competence, e.entry_date) < :t
+                           AND (CAST(:b AS uuid) IS NULL OR e.branch_id = CAST(:b AS uuid))
+                         GROUP BY p.id, p.name, p.base_unit
+                        """).param("o", actor.organizationId()).param("f", r.from()).param("t", r.to()).param("b", a.branch())
+                .query(RawProduct.class).list();
+        java.util.concurrent.atomic.AtomicInteger pos = new java.util.concurrent.atomic.AtomicInteger();
+        List<ProductRow> items = raw.stream()
+                .sorted(Comparator.comparing(RawProduct::net).reversed().thenComparing(RawProduct::productId))
+                .limit(20)
+                .map(x -> new ProductRow(pos.incrementAndGet(), x.productId(), x.name(), x.unit(),
+                        Decimals.str(x.qty()), Decimals.moneyStr(x.net()), x.orders()))
+                .toList();
+        return new ProductRanking(r.from(), r.to(), r.label(), a.branch(), items,
+                "Ordem pela receita líquida (retiradas/entregas menos devoluções); quantidade na unidade-base do produto.");
+    }
+
     static BigDecimal pct(int a, int b) {
         return BigDecimal.valueOf(a).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(b), 2, RoundingMode.HALF_UP);
     }

@@ -4,19 +4,26 @@ import br.com.engenheiro.api.accounting.AccountingDocumentService;
 import br.com.engenheiro.api.accounting.PayrollService;
 import br.com.engenheiro.api.accounting.TaxObligationService;
 import br.com.engenheiro.api.finance.FinanceReportService;
+import br.com.engenheiro.api.finance.PayableService;
+import br.com.engenheiro.api.finance.ReceivableService;
 import br.com.engenheiro.api.identityaccess.domain.Actor;
 import br.com.engenheiro.api.inventory.LossService;
 import br.com.engenheiro.api.inventory.StockQueryService;
 import br.com.engenheiro.api.logistics.VehicleExpenseService;
 import br.com.engenheiro.api.logistics.VehicleService;
+import br.com.engenheiro.api.orders.OrderService;
+import br.com.engenheiro.api.reports.CustomerRankingService;
 import br.com.engenheiro.api.reports.GoalService;
 import br.com.engenheiro.api.reports.ReportService;
 import br.com.engenheiro.api.shared.web.ApiException;
 import br.com.engenheiro.api.shared.web.ErrorCode;
 import java.math.BigDecimal;
+import java.text.Normalizer;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,12 +52,18 @@ public class AiTools {
     private final StockQueryService stock;
     private final LossService losses;
     private final GoalService goals;
+    private final CustomerRankingService rankings;
+    private final ReceivableService receivables;
+    private final PayableService payables;
+    private final OrderService orders;
+    private final Clock clock;
     private final JsonMapper json;
 
     public AiTools(ReportService reports, FinanceReportService finance, VehicleService vehicles,
                    VehicleExpenseService vehicleExpenses, TaxObligationService taxes, PayrollService payroll,
                    AccountingDocumentService documents, StockQueryService stock, LossService losses, GoalService goals,
-                   JsonMapper json) {
+                   CustomerRankingService rankings, ReceivableService receivables, PayableService payables,
+                   OrderService orders, Clock clock, JsonMapper json) {
         this.reports = reports;
         this.finance = finance;
         this.vehicles = vehicles;
@@ -61,6 +74,11 @@ public class AiTools {
         this.stock = stock;
         this.losses = losses;
         this.goals = goals;
+        this.rankings = rankings;
+        this.receivables = receivables;
+        this.payables = payables;
+        this.orders = orders;
+        this.clock = clock;
         this.json = json;
     }
 
@@ -103,7 +121,23 @@ public class AiTools {
                         "b_fim", Map.of("type", "string", "description", "Período B: último dia, inclusive")),
                         List.of("a_inicio", "a_fim", "b_inicio", "b_fim")),
                 spec("consultar_meta", "Metas do período (alvo, situação e medida) para comparar com o realizado.",
-                        RANGE_PROPS, List.of()));
+                        RANGE_PROPS, List.of()),
+                spec("ranking_clientes", "Clientes que mais compraram no período (receita líquida, pedidos, volume e "
+                        + "pontualidade), do maior para o menor.", RANGE_PROPS, List.of()),
+                spec("ranking_produtos", "Produtos mais vendidos no período (receita líquida, quantidade na unidade-base "
+                        + "e pedidos), do maior para o menor.", RANGE_PROPS, List.of()),
+                spec("contas_a_receber", "Quanto os clientes devem (vendas a prazo em aberto): total, vencido, por cliente "
+                        + "e próximos vencimentos. Também o total a receber de cartão.",
+                        Map.of("cliente", Map.of("type", "string", "description", "Parte do nome do cliente (opcional)"))
+                        , List.of()),
+                spec("contas_a_pagar", "Contas a pagar em aberto: total, vencidas, vencendo nos próximos 7 dias e a lista "
+                        + "por vencimento.", Map.of(), List.of()),
+                spec("pedidos_em_aberto", "Pedidos ainda não concluídos: aguardando pagamento, prontos para retirar/entregar "
+                        + "e parcialmente entregues, com o saldo a receber.", Map.of(), List.of()),
+                spec("estoque_por_produto", "Estoque de cada produto (físico, reservado, disponível) e os produtos sem "
+                        + "estoque disponível.",
+                        Map.of("produto", Map.of("type", "string", "description", "Parte do nome do produto (opcional)")),
+                        List.of()));
     }
 
     private static LlmProvider.ToolSpec spec(String name, String description, Map<String, Object> props,
@@ -134,6 +168,12 @@ public class AiTools {
                 case "comparar_periodos" -> compare(actor, range(in, "a_inicio", "a_fim", null),
                         range(in, "b_inicio", "b_fim", null));
                 case "consultar_meta" -> goalsOf(actor, range(in, "inicio", "fim", period));
+                case "ranking_clientes" -> topCustomers(actor, range(in, "inicio", "fim", period));
+                case "ranking_produtos" -> topProducts(actor, range(in, "inicio", "fim", period));
+                case "contas_a_receber" -> receivable(actor, str(in.get("cliente")));
+                case "contas_a_pagar" -> payable(actor);
+                case "pedidos_em_aberto" -> openOrders(actor);
+                case "estoque_por_produto" -> stockByProduct(actor, str(in.get("produto")));
                 default -> new Outcome("{\"erro\":\"FERRAMENTA_INEXISTENTE\",\"detalhe\":\"Só existem ferramentas de "
                         + "consulta; nenhuma ação foi executada.\"}", true, List.of(), List.of());
             };
@@ -156,6 +196,12 @@ public class AiTools {
             case "consultar_estoque_perdas" -> "estoque e perdas";
             case "comparar_periodos" -> "comparação de períodos";
             case "consultar_meta" -> "metas";
+            case "ranking_clientes" -> "clientes que mais compram";
+            case "ranking_produtos" -> "produtos mais vendidos";
+            case "contas_a_receber" -> "contas a receber";
+            case "contas_a_pagar" -> "contas a pagar";
+            case "pedidos_em_aberto" -> "pedidos em aberto";
+            case "estoque_por_produto" -> "estoque por produto";
             default -> tool;
         };
     }
@@ -387,6 +433,206 @@ public class AiTools {
                 g.branch_name() == null ? "Empresa toda" : g.branch_name(), "situacao", g.state())).toList());
         List<String> lim = list.isEmpty() ? List.of("Nenhuma meta cadastrada para o período.") : List.of();
         return new Outcome(write(out), false, List.of(new Source("consultar_meta", "Metas", "/reports/goals")), lim);
+    }
+
+    private Outcome topCustomers(Actor actor, Period p) {
+        CustomerRankingService.Ranking r = rankings.customers(actor,
+                new ReportService.Filter("CUSTOM", null, p.from(), p.to(), null), "net_revenue");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("periodo", periodMap(r.from(), r.to(), r.label()));
+        out.put("unidade_de_quantidade", r.unit());
+        out.put("clientes", r.items().stream().limit(10).map(c -> mapOf("posicao", c.position(), "cliente",
+                c.customer_name(), "receita_liquida", c.net_revenue(), "quantidade", c.quantity(), "pedidos", c.orders(),
+                "semanas_com_compra", c.active_weeks(), "pontualidade_percent", c.on_time_percent())).toList());
+        out.put("observacao", r.note());
+        List<String> lim = r.items().isEmpty() ? List.of("Nenhuma venda concluída no período.") : List.of();
+        return new Outcome(write(out), false, List.of(new Source("ranking_clientes", "Melhores clientes",
+                "/reports/customers")), lim);
+    }
+
+    private Outcome topProducts(Actor actor, Period p) {
+        CustomerRankingService.ProductRanking r = rankings.products(actor,
+                new ReportService.Filter("CUSTOM", null, p.from(), p.to(), null));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("periodo", periodMap(r.from(), r.to(), r.label()));
+        out.put("produtos", r.items().stream().limit(10).map(x -> mapOf("posicao", x.position(), "produto",
+                x.product_name(), "unidade", x.unit(), "quantidade", x.quantity(), "receita_liquida", x.net_revenue(),
+                "pedidos", x.orders())).toList());
+        out.put("observacao", r.note());
+        List<String> lim = r.items().isEmpty() ? List.of("Nenhuma venda concluída no período.") : List.of();
+        return new Outcome(write(out), false, List.of(new Source("ranking_produtos", "Relatório", "/reports")), lim);
+    }
+
+    private Outcome receivable(Actor actor, String customer) {
+        LocalDate today = today();
+        String wanted = customer == null ? null : fold(customer);
+        List<ReceivableService.ReceivableView> open = receivables.list(actor, null, "PENDING");
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal overdue = BigDecimal.ZERO;
+        BigDecimal card = BigDecimal.ZERO;
+        Map<String, Map<String, Object>> byCustomer = new LinkedHashMap<>();
+        List<Map<String, Object>> next = new ArrayList<>();
+        for (ReceivableService.ReceivableView r : open) {
+            BigDecimal bal = new BigDecimal(r.balance());
+            if ("CARD".equals(r.kind())) {
+                card = card.add(bal);
+                continue;
+            }
+            if (!"CUSTOMER".equals(r.kind())) {
+                continue;
+            }
+            String name = Objects.toString(r.customer_name(), "Cliente sem nome");
+            if (wanted != null && !fold(name).contains(wanted)) {
+                continue;
+            }
+            boolean late = r.due_date() != null && r.due_date().isBefore(today);
+            total = total.add(bal);
+            if (late) {
+                overdue = overdue.add(bal);
+            }
+            Map<String, Object> c = byCustomer.computeIfAbsent(name, k -> mapOf("cliente", k, "em_aberto",
+                    BigDecimal.ZERO, "vencido", BigDecimal.ZERO, "parcelas", 0, "vencimento_mais_antigo", null));
+            c.put("em_aberto", ((BigDecimal) c.get("em_aberto")).add(bal));
+            if (late) {
+                c.put("vencido", ((BigDecimal) c.get("vencido")).add(bal));
+            }
+            c.put("parcelas", (Integer) c.get("parcelas") + 1);
+            if (c.get("vencimento_mais_antigo") == null) {
+                c.put("vencimento_mais_antigo", r.due_date()); // a lista já vem por vencimento
+            }
+            if (!late && next.size() < 10) {
+                next.add(mapOf("cliente", name, "pedido", r.order_number(), "vencimento", r.due_date(), "valor", r.balance()));
+            }
+        }
+        List<Map<String, Object>> customers = byCustomer.values().stream()
+                .sorted(Comparator.comparing((Map<String, Object> m) -> (BigDecimal) m.get("em_aberto")).reversed())
+                .limit(MAX_ITEMS)
+                .map(m -> {
+                    Map<String, Object> x = new LinkedHashMap<>(m);
+                    x.put("em_aberto", money((BigDecimal) m.get("em_aberto")));
+                    x.put("vencido", money((BigDecimal) m.get("vencido")));
+                    return x;
+                }).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("hoje", today);
+        if (wanted != null) {
+            out.put("filtro_cliente", customer);
+        }
+        out.put("total_clientes", money(total));
+        out.put("total_vencido", money(overdue));
+        out.put("por_cliente", customers);
+        out.put("proximos_vencimentos", next);
+        if (wanted == null) {
+            out.put("cartao_a_receber", money(card));
+        }
+        List<String> lim = new ArrayList<>();
+        if (customers.isEmpty()) {
+            lim.add(wanted == null ? "Nenhuma venda a prazo em aberto." : "Nenhum valor em aberto para \"" + customer + "\".");
+        }
+        if (open.size() >= 300) {
+            lim.add("Mostrados os 300 primeiros recebíveis por vencimento.");
+        }
+        return new Outcome(write(out), false, List.of(new Source("contas_a_receber", "Contas a receber",
+                "/finance/receivables")), lim);
+    }
+
+    private Outcome payable(Actor actor) {
+        LocalDate today = today();
+        List<PayableService.PayableView> open = new ArrayList<>();
+        String cursor = null;
+        int pages = 0;
+        do {
+            PayableService.Page page = payables.list(actor, "PENDING", 100, cursor);
+            open.addAll(page.items());
+            cursor = page.next_cursor();
+        } while (cursor != null && ++pages < 5);
+        open.sort(Comparator.comparing((PayableService.PayableView x) -> x.due_date() == null ? LocalDate.MAX : x.due_date()));
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal overdue = BigDecimal.ZERO;
+        BigDecimal week = BigDecimal.ZERO;
+        for (PayableService.PayableView x : open) {
+            BigDecimal bal = new BigDecimal(x.balance());
+            total = total.add(bal);
+            if (x.due_date() != null && x.due_date().isBefore(today)) {
+                overdue = overdue.add(bal);
+            } else if (x.due_date() != null && x.due_date().isBefore(today.plusDays(8))) {
+                week = week.add(bal);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("hoje", today);
+        out.put("total_em_aberto", money(total));
+        out.put("vencido", money(overdue));
+        out.put("vence_em_7_dias", money(week));
+        out.put("contas", open.stream().limit(MAX_ITEMS).map(x -> mapOf("descricao", x.description(), "fornecedor",
+                x.supplier_name(), "vencimento", x.due_date(), "saldo", x.balance(), "situacao", x.state())).toList());
+        List<String> lim = open.isEmpty() ? List.of("Nenhuma conta a pagar em aberto.") : List.of();
+        return new Outcome(write(out), false, List.of(new Source("contas_a_pagar", "Contas a pagar",
+                "/finance/payables")), lim);
+    }
+
+    private Outcome openOrders(Actor actor) {
+        List<OrderService.OrderView> all = new ArrayList<>();
+        for (String st : List.of("CONFIRMED", "READY", "PARTIALLY_FULFILLED")) {
+            all.addAll(orders.list(actor, null, st, 100, null).items());
+        }
+        all.sort(Comparator.comparing(OrderService.OrderView::created_at));
+        BigDecimal due = BigDecimal.ZERO;
+        int unpaid = 0;
+        for (OrderService.OrderView o : all) {
+            if (o.balance_due() != null && new BigDecimal(o.balance_due()).signum() > 0) {
+                due = due.add(new BigDecimal(o.balance_due()));
+                unpaid++;
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total_de_pedidos", all.size());
+        out.put("aguardando_pagamento", unpaid);
+        out.put("saldo_a_receber", money(due));
+        out.put("pedidos", all.stream().limit(MAX_ITEMS).map(o -> mapOf("numero", o.number(), "tipo",
+                "DELIVERY".equals(o.type()) ? "entrega" : "retirada", "cliente", o.customer_name(), "situacao", o.state(),
+                "pagamento", o.payment_state(), "total", o.effective_total(), "falta_pagar", o.balance_due(),
+                "criado_em", o.created_at().atZoneSameInstant(br.com.engenheiro.api.finance.Journal.COMMERCIAL)
+                        .toLocalDate())).toList());
+        List<String> lim = all.isEmpty() ? List.of("Nenhum pedido em aberto.") : List.of();
+        return new Outcome(write(out), false, List.of(new Source("pedidos_em_aberto", "Pedidos", "/sales/orders")), lim);
+    }
+
+    private Outcome stockByProduct(Actor actor, String product) {
+        List<StockQueryService.BalanceView> rows = new ArrayList<>();
+        String cursor = null;
+        int pages = 0;
+        do {
+            StockQueryService.BalancePage page = stock.balances(actor, product, 100, cursor);
+            rows.addAll(page.items());
+            cursor = page.next_cursor();
+        } while (cursor != null && ++pages < 5);
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (product != null) {
+            out.put("filtro_produto", product);
+        }
+        out.put("produtos", rows.stream().limit(MAX_ITEMS).map(b -> mapOf("produto", b.product_name(), "unidade",
+                b.base_unit(), "filial", b.branch(), "fisico", b.physical(), "reservado", b.reserved(), "disponivel",
+                b.available())).toList());
+        out.put("sem_estoque_disponivel", rows.stream().filter(b -> new BigDecimal(b.available()).signum() <= 0)
+                .limit(MAX_ITEMS).map(b -> mapOf("produto", b.product_name(), "filial", b.branch(), "disponivel",
+                        b.available(), "unidade", b.base_unit())).toList());
+        List<String> lim = rows.isEmpty()
+                ? List.of(product == null ? "Nenhum produto com estoque registrado." : "Nenhum produto com \"" + product + "\" no nome.")
+                : List.of();
+        return new Outcome(write(out), false, List.of(new Source("estoque_por_produto", "Estoque", "/operation/stock")), lim);
+    }
+
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), br.com.engenheiro.api.finance.Journal.COMMERCIAL);
+    }
+
+    private static String money(BigDecimal v) {
+        return v.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static String fold(String s) {
+        return Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim();
     }
 
     // ---------------- apoio ----------------

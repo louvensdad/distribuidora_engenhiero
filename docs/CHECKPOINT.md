@@ -1,5 +1,15 @@
 # Checkpoint
 
+## Assistente mais inteligente (06/12/2026, ADR-043)
+
+O assistente interno (quem responde sem chave de IA) passou a entender: quem está devendo (geral ou por cliente),
+contas a pagar vencidas/a vencer, pedidos em aberto, clientes que mais compram, produtos mais vendidos, estoque por
+produto e sem estoque, e um panorama ("como está a empresa?", "bom dia") com o que pede atenção. Aceita um erro de
+digitação em palavras longas, mais períodos (últimos N dias, semana passada, trimestre, ano passado, datas) e
+continuações ("e no mês passado?"). As 6 consultas novas também servem à IA externa, que recebe a pergunta anterior
+como contexto. Sugestões e atalhos novos no site e no App Patrão.
+Testes: mvnw 244 OK; vitest (IA) 4 OK; mobile-core 99 OK. Ainda não implantado.
+
 ## Entrada salva no aparelho (06/12/2026, ADR-042)
 
 Apps pedem `offline_access` (vale até sair/bloqueio/encerrar sessões ou 90 dias sem uso); falta de internet não apaga

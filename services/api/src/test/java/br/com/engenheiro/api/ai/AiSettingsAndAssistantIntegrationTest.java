@@ -141,7 +141,7 @@ class AiSettingsAndAssistantIntegrationTest {
                 .contains("Pedir desconto");
         assertThat(ask(app, "quanto tem em estoque hoje?", "auto").path("answer").asString())
                 .contains("Nenhuma perda registrada");
-        JsonNode nada = ask(app, "bom dia, tudo bem?", "auto");
+        JsonNode nada = ask(app, "xyz qwerty", "auto");
         assertThat(nada.path("answer").asString()).contains("Não entendi").contains("como faço um pedido");
 
         // Mesma permissão de quem pergunta: sem relatório, não vê o lucro.
@@ -152,6 +152,73 @@ class AiSettingsAndAssistantIntegrationTest {
         // O modo estrito (sem "mode") continua recusando sem IA externa — nada é simulado.
         Map<String, Object> strict = Map.of("question", "Qual foi o lucro?");
         assertThat(api.post("/api/v1/ai/questions", app, strict, (String) null).status()).isEqualTo(503);
+    }
+
+    static Map<String, String> key() {
+        return Map.of("Idempotency-Key", "teste-" + java.util.UUID.randomUUID());
+    }
+
+    /** ADR-043: novos assuntos com dados reais, nome de produto/cliente na pergunta e conversa continuada. */
+    @Test
+    void assistenteEntendeClientesPedidosEstoqueEContinuaAConversa() {
+        String token = patrao.token();
+        Api.Res p = api.post("/api/v1/products", token, Map.of("sku", "CANA", "name", "Cana caiana",
+                "base_unit", "DUZIA", "base_unit_confirmed", true), (String) null);
+        String product = p.json().path("id").asString();
+        assertThat(api.post("/api/v1/products/" + product + "/prices", token, Map.of("price", "7.50"),
+                p.header("ETag")).status()).isEqualTo(200);
+        String sup = api.post("/api/v1/suppliers", token, Map.of("name", "Sítio"), (String) null).json().path("id").asString();
+        JsonNode rc = api.postWith("/api/v1/inventory/receipts", token, Map.of("supplier_id", sup, "lines",
+                java.util.List.of(Map.of("product_id", product, "quantity_received", "100", "unit_cost", "3.00"))), key()).json();
+        api.postWith("/api/v1/inventory/receipts/" + rc.path("id").asString() + "/confirm", token, null,
+                Map.of("Idempotency-Key", "teste-" + java.util.UUID.randomUUID(), "If-Match", "\"1\""));
+        String customer = api.post("/api/v1/customers", token, Map.of("name", "Mercado Central"), (String) null).json()
+                .path("id").asString();
+        // Pedido 1: 10 dúzias a prazo, retirado. Pedido 2: 4 dúzias, ainda sem pagamento.
+        String o1 = api.postWith("/api/v1/orders", token, Map.of("type", "PICKUP", "customer_id", customer, "items",
+                java.util.List.of(Map.of("product_id", product, "quantity", "10"))), key()).json().path("id").asString();
+        Api.Res paid = api.postWith("/api/v1/orders/" + o1 + "/payments", token, Map.of("parts", java.util.List.of(
+                Map.of("method", "ON_ACCOUNT", "amount", "75.00", "due_date",
+                        java.time.LocalDate.now().plusDays(10).toString()))), key());
+        assertThat(paid.status()).as(paid.body()).isEqualTo(200);
+        assertThat(api.postWith("/api/v1/orders/" + o1 + "/fulfillments", token, null, key()).status()).isEqualTo(200);
+        assertThat(api.postWith("/api/v1/orders", token, Map.of("type", "PICKUP", "customer_id", customer, "items",
+                java.util.List.of(Map.of("product_id", product, "quantity", "4"))), key()).status()).isEqualTo(201);
+
+        assertThat(ask(app, "quem está devendo?", "auto").path("answer").asString())
+                .contains("Clientes devendo: R$ 75,00").contains("Mercado Central: R$ 75,00");
+        assertThat(ask(app, "quanto o mercado central deve?", "auto").path("answer").asString())
+                .contains("Mercado Central deve R$ 75,00").contains("nada vencido");
+        JsonNode ped = ask(app, "pedidos em aberto", "auto");
+        assertThat(ped.path("answer").asString()).contains("1 pedido(s) em aberto").contains("aguardando pagamento")
+                .contains("Mercado Central");
+        assertThat(ped.path("tools").get(0).path("name").asString()).isEqualTo("pedidos_em_aberto");
+        assertThat(ask(app, "quanto tem de cana caiana?", "auto").path("answer").asString())
+                .contains("Cana caiana").contains("86 dúzias disponíveis").contains("90 no físico, 4 reservados");
+        assertThat(ask(app, "qual o produto mais vendido do mês?", "auto").path("answer").asString())
+                .contains("1. Cana caiana — 10 dúzias, R$ 75,00");
+        assertThat(ask(app, "quem mais compra?", "auto").path("answer").asString())
+                .contains("1. Mercado Central — R$ 75,00");
+        JsonNode pan = ask(app, "como está a empresa?", "auto");
+        assertThat(pan.path("answer").asString()).contains("Panorama").contains("Vendas: R$ 75,00")
+                .contains("1 pedido(s) em aberto, 1 aguardando pagamento");
+        assertThat(ask(app, "bom dia, tudo bem?", "auto").path("answer").asString()).containsPattern("^Bom (dia|tarde|noite)|^Boa ")
+                .contains("Panorama");
+        assertThat(ask(app, "valeu, obrigado", "auto").path("answer").asString()).startsWith("Por nada");
+
+        // Conversa: "e no mês passado?" herda o assunto da pergunta anterior.
+        ask(app, "qual o lucro de hoje?", "auto");
+        JsonNode cont = ask(app, "e no mês passado?", "auto");
+        java.time.LocalDate first = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).withDayOfMonth(1).minusMonths(1);
+        assertThat(cont.path("answer").asString()).contains("Resultado de "
+                + first.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        assertThat(cont.path("from").asString()).isEqualTo(first.toString());
+        assertThat(cont.path("limitations").toString()).contains("continuação da pergunta anterior");
+
+        // Sem permissão de contas a receber, o balcão não vê quem deve.
+        fx.grant(balcao, "ai", "view", "ORGANIZATION", null);
+        assertThat(ask(balcao.token(), "quem está devendo?", "auto").path("answer").asString())
+                .contains("não tem permissão").doesNotContain("Mercado Central");
     }
 
     @Test

@@ -262,7 +262,8 @@ public class AiService {
         String answer = null;
         String error = null;
         try {
-            LlmProvider.Conversation conv = p.start(SYSTEM_PROMPT, tools.specs(), userMessage(q, period, cutoff));
+            LlmProvider.Conversation conv = p.start(SYSTEM_PROMPT, tools.specs(),
+                    userMessage(q, period, cutoff, previous(actor, id)));
             for (int round = 0; round < maxRounds; round++) {
                 LlmProvider.Turn t = conv.next();
                 in += t.inputTokens();
@@ -358,8 +359,9 @@ public class AiService {
         UUID id = Ids.newId();
         long started = System.nanoTime();
         OffsetDateTime cutoff = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
-        InternalAssistant.Reply r = internal.answer(actor, q, period);
-        period = internal.period(InternalAssistant.norm(q), period); // o período que a resposta de fato usou
+        Previous before = previous(actor);
+        InternalAssistant.Reply r = internal.answer(actor, q, period, before == null ? null : before.question());
+        period = r.period(); // o período que a resposta de fato usou
         List<String> lim = new ArrayList<>();
         if (why != null) {
             lim.add(why + ": respondido pelo assistente interno do sistema.");
@@ -388,8 +390,32 @@ public class AiService {
         return get(actor, id);
     }
 
-    private static String userMessage(String q, AiTools.Period p, OffsetDateTime cutoff) {
-        return "Período da pergunta: " + p.from() + " a " + p.to().minusDays(1) + " (inclusive), fuso America/Sao_Paulo.\n"
+    /** Pergunta anterior respondida da mesma pessoa, nos últimos 30 minutos (contexto de conversa). */
+    record Previous(String question, String answer) {
+    }
+
+    private Previous previous(Actor actor) {
+        return previous(actor, null);
+    }
+
+    private Previous previous(Actor actor, UUID except) {
+        return jdbc.sql("""
+                        SELECT question, answer FROM ai_questions
+                         WHERE organization_id = :o AND user_id = :u AND state = 'ANSWERED'
+                           AND created_at > now() - interval '30 minutes'
+                           AND (CAST(:x AS uuid) IS NULL OR id <> CAST(:x AS uuid))
+                         ORDER BY created_at DESC LIMIT 1
+                        """).param("o", actor.organizationId()).param("u", actor.userId()).param("x", except)
+                .query(Previous.class).optional().orElse(null);
+    }
+
+    private static String userMessage(String q, AiTools.Period p, OffsetDateTime cutoff, Previous before) {
+        String context = before == null ? "" : "Pergunta anterior desta pessoa (só contexto para entender continuações "
+                + "como \"e no mês passado?\"; os números dela podem estar desatualizados — consulte de novo):\n"
+                + before.question() + "\nResposta anterior (resumo): "
+                + (before.answer() == null ? "" : before.answer().substring(0, Math.min(600, before.answer().length())))
+                + "\n\n";
+        return context + "Período da pergunta: " + p.from() + " a " + p.to().minusDays(1) + " (inclusive), fuso America/Sao_Paulo.\n"
                 + "Dados até: " + cutoff.atZoneSameInstant(Journal.COMMERCIAL).toLocalDateTime().withNano(0) + ".\n\n"
                 + "Pergunta: " + q;
     }

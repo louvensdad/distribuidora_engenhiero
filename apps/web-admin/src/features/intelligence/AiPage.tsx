@@ -21,8 +21,9 @@ const lastDay = (iso: string) => {
 };
 
 const PROVIDER_LABEL: Record<string, string> = { deepseek: "DeepSeek", anthropic: "Claude (Anthropic)", teste: "Teste" };
-const SUGGESTIONS = ["Qual foi o lucro deste mês?", "Gastos por categoria do mês passado", "O que está esperando aprovação?",
-  "Quanto tem em estoque hoje?", "Compare com o mês passado", "Como faço para dar desconto?"];
+const SUGGESTIONS = ["Como está a empresa?", "Qual foi o lucro deste mês?", "Quem está devendo?", "O que vence esta semana?",
+  "Pedidos em aberto", "Produto mais vendido do mês", "Quem mais compra?", "Gastos por categoria do mês passado",
+  "O que está esperando aprovação?", "Quanto tem em estoque hoje?", "Compare com o mês passado", "Como faço para dar desconto?"];
 
 /**
  * F15/ADR-034 — IA da gestão em forma de conversa. Com chave de IA ativa responde a IA externa; sem ela, o assistente
