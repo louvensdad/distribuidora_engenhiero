@@ -3,7 +3,7 @@
 ## Login com várias funções (06/12/2026, ADR-044 item 6)
 
 "Criar login" aceita mais de uma função na mesma conta (ex.: Retirada + Fornecedor; Entregas + Motorista): soma das
-permissões, alcance maior quando repetem. Testes: mvnw 246 OK; vitest 115 OK; mobile-core 101 OK. Ainda não implantado.
+permissões, alcance maior quando repetem. Testes: mvnw 246 OK; vitest 115 OK; mobile-core 101 OK. Commit 68262ae em homologação e produção em 06/12 (backup antes; fumaça PASS); APKs build 105 publicados.
 
 ## Criar login numa tela só (06/12/2026, ADR-044)
 
