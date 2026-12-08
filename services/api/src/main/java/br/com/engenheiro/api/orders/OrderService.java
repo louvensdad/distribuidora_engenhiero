@@ -78,7 +78,7 @@ public class OrderService {
     }
 
     public record CreateCommand(String type, UUID customer_id, List<ItemInput> items, String notes,
-                                DeliveryInput delivery) {
+                                DeliveryInput delivery, String agreed_payment) {
     }
 
     public record LineQty(int line_no, String quantity) {
@@ -113,7 +113,8 @@ public class OrderService {
                             String total, String effective_total, String paid_amount, String pending_amount,
                             String on_account, String balance_due, String notes, String created_by_name,
                             OffsetDateTime created_at, String cancel_reason, long version, List<LineView> lines,
-                            DeliveryView delivery, DispatchView dispatch, List<String> masked_fields) {
+                            DeliveryView delivery, DispatchView dispatch, List<String> masked_fields,
+                            String agreed_payment) {
     }
 
     public record Page(List<OrderView> items, String next_cursor) {
@@ -156,6 +157,8 @@ public class OrderService {
         return idem.execute(actor, "orders.create", idemKey, cmd, OrderView.class, () -> doCreate(actor, type, resource, cmd));
     }
 
+    static final List<String> PICKUP_PAYMENTS = List.of("CASH", "PIX", "DEBIT", "CREDIT", "PENDING");
+
     private OrderView doCreate(Actor actor, String type, String resource, CreateCommand cmd) {
         List<FieldError> errors = new ArrayList<>();
         if (cmd.customer_id() == null) {
@@ -174,6 +177,14 @@ public class OrderService {
         DeliveryInput dlv = type.equals("DELIVERY") ? validateDelivery(actor, cmd.delivery(), errors) : null;
         if (type.equals("PICKUP") && cmd.delivery() != null) {
             errors.add(new FieldError("delivery", "Retirada não tem dados de entrega"));
+        }
+        // ADR-048: na retirada, como o cliente pagou (ou PENDING); só informação para o patrão, não confirma caixa.
+        String pickupPayment = type.equals("PICKUP") ? cmd.agreed_payment() : null;
+        if (pickupPayment != null && !PICKUP_PAYMENTS.contains(pickupPayment)) {
+            errors.add(new FieldError("agreed_payment", "Escolha dinheiro, Pix, débito, crédito ou pendente"));
+        }
+        if (type.equals("DELIVERY") && cmd.agreed_payment() != null) {
+            errors.add(new FieldError("agreed_payment", "Na entrega use delivery.agreed_payment"));
         }
         List<ItemInput> items = cmd.items() == null ? List.of() : cmd.items();
         if (items.isEmpty() || items.size() > 50) {
@@ -263,7 +274,7 @@ public class OrderService {
                         """)
                 .param("da", dlv == null ? null : dlv.address()).param("dr", dlv == null ? null : dlv.reference())
                 .param("dc", dlv == null ? null : dlv.contact()).param("ws", dlv == null ? null : dlv.window_start())
-                .param("we", dlv == null ? null : dlv.window_end()).param("ap", dlv == null ? null : dlv.agreed_payment())
+                .param("we", dlv == null ? null : dlv.window_end()).param("ap", dlv == null ? pickupPayment : dlv.agreed_payment())
                 .param("id", id).param("o", actor.organizationId()).param("b", actor.branchId()).param("n", number)
                 .param("t", type).param("s", type.equals("PICKUP") ? Sector.RETIRADA.name() : Sector.ENTREGAS.name())
                 .param("c", cmd.customer_id()).param("g", gross).param("d", discountTotal)
@@ -973,7 +984,7 @@ public class OrderService {
                 Decimals.moneyStr(o.total()), Decimals.moneyStr(effective), Decimals.moneyStr(o.paidAmount()),
                 Decimals.moneyStr(o.pendingAmount()), Decimals.moneyStr(o.onAccount()), Decimals.moneyStr(balance),
                 o.notes(), o.createdByName(), o.createdAt(), o.cancelReason(), o.version(), lv,
-                deliveryView(actor, o, masked), dispatch(o), masked);
+                deliveryView(actor, o, masked), dispatch(o), masked, o.agreedPayment());
     }
 
     private DeliveryView deliveryView(Actor actor, Row o, List<String> masked) {

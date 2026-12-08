@@ -370,9 +370,12 @@ class OrderLineInfo {
 class OrderInfo {
   const OrderInfo({required this.id, required this.number, required this.type, required this.state, required this.paymentState,
       required this.customerName, required this.total, required this.paid, required this.pending, required this.balanceDue,
-      required this.createdByName, required this.version, required this.lines, this.createdAt, this.branch});
+      required this.createdByName, required this.version, required this.lines, this.createdAt, this.branch,
+      this.agreedPayment});
   final String id;
   final int number;
+  /// Como o cliente pagou/vai pagar (retirada: informado pelo balconista, ADR-048; entrega: combinado).
+  final String? agreedPayment;
   /// Momento do cadastro (servidor, ISO-8601) e unidade — usados no comprovante.
   final String? createdAt;
   final String? branch;
@@ -406,6 +409,7 @@ class OrderInfo {
         lines: [for (final l in j['lines'] as List) OrderLineInfo.fromJson(l as Map<String, dynamic>)],
         createdAt: j['created_at'] as String?,
         branch: j['branch'] as String?,
+        agreedPayment: j['agreed_payment'] as String?,
       );
 }
 

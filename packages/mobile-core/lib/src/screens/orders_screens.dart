@@ -284,6 +284,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   /// Medida ainda não escolhida (produto com pilhas: o vendedor diz qual cana, nada vem marcado sem querer).
   static const _unchosen = '?';
   String? _unitError;
+  String? _payError;
 
   /// Medida inicial: com pilhas (cana de 2/3/4), obriga escolher; sem pilhas, a unidade-base.
   static String _initialUnit(Product? p) =>
@@ -434,6 +435,19 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     return '${t ~/ 100}.${(t % 100).toString().padLeft(2, '0')}';
   }
 
+  /// Total só para mostrar (quantidade × preço da unidade, com a taxa na entrega); o servidor calcula o de verdade.
+  String? _estimate(Product? p, String? unit, String? price) {
+    final m = RegExp(r'^(\d{1,9})(?:[.,](\d{1,3}))?$').firstMatch(_qty.text.trim());
+    if (price == null || m == null || _unit == _unchosen) return null;
+    final qMilli = int.parse(m[1]!) * 1000 + int.parse((m[2] ?? '').padRight(3, '0'));
+    if (qMilli <= 0) return null;
+    final unitPrice = _fee(p) == null ? price : _withFee(price, p);
+    final parts = unitPrice.split('.');
+    final cents = int.parse(parts[0]) * 100 + int.parse((parts.length > 1 ? parts[1] : '').padRight(2, '0').substring(0, 2));
+    final t = (cents * qMilli + 500) ~/ 1000; // centavos, meia unidade para cima (como o servidor)
+    return '${t ~/ 100}.${(t % 100).toString().padLeft(2, '0')}';
+  }
+
   String? _fe(String f) => _error?.fieldErrors.where((e) => e.field == f).map((e) => e.message).firstOrNull;
 
   Future<void> _save() async {
@@ -447,7 +461,8 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           type: widget.type,
           delivery: _delivery
               ? (address: _address.text, reference: _reference.text, contact: _contact.text, agreedPayment: _agreed)
-              : null);
+              : null,
+          pickupPayment: _delivery ? null : _agreed);
       if (!mounted) return;
       final s = EngScope.of(context);
       await Navigator.of(context).pushReplacement(MaterialPageRoute<bool>(
@@ -486,10 +501,12 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
             kv('Taxa de entrega', '${formatMoney(_fee(p))} por unidade'),
             kv('Preço na entrega', formatMoney(_withFee(price, p))),
           ],
+          if (_estimate(p, unit, price) != null) kv('Total estimado', formatMoney(_estimate(p, unit, price))),
           if (_delivery) ...[
             if (_address.text.trim().isNotEmpty) kv('Endereço', _address.text.trim()),
             kv('Pagamento', agreed[_agreed] ?? '—'),
-          ],
+          ] else
+            kv('Pagamento', pickupPaymentLabels[_agreed] ?? '—'),
           const SizedBox(height: 4),
           const Text('O total é calculado pelo servidor com a tabela vigente e o estoque fica reservado ao salvar.',
               style: TextStyle(color: EngColors.muted, fontSize: 12)),
@@ -624,7 +641,30 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                 style: const TextStyle(color: EngColors.muted)),
           ),
         TextField(controller: _qty, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(labelText: 'Quantidade *', errorText: _fe('items[0].quantity'))),
+        if (_estimate(p, unit, price) != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Total: ${formatMoney(_estimate(p, unit, price))}',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          ),
+        if (!_delivery) ...[
+          const SizedBox(height: 12),
+          // ADR-048: o balconista diz como o cliente pagou; o patrão vê. Não confirma dinheiro no caixa.
+          DropdownButtonFormField<String>(
+            initialValue: _agreed,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: 'Como o cliente pagou? *', errorText: _fe('agreed_payment') ?? _payError),
+            items: [
+              for (final e in pickupPaymentLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() {
+              _agreed = v;
+              _payError = null;
+            }),
+          ),
+        ],
         if (_error != null && _error!.fieldErrors.isEmpty)
           Padding(padding: const EdgeInsets.only(top: 8),
               child: Semantics(liveRegion: true, child: Text(
@@ -637,6 +677,10 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
         FilledButton(onPressed: _busy ? null : () {
           if (_unit == _unchosen) {
             setState(() => _unitError = 'Escolha a cana de 2, de 3 ou de 4');
+            return;
+          }
+          if (!_delivery && _agreed == null) {
+            setState(() => _payError = 'Diga como o cliente pagou (ou Pendente)');
             return;
           }
           _review(p, unit, price);
@@ -812,8 +856,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       body = ListView(padding: const EdgeInsets.all(16), children: [
         Text(o.customerName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         _row('Situação', Text(orderStateLabels[o.state] ?? o.state)),
-        _row('Pagamento', Text(paymentStateLabels[o.paymentState] ?? o.paymentState,
+        _row('Pagamento', Text(
+            // Informado pelo balconista e ainda não conferido no caixa: não é "não pago", é "aguardando conferência".
+            o.paymentState == 'UNPAID' && o.type == 'PICKUP' && o.agreedPayment != null && o.agreedPayment != 'PENDING'
+                ? 'Aguardando conferência'
+                : paymentStateLabels[o.paymentState] ?? o.paymentState,
             style: TextStyle(color: o.paymentState == 'PAID' ? EngColors.green : EngColors.violet))),
+        if (o.type == 'PICKUP' && o.agreedPayment != null)
+          _row('Cliente pagou', Text(pickupPaymentLabels[o.agreedPayment] ?? o.agreedPayment!,
+              style: TextStyle(color: o.agreedPayment == 'PENDING' ? EngColors.warning : null))),
         _row('Cadastrado por', Text(o.createdByName)),
         const SizedBox(height: 12),
         if (o.state == 'CANCELLED')

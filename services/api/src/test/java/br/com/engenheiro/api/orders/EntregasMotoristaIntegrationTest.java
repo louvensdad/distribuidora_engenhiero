@@ -136,4 +136,22 @@ class EntregasMotoristaIntegrationTest {
         assertThat(api.get("/api/v1/orders/" + entrega.path("id").asString(), patrao.token()).json().path("total")
                 .asString()).isEqualTo("81.00");
     }
+
+    @Test
+    void balconistaInformaComoClientePagouNaRetirada() {
+        // ADR-048: informação para o patrão (não confirma caixa); "PENDING" = paga depois.
+        Api.Res pix = api.postWith("/api/v1/orders", balcao.token(), Map.of("type", "PICKUP", "customer_id", customer,
+                "agreed_payment", "PIX", "items", List.of(Map.of("product_id", product, "quantity", "1"))), key());
+        assertThat(pix.status()).as(pix.body()).isEqualTo(201);
+        assertThat(pix.json().path("agreed_payment").asString()).isEqualTo("PIX");
+        assertThat(pix.json().path("payment_state").asString()).isNotEqualTo("PAID");   // não vira pago sozinho
+        Api.Res pend = api.postWith("/api/v1/orders", balcao.token(), Map.of("type", "PICKUP", "customer_id", customer,
+                "agreed_payment", "PENDING", "items", List.of(Map.of("product_id", product, "quantity", "1"))), key());
+        assertThat(pend.json().path("agreed_payment").asString()).isEqualTo("PENDING");
+        assertThat(api.get("/api/v1/orders/" + pend.json().path("id").asString(), patrao.token()).json()
+                .path("agreed_payment").asString()).isEqualTo("PENDING");
+        Api.Res ruim = api.postWith("/api/v1/orders", balcao.token(), Map.of("type", "PICKUP", "customer_id", customer,
+                "agreed_payment", "CHEQUE", "items", List.of(Map.of("product_id", product, "quantity", "1"))), key());
+        assertThat(ruim.status()).isEqualTo(422);
+    }
 }

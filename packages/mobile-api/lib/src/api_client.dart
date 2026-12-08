@@ -153,10 +153,13 @@ class ApiClient {
   /// [type] PICKUP (balcão) ou DELIVERY (entregas, exige [delivery] com endereço e pagamento combinado).
   Future<OrderInfo> createOrder({required String idempotencyKey, required String customerId,
           required List<({String productId, String? unit, String quantity})> items, String type = 'PICKUP',
-          ({String? address, String? reference, String? contact, String? agreedPayment})? delivery}) async =>
+          ({String? address, String? reference, String? contact, String? agreedPayment})? delivery,
+          String? pickupPayment}) async =>
       OrderInfo.fromJson(await _post('/api/v1/orders', {
         'type': type,
         'customer_id': customerId,
+        // Retirada (ADR-048): como o cliente pagou; PENDING = paga depois. Só informa, não confirma caixa.
+        'agreed_payment': ?pickupPayment,
         if (delivery != null)
           'delivery': {
             if (delivery.address != null && delivery.address!.trim().isNotEmpty) 'address': delivery.address!.trim(),

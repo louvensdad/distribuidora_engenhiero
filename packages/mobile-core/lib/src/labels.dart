@@ -218,3 +218,12 @@ const receiptStatusLabels = {
   'DRAFT': 'Rascunho — aguardando conferência',
   'CONFIRMED': 'Confirmado',
 };
+
+/// Como o cliente pagou na retirada (ADR-048): informado pelo balconista; "Pendente" = paga depois.
+const pickupPaymentLabels = {
+  'CASH': 'Dinheiro',
+  'PIX': 'Pix',
+  'DEBIT': 'Débito',
+  'CREDIT': 'Crédito',
+  'PENDING': 'Pendente (paga depois)',
+};

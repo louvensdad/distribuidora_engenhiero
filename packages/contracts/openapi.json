@@ -2359,6 +2359,21 @@
                 "type": "null"
               }
             ]
+          },
+          "agreed_payment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "CASH",
+              "PIX",
+              "DEBIT",
+              "CREDIT",
+              "PENDING",
+              null
+            ],
+            "description": "Só retirada (ADR-048): como o cliente pagou; PENDING = paga depois. Não confirma caixa."
           }
         },
         "required": [
@@ -2635,6 +2650,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "agreed_payment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Retirada: como o cliente pagou (ADR-048); entrega: igual a delivery.agreed_payment"
           }
         },
         "required": [
