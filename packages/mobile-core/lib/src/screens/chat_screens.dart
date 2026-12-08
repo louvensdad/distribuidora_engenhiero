@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../chat_notifier.dart';
 import '../live_changes.dart';
 import '../scope.dart';
 
@@ -26,13 +29,19 @@ class ChatButton extends StatefulWidget {
 
 class _ChatButtonState extends State<ChatButton> {
   int _count = 0;
+  int? _unread; // null = ainda não carregou (o primeiro número não toca som)
   VoidCallback? _unsubscribe;
+  Timer? _background;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_unsubscribe == null) {
-      _unsubscribe = LiveChanges.of(EngScope.of(context).api).subscribe(_load);
+      final api = EngScope.of(context).api;
+      _unsubscribe = LiveChanges.of(api).subscribe(_load);
+      // ADR-052: também confere em segundo plano (a marca de mudanças só roda com o app na tela).
+      _background = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+      ChatNotifier.instance.keepAlive();
       _load();
     }
   }
@@ -40,17 +49,40 @@ class _ChatButtonState extends State<ChatButton> {
   @override
   void dispose() {
     _unsubscribe?.call();
+    _background?.cancel();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final api = EngScope.of(context).api;
     try {
-      final s = await EngScope.of(context).api.getJson('/api/v1/chat/summary');
-      final n = ((s['unread'] as num?) ?? 0).toInt() + ((s['pending_acks'] as num?) ?? 0).toInt();
+      final s = await api.getJson('/api/v1/chat/summary');
+      final unread = ((s['unread'] as num?) ?? 0).toInt();
+      final n = unread + ((s['pending_acks'] as num?) ?? 0).toInt();
+      final before = _unread;
+      _unread = unread;
+      if (before != null && unread > before) await _ring(api);
       if (mounted && n != _count) setState(() => _count = n);
     } on ApiException {
       // Sem rede: mantém o número anterior; o chat continua acessível.
     }
+  }
+
+  /// Mensagem nova: notificação com som dizendo quem mandou e o começo do texto.
+  Future<void> _ring(ApiClient api) async {
+    String title = 'Nova mensagem';
+    String body = 'Abra as conversas para ver.';
+    try {
+      final c = await api.getJson('/api/v1/chat/contacts');
+      final from = [for (final i in c['items'] as List) i as J].where((x) => ((x['unread'] as num?) ?? 0) > 0).firstOrNull;
+      if (from != null) {
+        title = from['admin'] == true ? 'Mensagem do patrão (${from['name']})' : 'Mensagem de ${from['name']}';
+        body = (from['last_message'] as String?) ?? body;
+      }
+    } on ApiException {
+      // Sem detalhes: avisa assim mesmo.
+    }
+    await ChatNotifier.instance.notify(title: title, body: body);
   }
 
   @override

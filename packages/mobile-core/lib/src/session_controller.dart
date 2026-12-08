@@ -2,6 +2,8 @@ import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_auth/engenheiro_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import 'chat_notifier.dart';
+
 sealed class SessionState {
   const SessionState();
 }
@@ -174,6 +176,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> signOut() async {
     await auth.logout();
+    await ChatNotifier.instance.release();
     _set(const SessionSignedOut());
   }
 }

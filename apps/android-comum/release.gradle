@@ -67,3 +67,13 @@ gradle.taskGraph.whenReady { grafo ->
                 "O release nunca é assinado com a chave de depuração.")
     }
 }
+
+// ADR-052: notificação local com som (flutter_local_notifications) exige desugaring da biblioteca Java nos 4 apps.
+android {
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+    }
+}
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+}
