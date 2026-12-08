@@ -41,12 +41,19 @@ public enum RoleTemplate {
             g("catalog", "view", Scope.ORGANIZATION)),
             Map.of(FieldClass.OPERATIONAL_CONTACT, Effect.ALLOW, FieldClass.DELIVERY_ADDRESS, Effect.ALLOW)),
 
+    // ADR-046: o motorista lança os pedidos de entrega que vai fazer e vê só os dele (OWN); escolhe o cliente na
+    // lista da unidade (nome, endereço e contato; documento pessoal continua oculto). Patrão vê tudo.
     MOTORISTA(Sector.ENTREGAS, false, Set.of(AppClients.ENTREGAS), List.of(
             g("trips", "view", Scope.ASSIGNED),
             g("trips", "confirm", Scope.ASSIGNED),
             g("vehicles", "view", Scope.ASSIGNED),
             g("fuel", "create", Scope.ASSIGNED),
-            g("fuel", "view", Scope.OWN)),
+            g("fuel", "view", Scope.OWN),
+            g("orders.delivery", "view", Scope.OWN),
+            g("orders.delivery", "create", Scope.OWN),
+            g("customers", "view", Scope.BRANCH),
+            g("customers", "create", Scope.BRANCH),
+            g("catalog", "view", Scope.ORGANIZATION)),
             Map.of(FieldClass.OPERATIONAL_CONTACT, Effect.ALLOW, FieldClass.DELIVERY_ADDRESS, Effect.ALLOW)),
 
     CONTADOR(Sector.CONTABILIDADE, false, Set.of(AppClients.CONTABIL), List.of(

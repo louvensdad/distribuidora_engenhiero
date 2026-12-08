@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:engenheiro_api/engenheiro_api.dart';
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
@@ -279,6 +281,13 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   String? _product;
   bool _single = false; // um produto só (a cana, ADR-045): já escolhido, sem busca nem campo Produto
   String _unit = '';
+  /// Medida ainda não escolhida (produto com pilhas: o vendedor diz qual cana, nada vem marcado sem querer).
+  static const _unchosen = '?';
+  String? _unitError;
+
+  /// Medida inicial: com pilhas (cana de 2/3/4), obriga escolher; sem pilhas, a unidade-base.
+  static String _initialUnit(Product? p) =>
+      p != null && p.conversions.any((c) => saleOnlyUnits.contains(c.unit)) ? _unchosen : '';
   final _qty = TextEditingController();
   final _key = ApiClient.newIdempotencyKey();
   bool _busy = false;
@@ -292,27 +301,75 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   final Map<String, Customer> _seenCustomers = {};
   final Map<String, Product> _seenProducts = {};
   bool get _delivery => widget.type == 'DELIVERY';
+  // Cliente rápido (ADR-046): a lista aparece enquanto digita ("P" → Paulo, Pedro); um toque escolhe.
+  Timer? _typing;
+  List<Customer> _suggestions = const [];
+  bool _creatingCustomer = false;
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  void _onCustomerTyped(String v) {
+    final c = _customer == null ? null : _seenCustomers[_customer];
+    if (c != null && v != c.name) setState(() => _customer = null);
+    _typing?.cancel();
+    if (v.trim().isEmpty) {
+      setState(() => _suggestions = const []);
+      return;
+    }
+    _typing = Timer(const Duration(milliseconds: 300), _suggest);
+  }
+
+  Future<void> _suggest() async {
+    final q = _customerSearch.text.trim();
+    try {
+      final page = await EngScope.of(context).api.customers(query: q, limit: 6);
+      if (!mounted || _customerSearch.text.trim() != q) return;
+      setState(() {
+        for (final x in page.items) {
+          _seenCustomers[x.id] = x;
+        }
+        _suggestions = page.items;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  void _pickCustomer(Customer c) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _seenCustomers[c.id] = c;
+      _customer = c.id;
+      _customerSearch.text = c.name;
+      _suggestions = const [];
+      if (_delivery) {
+        if (_address.text.isEmpty && c.address != null) _address.text = c.address!;
+        if (_contact.text.isEmpty && c.contact != null) _contact.text = c.contact!;
+      }
+    });
+  }
+
+  Future<void> _newCustomer() async {
+    final name = _customerSearch.text.trim();
+    setState(() => _creatingCustomer = true);
+    try {
+      final c = await EngScope.of(context).api.createCustomer(name: name);
+      if (mounted) _pickCustomer(c);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _creatingCustomer = false);
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_customers == null && _loadError == null) _load();
-  }
-
-  Future<void> _searchCustomers() async {
-    try {
-      final c = await EngScope.of(context).api.customers(query: _customerSearch.text.trim().isEmpty ? null : _customerSearch.text.trim());
-      if (mounted) {
-        setState(() {
-          for (final x in c.items) {
-            _seenCustomers[x.id] = x;
-          }
-          _customers = [if (_customer != null && !c.items.any((x) => x.id == _customer)) _seenCustomers[_customer]!, ...c.items];
-        });
-      }
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _loadError = e);
-    }
   }
 
   Future<void> _searchProducts() async {
@@ -348,12 +405,33 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           _customers = c.items;
           _products = p.items.where((x) => x.baseUnitConfirmed).toList();
           _single = p.items.length == 1 && _products!.length == 1;
-          if (_single) _product = _products!.first.id;
+          if (_single) {
+            _product = _products!.first.id;
+            _unit = _initialUnit(_products!.first);
+          }
         });
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _loadError = e);
     }
+  }
+
+  /// Taxa de entrega (ADR-047) que este pedido paga por unidade; null se não houver (ou se for retirada).
+  String? _fee(Product? p) {
+    final f = p?.deliveryFee;
+    if (!_delivery || f == null || (double.tryParse(f) ?? 0) <= 0) return null;
+    return f;
+  }
+
+  /// Preço da unidade com a taxa, em centavos exatos (sem ponto flutuante): só para mostrar; o servidor calcula o total.
+  String _withFee(String price, Product? p) {
+    int cents(String v) {
+      final parts = v.split('.');
+      final frac = (parts.length > 1 ? parts[1] : '').padRight(2, '0').substring(0, 2);
+      return int.parse(parts[0]) * 100 + int.parse(frac);
+    }
+    final t = cents(price) + cents(_fee(p) ?? '0');
+    return '${t ~/ 100}.${(t % 100).toString().padLeft(2, '0')}';
   }
 
   String? _fe(String f) => _error?.fieldErrors.where((e) => e.field == f).map((e) => e.message).firstOrNull;
@@ -404,6 +482,10 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           kv('Produto', p?.name ?? '—'),
           kv('Quantidade', _qty.text.trim().isEmpty ? '—' : '${_qty.text.trim()} ${unit == null ? '' : unitLabel(unit, _qty.text.trim())}'),
           kv('Preço vigente', price == null ? 'sem preço nesta medida' : formatMoney(price)),
+          if (price != null && _fee(p) != null) ...[
+            kv('Taxa de entrega', '${formatMoney(_fee(p))} por unidade'),
+            kv('Preço na entrega', formatMoney(_withFee(price, p))),
+          ],
           if (_delivery) ...[
             if (_address.text.trim().isNotEmpty) kv('Endereço', _address.text.trim()),
             kv('Pagamento', agreed[_agreed] ?? '—'),
@@ -433,25 +515,37 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
       body = ListView(padding: const EdgeInsets.all(16), children: [
         TextField(
           controller: _customerSearch,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(labelText: 'Buscar cliente', prefixIcon: Padding(padding: EdgeInsets.all(12), child: EngIcon('search', size: 18))),
-          onSubmitted: (_) => _searchCustomers(),
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            labelText: 'Cliente *',
+            hintText: 'Digite o começo do nome',
+            errorText: _fe('customer_id'),
+            prefixIcon: const Padding(padding: EdgeInsets.all(12), child: EngIcon('search', size: 18)),
+            suffixIcon: _customer != null ? const Padding(padding: EdgeInsets.all(12), child: EngIcon('check', size: 18, color: EngColors.green)) : null,
+          ),
+          onChanged: _onCustomerTyped,
         ),
-        DropdownButtonFormField<String>(
-          key: ValueKey('c${_customers!.length}${_customers!.firstOrNull?.id}'),
-          initialValue: _customer,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: 'Cliente *', errorText: _fe('customer_id')),
-          items: [for (final c in _customers!) DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))],
-          onChanged: (v) => setState(() {
-            _customer = v;
-            final c = v == null ? null : _seenCustomers[v];
-            if (_delivery && c != null) {
-              if (_address.text.isEmpty && c.address != null) _address.text = c.address!;
-              if (_contact.text.isEmpty && c.contact != null) _contact.text = c.contact!;
-            }
-          }),
-        ),
+        if (_customer == null && _customerSearch.text.trim().isNotEmpty)
+          Card(
+            margin: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Column(children: [
+              for (final c in _suggestions)
+                ListTile(
+                  dense: true,
+                  title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: c.address == null ? null : Text(c.address!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () => _pickCustomer(c),
+                ),
+              if (EngScope.of(context).me.can('customers.create'))
+                ListTile(
+                  dense: true,
+                  leading: const EngIcon('plus', size: 18),
+                  title: Text('Cadastrar “${_customerSearch.text.trim()}” como cliente novo'),
+                  enabled: !_creatingCustomer,
+                  onTap: _newCustomer,
+                ),
+            ]),
+          ),
         if (_delivery) ...[
           const SizedBox(height: 12),
           if (EngScope.of(context).me.canSeeField('delivery_address')) ...[
@@ -492,25 +586,41 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           items: [for (final x in _products!) DropdownMenuItem(value: x.id, child: Text(x.name, overflow: TextOverflow.ellipsis))],
           onChanged: (v) => setState(() {
             _product = v;
-            _unit = '';
+            _unit = _initialUnit(_products!.where((x) => x.id == v).firstOrNull);
           }),
         ),
         ],
         if (p != null)
           DropdownButtonFormField<String>(
-            initialValue: _unit,
+            key: ValueKey('u$_product'),
+            initialValue: _unit == _unchosen ? null : _unit,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Medida'),
+            decoration: InputDecoration(
+                labelText: _unit == _unchosen || saleOnlyUnits.contains(_unit) ? 'Qual cana? *' : 'Medida',
+                hintText: 'Cana de 2, de 3 ou de 4',
+                errorText: _fe('items[0].unit') ?? _unitError),
             items: [
+              // Pilhas primeiro, na ordem 2, 3, 4 (ADR-045); a dúzia inteira por último.
+              for (final u in saleOnlyUnits)
+                if (p.conversions.any((c) => c.unit == u)) DropdownMenuItem(value: u, child: Text(unitLabel(u, '1'))),
+              for (final c in p.conversions.where((c) => !saleOnlyUnits.contains(c.unit)))
+                DropdownMenuItem(value: c.unit, child: Text(unitLabel(c.unit))),
               DropdownMenuItem(value: '', child: Text(unitLabel(p.baseUnit))),
-              for (final c in p.conversions) DropdownMenuItem(value: c.unit, child: Text(unitLabel(c.unit))),
             ],
-            onChanged: (v) => setState(() => _unit = v ?? ''),
+            onChanged: (v) => setState(() {
+              _unit = v ?? '';
+              _unitError = null;
+            }),
           ),
         if (p != null)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 12), // folga para o rótulo flutuante de Quantidade
-            child: Text(price == null ? 'Sem preço nesta medida' : 'Preço vigente: ${formatMoney(price)} por ${unitLabel(unit!, '1')}',
+            child: Text(_unit == _unchosen
+                    ? 'Escolha a cana para ver o preço'
+                    : price == null
+                        ? 'Sem preço nesta medida'
+                        : 'Preço vigente: ${formatMoney(price)} por ${unitLabel(unit!, '1')}'
+                            '${_fee(p) == null ? '' : ' + ${formatMoney(_fee(p))} de entrega = ${formatMoney(_withFee(price, p))}'}',
                 style: const TextStyle(color: EngColors.muted)),
           ),
         TextField(controller: _qty, keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -524,7 +634,13 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                       : _error!.message,
                   style: const TextStyle(color: EngColors.error)))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _busy ? null : () => _review(p, unit, price), child: Text(_busy ? 'Salvando…' : 'Revisar pedido')),
+        FilledButton(onPressed: _busy ? null : () {
+          if (_unit == _unchosen) {
+            setState(() => _unitError = 'Escolha a cana de 2, de 3 ou de 4');
+            return;
+          }
+          _review(p, unit, price);
+        }, child: Text(_busy ? 'Salvando…' : 'Revisar pedido')),
         const SizedBox(height: 8),
         const Text('O total é calculado pelo servidor com a tabela vigente.', style: TextStyle(color: EngColors.muted, fontSize: 12)),
       ]);
@@ -640,6 +756,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     const separado = {'READY', 'PARTIALLY_FULFILLED', 'FULFILLED'};
     final pago = o.paymentState == 'PAID' || o.paymentState == 'ON_ACCOUNT';
     final retirado = o.state == 'FULFILLED';
+    final entrega = o.type == 'DELIVERY';
     EngStepState st(bool done, bool started) => done ? EngStepState.done : (started ? EngStepState.current : EngStepState.todo);
     return [
       (title: 'Pedido confirmado', detail: 'Estoque reservado ao salvar', state: EngStepState.done),
@@ -647,10 +764,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ? (paymentStateLabels[o.paymentState] ?? o.paymentState)
           : o.pending != '0.00' ? 'Aguardando conferência de ${formatMoney(o.pending)}' : 'Falta ${formatMoney(o.balanceDue)}',
         state: st(pago, o.pending != '0.00' || o.paid != '0.00')),
-      (title: 'Separação', detail: separado.contains(o.state) ? 'Pronto para retirada' : 'Separar a mercadoria do pedido',
+      (title: 'Separação', detail: separado.contains(o.state)
+          ? (entrega ? 'Pronto para sair na entrega' : 'Pronto para retirada') : 'Separar a mercadoria do pedido',
         state: st(separado.contains(o.state), false)),
-      (title: 'Retirada concluída', detail: retirado ? 'Mercadoria entregue ao cliente'
-          : o.state == 'PARTIALLY_FULFILLED' ? 'Entregue em parte' : 'Confirmar quando o cliente levar',
+      (title: entrega ? 'Entrega concluída' : 'Retirada concluída', detail: retirado ? 'Mercadoria entregue ao cliente'
+          : o.state == 'PARTIALLY_FULFILLED' ? 'Entregue em parte'
+          : entrega ? 'Confirmar quando entregar no endereço' : 'Confirmar quando o cliente levar',
         state: st(retirado, o.state == 'PARTIALLY_FULFILLED')),
     ];
   }

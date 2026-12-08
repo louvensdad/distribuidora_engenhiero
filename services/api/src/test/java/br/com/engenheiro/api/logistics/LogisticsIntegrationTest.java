@@ -207,13 +207,15 @@ class LogisticsIntegrationTest {
         assertThat(api.get("/api/v1/trips/" + tB.path("id").asString(), motoristaA.token()).status()).isEqualTo(404);
         assertThat(api.postWith("/api/v1/trips/" + tB.path("id").asString() + "/depart", motoristaA.token(),
                 Map.of("odometer", "45200"), ifMatch(tB.path("version").asLong())).status()).isEqualTo(404);
-        // Vê endereço e contato da entrega atribuída, sem acesso ao cadastro/pedidos.
+        // Vê endereço e contato da entrega atribuída; pedido alheio continua fechado (ADR-046: só os que ele lança).
         JsonNode mine = api.get("/api/v1/trips/" + tA.path("id").asString(), motoristaA.token()).json();
         JsonNode stopOrder = mine.path("stops").get(0).path("order");
         assertThat(stopOrder.path("delivery").path("address").asString()).isEqualTo("Rua Exemplo, 100 — Centro");
         assertThat(stopOrder.path("balance_due").asString()).isEqualTo("30.00");
-        assertThat(api.get("/api/v1/orders/" + o1, motoristaA.token()).status()).isEqualTo(403);
-        assertThat(api.get("/api/v1/customers/" + customer, motoristaA.token()).status()).isEqualTo(403);
+        assertThat(api.get("/api/v1/orders/" + o1, motoristaA.token()).status()).isIn(403, 404);
+        // ADR-046: escolhe o cliente na lista para lançar entrega, sem o documento pessoal.
+        JsonNode cli = api.get("/api/v1/customers/" + customer, motoristaA.token()).json();
+        assertThat(cli.path("personal_document").isNull()).isTrue();
         // Veículos: só o da própria viagem.
         JsonNode vs = api.get("/api/v1/vehicles", motoristaA.token()).json().path("items");
         assertThat(vs).hasSize(1);

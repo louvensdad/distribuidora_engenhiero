@@ -162,12 +162,13 @@ class EntregasAppIntegrationTest {
         Api.Res cross = api.postWith("/api/v1/trips/" + tA.path("id").asString() + "/deliveries", motoristaA.token(),
                 Map.of("stop_id", stopB, "recipient_name", "X"), key());
         assertThat(cross.status()).isIn(404, 422);
-        assertThat(api.get("/api/v1/orders/" + oB, motoristaB.token()).status()).isEqualTo(403); // pedido só pela viagem
+        assertThat(api.get("/api/v1/orders/" + oB, motoristaB.token()).status()).isIn(403, 404); // pedido só pela viagem
         assertThat(jdbc.sql("SELECT count(*) FROM fulfillments WHERE order_id = :o").param("o", UUID.fromString(oB))
                 .query(Long.class).single()).isZero();
-        // Dados mínimos: motorista não lista clientes nem pedidos, e a viagem não traz documento do cliente nem custo.
-        assertThat(api.get("/api/v1/customers", motoristaA.token()).status()).isEqualTo(403);
-        assertThat(api.get("/api/v1/orders", motoristaA.token()).status()).isEqualTo(403);
+        // Dados mínimos (ADR-046): lista de pedidos só com os que ele lançou (aqui nenhum); clientes sem documento; a
+        // viagem não traz documento do cliente nem custo.
+        assertThat(api.get("/api/v1/orders", motoristaA.token()).json().path("items")).isEmpty();
+        assertThat(api.get("/api/v1/customers", motoristaA.token()).body()).doesNotContain("11222333000181");
         String own = api.get("/api/v1/trips/" + tA.path("id").asString(), motoristaA.token()).body();
         assertThat(own).contains("Rua Exemplo, 100").doesNotContain("11222333000181").doesNotContain("unit_cost");
     }

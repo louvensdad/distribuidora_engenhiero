@@ -200,7 +200,9 @@ public class CustomerService {
         String[] c = decodeCursor(cursor);
         var spec = jdbc.sql(SELECT + " WHERE " + scope.sql()
                         + " AND c.status = 'ACTIVE'"
-                        + " AND (CAST(:q AS text) IS NULL OR c.name ILIKE '%' || CAST(:q AS text) || '%' ESCAPE '\\')"
+                        // Começo do nome ou de uma palavra dele: "P" traz Paulo, Pedro e "Mercado Pedro", não "Supermercado".
+                        + " AND (CAST(:q AS text) IS NULL OR c.name ILIKE CAST(:q AS text) || '%' ESCAPE '\\'"
+                        + " OR c.name ILIKE '% ' || CAST(:q AS text) || '%' ESCAPE '\\')"
                         + " AND (CAST(:cname AS text) IS NULL OR (c.name, c.id) > (CAST(:cname AS text), CAST(:cid AS uuid)))"
                         + " ORDER BY c.name, c.id LIMIT :lim")
                 .param("q", br.com.engenheiro.api.shared.web.SearchText.like(

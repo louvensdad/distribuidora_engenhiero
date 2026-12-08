@@ -46,6 +46,7 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
   const [adding, setAdding] = useState(false);
   const [pricing, setPricing] = useState(false);
   const [price, setPrice] = useState({ unit: "", price: "" });
+  const [fee, setFee] = useState(p.delivery_fee ?? "");
   const [conv, setConv] = useState({ unit: "", factor: "" });
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,8 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
           ? <span className="badge badge-ok" title={p.unit_confirmed_at ? `Confirmada em ${formatDateTime(p.unit_confirmed_at)}` : undefined}>confirmada</span>
           : <span className="badge badge-error">não confirmada — não movimenta estoque</span>}</td>
         <td data-label="Conversões">{p.conversions.length === 0 ? "—" : p.conversions.map((c) => `1 ${unitLabel(c.unit, "1")} = ${formatDecimal(c.factor)} ${unitLabel(p.base_unit, c.factor)}`).join(" · ")}</td>
-        <td data-label="Preço de venda">{p.prices?.length ? p.prices.map((x) => `${formatMoney(x.price)} / ${unitLabel(x.unit, "1")}`).join(" · ") : "sem preço"}</td>
+        <td data-label="Preço de venda">{p.prices?.length ? p.prices.map((x) => `${formatMoney(x.price)} / ${unitLabel(x.unit, "1")}`).join(" · ") : "sem preço"}
+          {p.delivery_fee && Number(p.delivery_fee) > 0 && <div className="muted small">+ {formatMoney(p.delivery_fee)} por unidade na entrega</div>}</td>
         <td>
           {can("catalog.edit_draft") && (
             <div className="row-actions">
@@ -95,6 +97,13 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
             <input id={"pr-v-" + p.id} className="money" inputMode="decimal" placeholder="R$" value={price.price} onChange={(e) => setPrice({ ...price, price: e.target.value })} />
             <button className="btn btn-small btn-primary" disabled={busy || !price.price}>Salvar nova vigência</button>
             {error && <span className="field-error" role="alert">{error.fieldErrors[0]?.message ?? error.message}</span>}
+          </form>
+          {/* ADR-047: somada ao preço de cada unidade só no pedido de entrega; zero tira a taxa. */}
+          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); void run(`/api/v1/products/${p.id}/delivery-fee`, { fee: toDecimal(fee) }); }}>
+            <label htmlFor={"pr-t-" + p.id}>Taxa de entrega por unidade</label>
+            <input id={"pr-t-" + p.id} className="money" inputMode="decimal" placeholder="R$" value={fee} onChange={(e) => setFee(e.target.value)} />
+            <button className="btn btn-small btn-primary" disabled={busy || fee === ""}>Salvar taxa</button>
+            <span className="muted small">Entrega = preço + taxa (ex.: R$ 26 + R$ 1 = R$ 27). Retirada não paga. 0 tira a taxa.</span>
           </form>
         </td></tr>
       )}

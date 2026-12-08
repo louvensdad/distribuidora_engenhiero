@@ -197,6 +197,8 @@ export function OrderFormPage() {
                 </Field>
                 <div className="field"><span>Preço vigente</span><strong>{p ? (price ? `${formatMoney(price.price)} / ${unitLabel(unit!, "1")}` : "sem preço") : "—"}</strong>
                   {p && !price && <Link className="small" to="/operation/products">Definir preço desta medida</Link>}
+                  {p && price && type === "DELIVERY" && Number(p.delivery_fee ?? 0) > 0 && (
+                    <span className="muted small">+ {formatMoney(p.delivery_fee!)} de entrega = {formatMoney((Number(price.price) + Number(p.delivery_fee)).toFixed(2))}</span>)}
                   {p && balances.status === "ready" && <span className="muted small">Disponível: {formatQty(available(p.id)?.available ?? "0", p.base_unit)}</span>}
                 </div>
                 {mayDiscount ? (

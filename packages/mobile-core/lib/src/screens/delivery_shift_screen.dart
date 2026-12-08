@@ -48,6 +48,9 @@ class DeliveryShiftScreen extends StatelessWidget {
           if (active != null) 'detail': await api.trip(active.id),
           if (!driver && me.can('orders.delivery.view'))
             'orders': await api.getJson('/api/v1/orders', {'type': 'DELIVERY', 'state': 'CONFIRMED', 'limit': '50'}),
+          // ADR-046: o motorista lança as entregas que vai fazer; o servidor devolve só as dele.
+          if (driver && me.can('orders.delivery.view'))
+            'mine': await api.getJson('/api/v1/orders', {'type': 'DELIVERY', 'limit': '20'}),
           if (me.can('own_cash.view')) 'cash': await api.getJson('/api/v1/cash-sessions/current'),
         };
       },
@@ -68,6 +71,15 @@ class DeliveryShiftScreen extends StatelessWidget {
           final next = t == null ? null : tripSteps(t).where((s) => s.state != EngStepState.done).firstOrNull;
           final pending = t?.stops.where((s) => s.state == 'PENDING').toList() ?? const <TripStopInfo>[];
           return [
+            greetingHeader(me.displayName, 'MINHA ROTA', 'Viagem, entregas e veículo do turno.'),
+            if (me.can('orders.delivery.create')) ...[
+              FilledButton.icon(onPressed: () async {
+                final created = await pushRaw<bool>(context, const NewOrderScreen(type: 'DELIVERY'));
+                if (created == true) reload();
+              }, icon: const Icon(Icons.add), label: const Text('Lançar entrega')),
+              const SizedBox(height: 12),
+            ],
+            if (d['mine'] != null) _myOrdersCard(context, items(d['mine'] as J)),
             if (t == null)
               const EngNoticeCard(title: 'Nenhuma viagem atribuída',
                   message: 'Quando a coordenação atribuir uma viagem a você, ela aparece aqui.')
@@ -112,6 +124,7 @@ class DeliveryShiftScreen extends StatelessWidget {
         final orders = d['orders'] == null ? null : items(d['orders'] as J);
         final moreOrders = (d['orders'] as J?)?['next_cursor'] != null;
         return [
+          greetingHeader(me.displayName, 'MINHA OPERAÇÃO', 'Viagens, pedidos de entrega e veículos.'),
           if (me.can('trips.assign') && me.can('trips.create')) ...[
             FilledButton(onPressed: () async {
               final id = await pushRaw<String>(context, const DispatchScreen());
@@ -154,6 +167,21 @@ class DeliveryShiftScreen extends StatelessWidget {
     );
   }
 }
+
+/// Entregas que o motorista lançou (só as dele, filtradas pelo servidor), com cliente, quantidade e situação.
+Widget _myOrdersCard(BuildContext context, List<J> mine) => EngNavCard(
+      icon: 'order',
+      title: 'Minhas entregas lançadas',
+      subtitle: mine.isEmpty ? 'Nenhuma ainda: toque em Lançar entrega' : '${mine.length} pedido(s)',
+      detail: mine.isEmpty
+          ? null
+          : [
+              for (final o in mine.take(5))
+                '#${o['number']} ${o['customer_name']} · ${formatMoney(strOrNull(o['total']))} · '
+                    '${labelOf(orderStateLabels, '${o['state']}')}'
+            ].join('\n'),
+      onTap: () => _go(context, 'pedidos', 'Pedidos de entrega', const OrdersScreen(type: 'DELIVERY')),
+    );
 
 /// "Minha viagem" (desenho entregas-viagem): a viagem em andamento do motorista, com as cinco etapas.
 class MyTripScreen extends StatefulWidget {
@@ -312,6 +340,7 @@ class DeliveryMoreScreen extends StatelessWidget {
     Widget item(String icon, String title, String sub, Widget screen) =>
         EngNavCard(icon: icon, title: title, subtitle: sub, onTap: () => pushScreen(context, title, screen));
     return ListView(padding: const EdgeInsets.all(16), children: [
+      const EngPageHeader(eyebrow: 'MAIS', title: 'Encontre o que precisa.'),
       // Motorista que também atende pedidos: "Pedidos" não está nas abas dele.
       if (driver && me.can('orders.delivery.view'))
         item('order', 'Pedidos de entrega', 'Endereço, pagamento combinado e situação', const OrdersScreen(type: 'DELIVERY')),

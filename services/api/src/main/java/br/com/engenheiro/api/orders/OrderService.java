@@ -96,7 +96,7 @@ public class OrderService {
     public record LineView(int line_no, UUID product_id, String sku, String product_name, String unit, String factor,
                            String quantity, String base_quantity, String base_unit, String unit_price, String gross,
                            String discount, String net, String fulfilled_quantity, String cancelled_quantity,
-                           String returned_quantity, String remaining_quantity) {
+                           String returned_quantity, String remaining_quantity, String delivery_fee) {
     }
 
     public record DeliveryView(String address, String reference, String contact, OffsetDateTime window_start,
@@ -133,7 +133,7 @@ public class OrderService {
                    BigDecimal factor, BigDecimal quantity, BigDecimal baseQuantity, BigDecimal unitPrice,
                    BigDecimal gross, BigDecimal discount, BigDecimal net, UUID reservationId,
                    BigDecimal fulfilledBaseQty, BigDecimal cancelledBaseQty, BigDecimal returnedBaseQty,
-                   BigDecimal recognizedNet) {
+                   BigDecimal recognizedNet, BigDecimal deliveryFee) {
         BigDecimal open() {
             return baseQuantity.subtract(fulfilledBaseQty).subtract(cancelledBaseQty);
         }
@@ -179,7 +179,7 @@ public class OrderService {
         if (items.isEmpty() || items.size() > 50) {
             errors.add(new FieldError("items", "Informe de 1 a 50 itens"));
         }
-        record Parsed(Resolved p, BigDecimal qty, BigDecimal price, BigDecimal gross, BigDecimal discount) {
+        record Parsed(Resolved p, BigDecimal qty, BigDecimal price, BigDecimal fee, BigDecimal gross, BigDecimal discount) {
         }
         List<Parsed> parsed = new ArrayList<>();
         BigDecimal discountTotal = BigDecimal.ZERO;
@@ -199,14 +199,17 @@ public class OrderService {
                         + Units.quantity(BigDecimal.ONE, p.unit()).substring(2) + ". Defina em Estoque › Produtos › Preço"));
                 continue;
             }
-            BigDecimal gross = Decimals.money(qty.multiply(price.get()));
+            // ADR-047: entrega cobra a taxa vigente do produto em cada unidade vendida (retirada não paga).
+            BigDecimal fee = type.equals("DELIVERY") ? products.currentDeliveryFee(p.productId()) : BigDecimal.ZERO.setScale(2);
+            BigDecimal unitPrice = price.get().add(fee);
+            BigDecimal gross = Decimals.money(qty.multiply(unitPrice));
             BigDecimal d = disc == null ? BigDecimal.ZERO.setScale(2) : disc;
             if (d.compareTo(gross) > 0) {
                 errors.add(new FieldError(f + ".requested_discount", "Desconto maior que o valor do item"));
                 continue;
             }
             discountTotal = discountTotal.add(d);
-            parsed.add(new Parsed(p, qty, price.get(), gross, d));
+            parsed.add(new Parsed(p, qty, unitPrice, fee, gross, d));
         }
         if (!errors.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
@@ -273,13 +276,13 @@ public class OrderService {
             UUID lineId = Ids.newId();
             jdbc.sql("""
                             INSERT INTO order_lines (id, order_id, line_no, product_id, unit, factor, quantity,
-                                                     base_quantity, unit_price, gross, discount, net)
-                            VALUES (:id, :o, :n, :p, :u, :f, :q, :bq, :price, :g, :d, :net)
+                                                     base_quantity, unit_price, gross, discount, net, delivery_fee)
+                            VALUES (:id, :o, :n, :p, :u, :f, :q, :bq, :price, :g, :d, :net, :fee)
                             """)
                     .param("id", lineId).param("o", id).param("n", i + 1).param("p", p.p().productId())
                     .param("u", p.p().unit()).param("f", p.p().factor()).param("q", p.qty())
                     .param("bq", p.qty().multiply(p.p().factor())).param("price", p.price()).param("g", p.gross())
-                    .param("d", p.discount()).param("net", p.gross().subtract(p.discount())).update();
+                    .param("d", p.discount()).param("net", p.gross().subtract(p.discount())).param("fee", p.fee()).update();
             inserted.add(new Inserted(lineId, p));
         }
         // Reserva atômica, em ordem fixa de produto (sem impasse entre pedidos simultâneos).
@@ -945,7 +948,8 @@ public class OrderService {
         return jdbc.sql("""
                         SELECT l.id, l.line_no, l.product_id, p.sku, p.name AS product_name, p.base_unit, l.unit, l.factor,
                                l.quantity, l.base_quantity, l.unit_price, l.gross, l.discount, l.net, l.reservation_id,
-                               l.fulfilled_base_qty, l.cancelled_base_qty, l.returned_base_qty, l.recognized_net
+                               l.fulfilled_base_qty, l.cancelled_base_qty, l.returned_base_qty, l.recognized_net,
+                               l.delivery_fee
                           FROM order_lines l JOIN products p ON p.id = l.product_id
                          WHERE l.order_id = :o ORDER BY l.line_no
                         """).param("o", orderId).query(LineRow.class).list();
@@ -962,7 +966,8 @@ public class OrderService {
                 Decimals.str(l.fulfilledBaseQty().divide(l.factor(), 6, RoundingMode.HALF_UP)),
                 Decimals.str(l.cancelledBaseQty().divide(l.factor(), 6, RoundingMode.HALF_UP)),
                 Decimals.str(l.returnedBaseQty().divide(l.factor(), 6, RoundingMode.HALF_UP)),
-                Decimals.str(l.open().divide(l.factor(), 6, RoundingMode.HALF_UP)))).toList();
+                Decimals.str(l.open().divide(l.factor(), 6, RoundingMode.HALF_UP)), Decimals.moneyStr(l.deliveryFee())))
+                .toList();
         return new OrderView(o.id(), o.number(), o.type(), o.state(), o.paymentState(), o.customerId(), o.customerName(),
                 o.branchName(), Decimals.moneyStr(o.grossTotal()), Decimals.moneyStr(o.discountTotal()),
                 Decimals.moneyStr(o.total()), Decimals.moneyStr(effective), Decimals.moneyStr(o.paidAmount()),

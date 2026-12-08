@@ -701,6 +701,10 @@
             "items": {
               "$ref": "#/components/schemas/Price"
             }
+          },
+          "delivery_fee": {
+            "type": "string",
+            "description": "Taxa de entrega vigente por unidade vendida (ADR-047)"
           }
         },
         "required": [
@@ -2462,6 +2466,10 @@
               "null"
             ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "delivery_fee": {
+            "type": "string",
+            "description": "Parte do preço da unidade que é taxa de entrega (ADR-047)"
           }
         },
         "required": [
@@ -11362,6 +11370,19 @@
           "full_name",
           "username"
         ]
+      },
+      "DeliveryFeeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fee": {
+            "type": "string",
+            "description": "Decimal; 0 tira a taxa"
+          }
+        },
+        "required": [
+          "fee"
+        ]
       }
     }
   },
@@ -13828,6 +13849,71 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PriceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}/delivery-fee": {
+      "post": {
+        "summary": "Taxa de entrega por unidade vendida, com vigência (ADR-047)",
+        "x-capability": "catalog.edit_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryFeeInput"
               }
             }
           }

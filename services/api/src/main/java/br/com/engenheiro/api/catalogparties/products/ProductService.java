@@ -57,10 +57,14 @@ public class ProductService {
 
     public record ProductView(UUID id, String sku, String name, String base_unit, boolean base_unit_confirmed,
                               OffsetDateTime unit_confirmed_at, String status, long version,
-                              List<ConversionView> conversions, List<PriceView> prices, OffsetDateTime created_at) {
+                              List<ConversionView> conversions, List<PriceView> prices, String delivery_fee,
+                              OffsetDateTime created_at) {
     }
 
     public record PriceInput(String unit, String price) {
+    }
+
+    public record DeliveryFeeInput(String fee) {
     }
 
     record PriceRow(String unit, BigDecimal price, OffsetDateTime validFrom) {
@@ -186,6 +190,40 @@ public class ProductService {
         audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
                 actor.clientId(), "catalog.products.price", "product", id.toString(), "SUCCESS", null, changes, "api"));
         return view(find(id).orElseThrow());
+    }
+
+    /**
+     * Taxa de entrega por unidade vendida (ADR-047), com vigência como o preço; zero tira a taxa. Pedidos de entrega
+     * somam a taxa vigente ao preço de cada unidade; retirada não paga.
+     */
+    @Transactional
+    public ProductView setDeliveryFee(Actor actor, UUID id, long expectedVersion, DeliveryFeeInput in) {
+        requireRow(actor, id, "edit_draft");
+        List<FieldError> errors = new ArrayList<>();
+        BigDecimal fee = Decimals.parse(in == null ? null : in.fee(), Decimals.MONEY_SCALE, true, "fee", errors);
+        if (fee != null && fee.compareTo(new BigDecimal("100000")) > 0) {
+            errors.add(new FieldError("fee", "Taxa muito alta"));
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Corrija os campos indicados.", errors);
+        }
+        bumpVersion(actor, id, expectedVersion);
+        BigDecimal previous = currentDeliveryFee(id);
+        jdbc.sql("INSERT INTO product_delivery_fees (id, product_id, fee, created_by) VALUES (:id, :p, :v, :by)")
+                .param("id", Ids.newId()).param("p", id).param("v", fee).param("by", actor.userId()).update();
+        Map<String, Object> changes = new java.util.HashMap<>();
+        changes.put("delivery_fee", fee.toPlainString());
+        changes.put("previous_delivery_fee", previous.toPlainString());
+        audit.record(new AuditEntry(actor.organizationId(), actor.branchId(), actor.userId(), "USER",
+                actor.clientId(), "catalog.products.delivery_fee", "product", id.toString(), "SUCCESS", null, changes, "api"));
+        return view(find(id).orElseThrow());
+    }
+
+    /** Taxa de entrega vigente por unidade vendida; sem cadastro = zero. */
+    public BigDecimal currentDeliveryFee(UUID productId) {
+        return jdbc.sql("SELECT fee FROM product_delivery_fees WHERE product_id = :p AND valid_from <= clock_timestamp() "
+                        + "ORDER BY valid_from DESC, id DESC LIMIT 1")
+                .param("p", productId).query(BigDecimal.class).optional().orElse(BigDecimal.ZERO.setScale(2));
     }
 
     public Optional<BigDecimal> currentPrice(UUID productId, String unit) {
@@ -327,6 +365,6 @@ public class ProductService {
                 .param("p", r.id()).query(PriceRow.class).list().stream()
                 .map(x -> new PriceView(x.unit(), Decimals.moneyStr(x.price()), x.validFrom())).toList();
         return new ProductView(r.id(), r.sku(), r.name(), r.baseUnit(), r.baseUnitConfirmed(), r.unitConfirmedAt(),
-                r.status(), r.version(), conv, prices, r.createdAt());
+                r.status(), r.version(), conv, prices, Decimals.moneyStr(currentDeliveryFee(r.id())), r.createdAt());
     }
 }

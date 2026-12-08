@@ -155,9 +155,11 @@ class ProductConversion {
 
 class Product {
   const Product({required this.id, required this.sku, required this.name, required this.baseUnit,
-      required this.baseUnitConfirmed, required this.conversions, this.prices = const {}});
+      required this.baseUnitConfirmed, required this.conversions, this.prices = const {}, this.deliveryFee});
   /// Preço vigente por medida (texto decimal do servidor).
   final Map<String, String> prices;
+  /// Taxa de entrega vigente por unidade vendida (ADR-047); só o pedido de entrega paga.
+  final String? deliveryFee;
   final String id;
   final String sku;
   final String name;
@@ -173,6 +175,7 @@ class Product {
         baseUnitConfirmed: j['base_unit_confirmed'] as bool,
         conversions: [for (final c in (j['conversions'] as List?) ?? const []) ProductConversion.fromJson(c as Map<String, dynamic>)],
         prices: {for (final p in (j['prices'] as List?) ?? const []) (p as Map)['unit'] as String: p['price'] as String},
+        deliveryFee: j['delivery_fee'] as String?,
       );
 }
 

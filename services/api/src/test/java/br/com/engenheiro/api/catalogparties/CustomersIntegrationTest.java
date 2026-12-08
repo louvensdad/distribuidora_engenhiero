@@ -130,7 +130,7 @@ class CustomersIntegrationTest {
     void semCapacidadeRetorna403MesmoComIdValido() {
         String id = createAsPatrao("Cliente Y");
         assertThat(api.get("/api/v1/customers/" + id, contador.token()).status()).isEqualTo(403);
-        assertThat(api.get("/api/v1/customers", motorista.token()).status()).isEqualTo(403);
+        assertThat(api.get("/api/v1/customers", contador.token()).status()).isEqualTo(403);
         assertThat(api.post("/api/v1/customers", contador.token(), Map.of("name", "Z"), null).status())
                 .isEqualTo(403);
     }
@@ -184,10 +184,13 @@ class CustomersIntegrationTest {
     }
 
     @Test
-    void motoristaNaoRecebeCadastroDeClientePeloAppDeEntregas() {
+    void motoristaVeClienteParaLancarEntregaSemDocumentoPessoal() {
+        // ADR-046: o motorista escolhe o cliente na lista (nome, endereço, contato); documento pessoal fica oculto.
         String id = createAsPatrao("Cliente W");
-        assertThat(api.get("/api/v1/customers/" + id, motorista.tokenFor(AppClients.ENTREGAS)).status())
-                .isEqualTo(403);
+        JsonNode c = api.get("/api/v1/customers/" + id, motorista.tokenFor(AppClients.ENTREGAS)).json();
+        assertThat(c.path("address").asString()).isEqualTo("Rua Exemplo, 100");
+        assertThat(c.path("personal_document").isNull()).isTrue();
+        assertThat(list(c.path("masked_fields"))).contains("personal_document");
     }
 
     private static List<String> names(Api.Res r) {

@@ -172,6 +172,8 @@ export interface Product {
   version: number;
   conversions: Conversion[];
   prices?: { unit: Unit; price: string; valid_from: string }[];
+  /** Taxa de entrega vigente por unidade vendida (ADR-047); "0.00" = sem taxa. */
+  delivery_fee?: string;
   created_at: string;
 }
 
@@ -316,7 +318,7 @@ export interface DocumentView {
 // ---- F04: pedidos, pagamentos e caixa ----
 export interface OrderLine {
   line_no: number; product_id: string; sku: string; product_name: string; unit: Unit; factor: string; quantity: string;
-  base_quantity: string; base_unit: Unit; unit_price: string; gross: string; discount: string; net: string;
+  base_quantity: string; base_unit: Unit; unit_price: string; delivery_fee?: string; gross: string; discount: string; net: string;
   fulfilled_quantity: string; cancelled_quantity: string; returned_quantity: string; remaining_quantity: string;
 }
 export type OrderState = "CONFIRMED" | "READY" | "PARTIALLY_FULFILLED" | "FULFILLED" | "CANCELLED";

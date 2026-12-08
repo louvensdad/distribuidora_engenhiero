@@ -193,7 +193,9 @@ void main() {
     await tester.tap(find.text('Novo pedido'));
     await tester.pumpAndSettle();
     expect(find.text('Novo pedido de entrega'), findsOneWidget);
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Cliente *'));
+    // Cliente por digitação (ADR-046): "m" lista quem começa com M; toca e o endereço vem junto.
+    await tester.enterText(find.widgetWithText(TextField, 'Cliente *'), 'm');
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mercado Fictício').last);
     await tester.pumpAndSettle();

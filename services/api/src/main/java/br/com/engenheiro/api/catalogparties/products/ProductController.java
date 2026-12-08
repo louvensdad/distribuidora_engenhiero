@@ -67,6 +67,13 @@ public class ProductController {
         return ok(service.addPrice(actor, id, IfMatch.version(ifMatch), body));
     }
 
+    @PostMapping("/{id}/delivery-fee")
+    public ResponseEntity<ProductView> setDeliveryFee(Actor actor, @PathVariable UUID id,
+                                                      @RequestHeader(value = "If-Match", required = false) String ifMatch,
+                                                      @RequestBody ProductService.DeliveryFeeInput body) {
+        return ok(service.setDeliveryFee(actor, id, IfMatch.version(ifMatch), body));
+    }
+
     @PostMapping("/{id}/unit-confirmation")
     public ResponseEntity<ProductView> confirmUnit(Actor actor, @PathVariable UUID id,
                                                    @RequestHeader(value = "If-Match", required = false) String ifMatch) {
