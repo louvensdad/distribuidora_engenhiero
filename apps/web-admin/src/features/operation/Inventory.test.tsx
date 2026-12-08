@@ -156,3 +156,52 @@ describe("funções só de administrador (ADR-017)", () => {
     expect(screen.queryByText(/entra na fase/)).not.toBeInTheDocument();
   });
 });
+
+describe("W06 novo produto: medida das conversões", () => {
+  const routes = (post: { status?: number; body?: unknown }) => ({
+    "GET /bff/session": session,
+    "GET /api/v1/me/capabilities": { body: me({ capabilities: caps("catalog.view", "catalog.create", "catalog.edit_draft"), fields: {} }) },
+    "GET /api/v1/products": { body: { items: [], next_cursor: null } },
+    "POST /api/v1/products": post,
+  });
+
+  it("mostra o erro da medida na linha certa e não some com linha sem medida", async () => {
+    const calls = mockFetch(routes({ status: 422, body: { status: 422, code: "VALIDATION_ERROR", detail: "Corrija os campos indicados.",
+      requestId: "r1", errors: [{ field: "conversions[0].unit", message: "Medida inválida, repetida ou igual à unidade-base" }] } }));
+    renderAt("/operation/products");
+    await userEvent.click(await screen.findByRole("button", { name: /novo produto/i }));
+    await userEvent.type(screen.getByLabelText("Nome *"), "Cana caiana");
+    await userEvent.type(screen.getByLabelText(/Código/), "CANA-B");
+    await userEvent.click(screen.getByRole("button", { name: /adicionar conversão/i }));
+    await userEvent.click(screen.getByRole("button", { name: /adicionar conversão/i }));
+    // Linha 1 fica vazia (sai), linha 2 só com fator: vai ao servidor e o erro aparece nela.
+    await userEvent.type(screen.getAllByPlaceholderText("fator")[1]!, "12");
+    await userEvent.click(screen.getByRole("button", { name: /cadastrar produto/i }));
+    expect(await screen.findByText("Medida inválida, repetida ou igual à unidade-base")).toBeInTheDocument();
+    const body = JSON.parse(String(calls.find((c) => c.url === "/api/v1/products" && c.init.method === "POST")!.init.body));
+    expect(body.conversions).toEqual([{ unit: null, factor: "12" }]);
+    expect(screen.getAllByPlaceholderText("fator")).toHaveLength(1);
+  });
+
+  it("trocar a unidade-base para a medida da conversão limpa a medida; medida já usada não se repete", async () => {
+    const calls = mockFetch(routes({ status: 201, body: { ...product, id: "p9", conversions: [] } }));
+    renderAt("/operation/products");
+    await userEvent.click(await screen.findByRole("button", { name: /novo produto/i }));
+    await userEvent.type(screen.getByLabelText("Nome *"), "Cana caiana");
+    await userEvent.type(screen.getByLabelText(/Código/), "CANA-B");
+    await userEvent.click(screen.getByRole("button", { name: /adicionar conversão/i }));
+    await userEvent.selectOptions(screen.getByLabelText("Medida"), "FEIXE");
+    await userEvent.type(screen.getByPlaceholderText("fator"), "3");
+    await userEvent.click(screen.getByRole("button", { name: /adicionar conversão/i }));
+    const second = screen.getAllByLabelText("Medida")[1]!;
+    expect(within(second).queryByRole("option", { name: "feixe" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remover conversão 2" }));
+    await userEvent.selectOptions(screen.getByLabelText("Unidade-base de estoque *"), "FEIXE");
+    expect(screen.getByLabelText("Medida")).toHaveValue("");
+    await userEvent.selectOptions(screen.getByLabelText("Medida"), "UNIDADE");
+    await userEvent.click(screen.getByRole("button", { name: /cadastrar produto/i }));
+    await screen.findByRole("button", { name: /novo produto/i });
+    const body = JSON.parse(String(calls.find((c) => c.url === "/api/v1/products" && c.init.method === "POST")!.init.body));
+    expect(body).toMatchObject({ base_unit: "FEIXE", conversions: [{ unit: "UNIDADE", factor: "3" }] });
+  });
+});

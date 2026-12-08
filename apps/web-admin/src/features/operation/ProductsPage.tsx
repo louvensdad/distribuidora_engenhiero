@@ -131,10 +131,14 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
   const [error, setError] = useState<ApiError | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // Linhas vazias saem da tela também: o índice do erro do servidor (conversions[i]) tem de bater com a linha mostrada.
+    // Linha só com fator (sem medida) vai assim mesmo, para o servidor apontar a medida em vez de sumir com ela.
+    const filled = convs.filter((c) => c.unit || c.factor.trim());
+    setConvs(filled);
     setBusy(true);
     setError(null);
     try {
-      const { data } = await api.post<Product>("/api/v1/products", { ...form, conversions: convs.filter((c) => c.unit).map((c) => ({ unit: c.unit, factor: toDecimal(c.factor) })) });
+      const { data } = await api.post<Product>("/api/v1/products", { ...form, conversions: filled.map((c) => ({ unit: c.unit || null, factor: toDecimal(c.factor) })) });
       // Preço já no cadastro: sem ele o produto não entra em pedido. Falha aqui não desfaz o produto (dá para pôr depois).
       if (price.trim()) await api.post<Product>(`/api/v1/products/${data.id}/prices`, { unit: null, price: toDecimal(price) }, `"${data.version}"`).catch(() => undefined);
       onDone(form.name.trim());
@@ -153,7 +157,12 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
         <input id="p-sku" maxLength={40} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} />
       </Field>
       <Field id="p-base" label="Unidade-base de estoque *" error={fieldError(error, "base_unit")}>
-        <select id="p-base" value={form.base_unit} onChange={(e) => setForm({ ...form, base_unit: e.target.value })}>
+        <select id="p-base" value={form.base_unit} onChange={(e) => {
+          const base = e.target.value;
+          setForm({ ...form, base_unit: base });
+          // A conversão não pode ser na própria unidade-base: some da lista e ficaria escondida no envio.
+          setConvs(convs.map((c) => (c.unit === base ? { ...c, unit: "" } : c)));
+        }}>
           {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u, "1")}</option>)}
         </select>
       </Field>
@@ -173,14 +182,19 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
           <div className="inline-form" key={i}>
             <span>1</span>
             <label className="visually-hidden" htmlFor={`pc-u-${i}`}>Medida</label>
-            <select id={`pc-u-${i}`} value={c.unit} onChange={(e) => setConvs(convs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>
+            <select id={`pc-u-${i}`} value={c.unit} aria-invalid={fieldError(error, `conversions[${i}].unit`) ? true : undefined}
+              onChange={(e) => setConvs(convs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>
               <option value="">medida</option>
-              {UNITS.filter((u) => u !== form.base_unit).map((u) => <option key={u} value={u}>{unitLabel(u, "1")}</option>)}
+              {UNITS.filter((u) => u !== form.base_unit && (u === c.unit || !convs.some((x, j) => j !== i && x.unit === u)))
+                .map((u) => <option key={u} value={u}>{unitLabel(u, "1")}</option>)}
             </select>
             <span>=</span>
             <label className="visually-hidden" htmlFor={`pc-f-${i}`}>Fator</label>
             <input id={`pc-f-${i}`} inputMode="decimal" placeholder="fator" value={c.factor} onChange={(e) => setConvs(convs.map((x, j) => (j === i ? { ...x, factor: e.target.value } : x)))} />
             <span>{unitLabel(form.base_unit)}</span>
+            <button type="button" className="btn btn-small btn-ghost" aria-label={`Remover conversão ${i + 1}`}
+              onClick={() => { setConvs(convs.filter((_, j) => j !== i)); setError(null); }}><Icon name="close" size={14} /></button>
+            {fieldError(error, `conversions[${i}].unit`) && <span className="field-error">{fieldError(error, `conversions[${i}].unit`)}</span>}
             {fieldError(error, `conversions[${i}].factor`) && <span className="field-error">{fieldError(error, `conversions[${i}].factor`)}</span>}
           </div>
         ))}
