@@ -10,6 +10,8 @@ import 'customers_screen.dart';
 import 'delivery_screens.dart';
 import 'orders_screens.dart';
 import 'owner/kit.dart';
+import 'reports_screens.dart' show todaySaoPaulo;
+import '../rodizio.dart';
 
 /// Redesign v2, app Entregas (ADR-036, Fase 5). Quem confirma viagem (`trips.confirm`) é tratado como motorista;
 /// a coordenação (`orders.delivery.view` sem `trips.confirm`) vê "Pedidos" no lugar de "Minha viagem" (decisão do
@@ -49,6 +51,9 @@ class DeliveryShiftScreen extends StatelessWidget {
           if (!driver && me.can('orders.delivery.view'))
             'orders': await api.getJson('/api/v1/orders', {'type': 'DELIVERY', 'state': 'CONFIRMED', 'limit': '50'}),
           // ADR-046: o motorista lança as entregas que vai fazer; o servidor devolve só as dele.
+          // ADR-049: carros do motorista (e da viagem) para o aviso de rodízio; falha não derruba a tela.
+          if (me.can('vehicles.view'))
+            'vehicles': await api.vehicles().then<List<VehicleInfo>?>((v) => v, onError: (Object _) => null),
           if (driver && me.can('orders.delivery.view'))
             'mine': await api.getJson('/api/v1/orders', {'type': 'DELIVERY', 'limit': '20'}),
           if (me.can('own_cash.view')) 'cash': await api.getJson('/api/v1/cash-sessions/current'),
@@ -66,12 +71,14 @@ class DeliveryShiftScreen extends StatelessWidget {
                     detail: 'Entradas ${formatMoney(strOrNull(cash['cash_in']))} · saídas ${formatMoney(strOrNull(cash['cash_out']))}',
                     onTap: () => pushScreen(context, 'Caixa', const CashScreen())))
             : null;
+        final rodizio = _rodizioCards(d, driver);
         if (driver) {
           final t = d['detail'] as TripInfo?;
           final next = t == null ? null : tripSteps(t).where((s) => s.state != EngStepState.done).firstOrNull;
           final pending = t?.stops.where((s) => s.state == 'PENDING').toList() ?? const <TripStopInfo>[];
           return [
             greetingHeader(me.displayName, 'MINHA ROTA', 'Viagem, entregas e veículo do turno.'),
+            ...rodizio,
             if (me.can('orders.delivery.create')) ...[
               FilledButton.icon(onPressed: () async {
                 final created = await pushRaw<bool>(context, const NewOrderScreen(type: 'DELIVERY'));
@@ -125,6 +132,7 @@ class DeliveryShiftScreen extends StatelessWidget {
         final moreOrders = (d['orders'] as J?)?['next_cursor'] != null;
         return [
           greetingHeader(me.displayName, 'MINHA OPERAÇÃO', 'Viagens, pedidos de entrega e veículos.'),
+          ...rodizio,
           if (me.can('trips.assign') && me.can('trips.create')) ...[
             FilledButton(onPressed: () async {
               final id = await pushRaw<String>(context, const DispatchScreen());
@@ -166,6 +174,19 @@ class DeliveryShiftScreen extends StatelessWidget {
       },
     );
   }
+}
+
+/// Aviso de rodízio de hoje (ADR-049): motorista vê o carro da viagem e os dele; a coordenação vê os da frota.
+List<Widget> _rodizioCards(J d, bool driver) {
+  final today = todaySaoPaulo();
+  final plates = <String>{
+    if ((d['detail'] as TripInfo?)?.plate case final String p) p,
+    for (final v in (d['vehicles'] as List<VehicleInfo>?) ?? const <VehicleInfo>[]) v.plate,
+  }.where((p) => inRodizio(p, today)).toList()..sort();
+  return [
+    for (final p in plates)
+      EngNoticeCard(attention: true, title: 'Rodízio hoje: placa $p', message: rodizioMessage(p)),
+  ];
 }
 
 /// Entregas que o motorista lançou (só as dele, filtradas pelo servidor), com cliente, quantidade e situação.

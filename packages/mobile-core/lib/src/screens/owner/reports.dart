@@ -1,10 +1,11 @@
-import 'package:engenheiro_api/engenheiro_api.dart' show ApiException;
+import 'package:engenheiro_api/engenheiro_api.dart' show ApiException, VehicleInfo;
 import 'package:engenheiro_design/engenheiro_design.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../labels.dart';
 import '../../scope.dart';
 import '../../engenheiro_app.dart' show EngTabs;
-import '../reports_screens.dart' show Columns3DChart, ReportsScreen, isoDate;
+import '../reports_screens.dart' show Columns3DChart, ReportsScreen, isoDate, todaySaoPaulo;
+import '../../rodizio.dart';
 import 'central.dart';
 import 'finance.dart' show ExpensesScreen, expenseCategories;
 import 'ai.dart' show OwnerAiScreen;
@@ -790,7 +791,14 @@ class OwnerHomeScreen extends StatelessWidget {
           // Movimentos recentes são complemento: se falharem, o Início continua e a seção some.
           if (me.can('audit.view')) 'ev': await api.getJson('/api/v1/audit-events', {'limit': '3', 'result': 'SUCCESS'})
               .then<J?>((v) => v, onError: (Object _) => null),
+          // ADR-049: o patrão também é avisado do rodízio dos carros da frota.
+          if (me.can('vehicles.view'))
+            'vh': await api.vehicles().then<List<VehicleInfo>?>((v) => v, onError: (Object _) => null),
         }, builder: (context, d, reload) {
+      final rodizio = [
+        for (final v in (d['vh'] as List<VehicleInfo>?) ?? const <VehicleInfo>[])
+          if (v.status == 'ACTIVE' && inRodizio(v.plate, todaySaoPaulo())) v,
+      ];
       final ap = d['ap'] as J;
       final pending = items(ap).length;
       final r = d['r'] as J?;
@@ -844,6 +852,8 @@ class OwnerHomeScreen extends StatelessWidget {
           const Text('Indicadores financeiros dependem da permissão de relatórios. Nenhum número de exemplo é exibido.',
               style: TextStyle(color: EngColors.muted)),
         const SizedBox(height: 12),
+        for (final v in rodizio)
+          EngNoticeCard(attention: true, title: 'Rodízio hoje: ${v.model} ${v.plate}', message: rodizioMessage(v.plate)),
         EngNoticeCard(
           attention: pending > 0,
           title: pending == 0 ? 'Nada esperando sua decisão' : 'Decisões esperando você',
