@@ -10,6 +10,8 @@ const UNIT_PLURAL: Record<string, [string, string]> = {
   CANA_DOIS: ["cana de 2", "canas de 2"], CANA_TRES: ["cana de 3", "canas de 3"], CANA_QUATRO: ["cana de 4", "canas de 4"],
 };
 export const UNITS = Object.keys(UNIT_PLURAL);
+/** Medidas só de venda: a cana chega bruta, por dúzia; pilha só existe depois de limpa e cortada (ADR-045). */
+export const SALE_ONLY_UNITS = new Set(["CANA_DOIS", "CANA_TRES", "CANA_QUATRO"]);
 export const unitLabel = (unit: string, qty?: string) => {
   const [one, many] = UNIT_PLURAL[unit] ?? [unit, unit];
   return qty !== undefined && Math.abs(Number(qty)) === 1 ? one : many;

@@ -636,7 +636,7 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
               decoration: InputDecoration(labelText: 'Medida', errorText: _fe('$f.unit')),
               items: [
                 DropdownMenuItem(value: '', child: Text(unitLabel(p.baseUnit))),
-                for (final c in p.conversions)
+                for (final c in p.conversions.where((c) => !saleOnlyUnits.contains(c.unit)))
                   DropdownMenuItem(value: c.unit, child: Text('${unitLabel(c.unit)} (= ${formatDecimal(c.factor)} ${unitLabel(p.baseUnit, c.factor)})',
                       overflow: TextOverflow.ellipsis)),
               ],

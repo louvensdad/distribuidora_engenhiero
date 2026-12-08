@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
 import type { Product, Receipt, Supplier } from "../../api/types";
 import { PickerSearch, usePicker } from "../../api/usePicker";
-import { formatDecimal, unitLabel, toDecimal } from "../../app/format";
+import { formatDecimal, unitLabel, toDecimal, SALE_ONLY_UNITS } from "../../app/format";
 import { Field, FormError, fieldError } from "../../components/Form";
 import { ProductField, productIdOf } from "../../components/ProductField";
 import { Icon } from "../../components/Icon";
@@ -106,7 +106,7 @@ export function ReceiptFormPage() {
                 <Field id={`l${i}-un`} label="Medida" error={fieldError(error, f + ".unit")}>
                   <select id={`l${i}-un`} value={l.unit} disabled={!p} onChange={(e) => setLine(i, { unit: e.target.value })}>
                     {p && <option value="">{unitLabel(p.base_unit)}</option>}
-                    {p?.conversions.map((c) => <option key={c.unit} value={c.unit}>{unitLabel(c.unit)} (= {formatDecimal(c.factor)} {unitLabel(p.base_unit, c.factor)})</option>)}
+                    {p?.conversions.filter((c) => !SALE_ONLY_UNITS.has(c.unit)).map((c) => <option key={c.unit} value={c.unit}>{unitLabel(c.unit)} (= {formatDecimal(c.factor)} {unitLabel(p.base_unit, c.factor)})</option>)}
                   </select>
                 </Field>
                 <Field id={`l${i}-prev`} label="Prevista" error={fieldError(error, f + ".quantity_expected")}>

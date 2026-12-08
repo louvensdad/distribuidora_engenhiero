@@ -2,6 +2,7 @@ package br.com.engenheiro.api.inventory;
 
 import br.com.engenheiro.api.audit.AuditEntry;
 import br.com.engenheiro.api.audit.AuditService;
+import br.com.engenheiro.api.catalogparties.products.Units;
 import br.com.engenheiro.api.catalogparties.products.ProductService;
 import br.com.engenheiro.api.catalogparties.products.ProductService.Resolved;
 import br.com.engenheiro.api.catalogparties.suppliers.SupplierService;
@@ -167,6 +168,11 @@ public class ReceiptService {
             LineInput l = lines.get(i);
             String f = "lines[" + i + "]";
             Resolved p = products.resolve(actor, l.product_id(), l.unit(), f, errors);
+            if (p != null && Units.saleOnly(p.unit())) {
+                errors.add(new FieldError(f + ".unit",
+                        "A cana chega bruta: receba em " + Units.plural(p.baseUnit()) + " (as pilhas são só de venda)"));
+                p = null;
+            }
             BigDecimal exp = Decimals.parseOptional(l.quantity_expected(), Decimals.QTY_SCALE, f + ".quantity_expected",
                     errors);
             BigDecimal rec = Decimals.parse(l.quantity_received(), Decimals.QTY_SCALE, true, f + ".quantity_received",

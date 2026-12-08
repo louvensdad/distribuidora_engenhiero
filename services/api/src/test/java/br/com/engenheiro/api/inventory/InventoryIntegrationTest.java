@@ -292,6 +292,22 @@ class InventoryIntegrationTest {
                 .param("p", UUID.fromString(p)).query(Integer.class).single()).isEqualTo(1);
     }
 
+    @Test
+    void canaChegaBrutaEmDuziasPilhaNaoEntraNoRecebimento() {
+        // ADR-045: cana de 2/3/4 é a dúzia limpa e cortada, só para venda; o recebimento é da cana bruta.
+        String p = product("CANA-BRUTA", "DUZIA", true, List.of(Map.of("unit", "CANA_DOIS", "factor", "1")));
+        String sup = supplier();
+        Map<String, Object> body = new HashMap<>();
+        body.put("supplier_id", sup);
+        body.put("lines", List.of(line(p, "CANA_DOIS", null, "10", null)));
+        Api.Res r = api.postWith("/api/v1/inventory/receipts", recebimento.token(), body, key());
+        assertThat(r.status()).as(r.body()).isEqualTo(422);
+        assertThat(r.body()).contains("lines[0].unit", "receba em dúzias");
+
+        body.put("lines", List.of(line(p, null, null, "10", null)));
+        assertThat(api.postWith("/api/v1/inventory/receipts", recebimento.token(), body, key()).status()).isEqualTo(201);
+    }
+
     // ---------- INV-04: custo médio e CMV ----------
     @Test
     void recebimentoDe100EVendaDe20NaoLancaAs100ComoCmv() {

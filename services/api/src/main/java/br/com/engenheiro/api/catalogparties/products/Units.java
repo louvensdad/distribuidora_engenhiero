@@ -35,6 +35,18 @@ public final class Units {
         return n + " " + (q.abs().compareTo(java.math.BigDecimal.ONE) == 0 ? l[0] : l[1]);
     }
 
+    /** Medidas só de venda: a cana chega bruta, por dúzia, e só vira pilha depois de limpa e cortada (ADR-045). */
+    public static final java.util.Set<String> SALE_ONLY = java.util.Set.of("CANA_DOIS", "CANA_TRES", "CANA_QUATRO");
+
+    /** "dúzias" — rótulo no plural, como nas telas. */
+    public static String plural(String unit) {
+        return LABELS.getOrDefault(unit, new String[] {unit, unit})[1];
+    }
+
+    public static boolean saleOnly(String unit) {
+        return unit != null && SALE_ONLY.contains(unit);
+    }
+
     public static boolean valid(String unit) {
         return unit != null && ALL.contains(unit);
     }

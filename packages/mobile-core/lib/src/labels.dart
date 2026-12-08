@@ -180,6 +180,9 @@ const _unitNames = {
   'CANA_QUATRO': ('cana de 4', 'canas de 4'),
 };
 
+/// Medidas só de venda: a cana chega bruta, por dúzia; pilha só existe depois de limpa e cortada (ADR-045).
+const saleOnlyUnits = {'CANA_DOIS', 'CANA_TRES', 'CANA_QUATRO'};
+
 String unitLabel(String unit, [String? qty]) {
   final n = _unitNames[unit];
   if (n == null) return unit;

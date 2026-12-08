@@ -20,7 +20,8 @@ const balance = (over: Record<string, unknown> = {}) => ({
 });
 const summary = { body: { totals: [{ base_unit: "DUZIA", physical: "450", reserved: "80", available: "370", lost: "50", products: 1 }] } };
 const product = { id: "p1", sku: "CANA-A", name: "Cana caiana", base_unit: "DUZIA", base_unit_confirmed: true, unit_confirmed_at: null,
-  status: "ACTIVE", version: 1, conversions: [{ unit: "FEIXE", factor: "3", valid_from: "2026-11-16T12:00:00Z" }], created_at: "2026-11-16T12:00:00Z" };
+  status: "ACTIVE", version: 1, conversions: [{ unit: "FEIXE", factor: "3", valid_from: "2026-11-16T12:00:00Z" },
+    { unit: "CANA_DOIS", factor: "1", valid_from: "2026-11-16T12:00:00Z" }], created_at: "2026-11-16T12:00:00Z" };
 
 describe("formatação decimal sem float", () => {
   it("separa milhar e decimal no padrão brasileiro", () => {
@@ -110,6 +111,8 @@ describe("W06 recebimento", () => {
     expect(await screen.findByLabelText("Fornecedor *")).toHaveValue("s1");
     // Um produto só cadastrado (a cana, ADR-045): o campo Produto não aparece e ele já vem escolhido.
     expect(screen.queryByLabelText("Produto *")).not.toBeInTheDocument();
+    // A cana chega bruta: pilha (cana de 2) é só de venda e não aparece no recebimento.
+    expect(within(screen.getByLabelText("Medida")).queryByRole("option", { name: /cana/ })).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Medida"), "FEIXE");
     await userEvent.type(screen.getByLabelText("Prevista"), "10");
     await userEvent.click(screen.getByRole("button", { name: /salvar rascunho/i }));
