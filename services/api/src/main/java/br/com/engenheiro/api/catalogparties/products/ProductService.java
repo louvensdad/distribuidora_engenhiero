@@ -248,7 +248,7 @@ public class ProductService {
                 .filter(r -> r.organizationId().equals(actor.organizationId()) && r.status().equals("ACTIVE"))
                 .orElse(null);
         if (row == null) {
-            errors.add(new FieldError(field + ".product_id", "Produto não encontrado"));
+            errors.add(new FieldError(field + ".product_id", productId == null ? "Escolha o produto" : "Produto não encontrado"));
             return null;
         }
         if (!row.baseUnitConfirmed()) {

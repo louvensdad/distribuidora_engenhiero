@@ -65,6 +65,11 @@ describe("W04 pedido", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cadastrar" }));
     const post = calls.find((c) => c.url === "/api/v1/customers" && c.init.method === "POST")!;
     expect(JSON.parse(String(post.init.body))).toEqual({ name: "Mercado Bom Preço" });
+    // Sem produto não há item (nem medida) para escolher: diz o caminho e não deixa salvar para falhar no servidor.
+    expect(screen.getByRole("link", { name: "Cadastre o produto" })).toHaveAttribute("href", "/operation/products");
+    expect(screen.queryByLabelText("Medida")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar e reservar" })).toBeDisabled();
+    expect(calls.some((c) => c.url === "/api/v1/orders")).toBe(false);
   });
 
   it("desconto fora da alçada: balconista pede; quem tem alçada aprova na mesma tela", async () => {

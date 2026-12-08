@@ -170,7 +170,12 @@ export function OrderFormPage() {
         )}
         <fieldset className="span-2 lines">
           <legend className="h3">Itens</legend>
-          {items.map((it, i) => {
+          {/* Sem produto cadastrado não há o que escolher (nem medida): diz o caminho em vez de deixar salvar e falhar. */}
+          {noProducts ? (
+            <p className="notice notice-error" role="alert">
+              Nenhum produto cadastrado ainda. <Link to="/operation/products">Cadastre o produto</Link> (com a medida e o preço) e volte para fazer o pedido.
+            </p>
+          ) : items.map((it, i) => {
             const p = it.product_id ? products.byId(it.product_id) : undefined;
             const unit = it.unit || p?.base_unit;
             const price = p?.prices?.find((x) => x.unit === unit);
@@ -186,7 +191,7 @@ export function OrderFormPage() {
                 </Field>
                 <Field id={`np-u${i}`} label="Medida" error={fieldError(error, f + ".unit")}>
                   <select id={`np-u${i}`} value={it.unit} disabled={!p} onChange={(e) => set(i, { unit: e.target.value })}>
-                    {p && <option value="">{unitLabel(p.base_unit)}</option>}
+                    <option value="">{p ? unitLabel(p.base_unit) : "escolha o produto primeiro"}</option>
                     {p?.conversions.map((c) => <option key={c.unit} value={c.unit}>{unitLabel(c.unit)}</option>)}
                   </select>
                 </Field>
@@ -210,7 +215,7 @@ export function OrderFormPage() {
               </div>
             );
           })}
-          <button type="button" className="btn btn-small" onClick={() => setItems([...items, empty()])}><Icon name="plus" size={14} /> Adicionar item</button>
+          {!noProducts && <button type="button" className="btn btn-small" onClick={() => setItems([...items, empty()])}><Icon name="plus" size={14} /> Adicionar item</button>}
         </fieldset>
         <div className="span-2">
           <Field id="np-obs" label="Observação" error={fieldError(error, "notes")}>
@@ -220,7 +225,7 @@ export function OrderFormPage() {
         <FormError error={error} />
         <div className="actions span-2">
           <Link className="btn btn-ghost" to="/sales/orders">Cancelar</Link>
-          <button className="btn btn-primary" disabled={busy}>{busy ? "Salvando…" : "Salvar e reservar"}</button>
+          <button className="btn btn-primary" disabled={busy || noProducts}>{busy ? "Salvando…" : "Salvar e reservar"}</button>
         </div>
       </form>
     </section>
