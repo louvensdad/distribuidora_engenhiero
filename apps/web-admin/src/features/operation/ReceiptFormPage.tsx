@@ -5,6 +5,7 @@ import type { Product, Receipt, Supplier } from "../../api/types";
 import { PickerSearch, usePicker } from "../../api/usePicker";
 import { formatDecimal, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, fieldError } from "../../components/Form";
+import { ProductField, productIdOf } from "../../components/ProductField";
 import { Icon } from "../../components/Icon";
 import { ErrorState, ForbiddenState, LoadingState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
@@ -47,7 +48,7 @@ export function ReceiptFormPage() {
           notes: head.notes.trim() || null,
           freight_amount: seesCost ? dec(head.freight_amount) : null,
           lines: lines.map((l) => ({
-            product_id: l.product_id || null, unit: l.unit || null, quantity_expected: dec(l.quantity_expected),
+            product_id: productIdOf(products, l.product_id) || null, unit: l.unit || null, quantity_expected: dec(l.quantity_expected),
             quantity_received: dec(l.quantity_received) ?? "", lot: l.lot.trim() || null,
             unit_cost: seesCost ? dec(l.unit_cost) : null,
           })),
@@ -90,17 +91,14 @@ export function ReceiptFormPage() {
         <fieldset className="span-2 lines" disabled={!!created}>
           <legend className="h3">Produto e medida · quantidade prevista / recebida</legend>
           {lines.map((l, i) => {
-            const p = l.product_id ? products.byId(l.product_id) : undefined;
+            const pid = productIdOf(products, l.product_id);
+            const p = pid ? products.byId(pid) : undefined;
             const f = `lines[${i}]`;
             return (
               <div className="line-grid" key={i} role="group" aria-label={`Linha ${i + 1}`}>
-                <Field id={`l${i}-prod`} label="Produto *" error={fieldError(error, f + ".product_id")}>
-                  <PickerSearch id={`l${i}-prod-busca`} label="Buscar produto" picker={products} />
-                  <select id={`l${i}-prod`} value={l.product_id} onChange={(e) => setLine(i, { product_id: e.target.value, unit: "" })}>
-                    <option value="">Selecione</option>
-                    {products.options(l.product_id).map((x) => <option key={x.id} value={x.id} disabled={!x.base_unit_confirmed}>{x.name}{x.base_unit_confirmed ? "" : " — unidade não confirmada"}</option>)}
-                  </select>
-                </Field>
+                <ProductField id={`l${i}-prod`} picker={products} value={l.product_id} error={fieldError(error, f + ".product_id")}
+                  onChange={(v) => setLine(i, { product_id: v, unit: "" })}
+                  option={(x) => <option key={x.id} value={x.id} disabled={!x.base_unit_confirmed}>{x.name}{x.base_unit_confirmed ? "" : " — unidade não confirmada"}</option>} />
                 <Field id={`l${i}-un`} label="Medida" error={fieldError(error, f + ".unit")}>
                   <select id={`l${i}-un`} value={l.unit} disabled={!p} onChange={(e) => setLine(i, { unit: e.target.value })}>
                     {p && <option value="">{unitLabel(p.base_unit)}</option>}

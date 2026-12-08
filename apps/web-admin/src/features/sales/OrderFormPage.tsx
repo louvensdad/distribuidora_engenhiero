@@ -6,6 +6,7 @@ import { useResource } from "../../api/useResource";
 import { PickerSearch, usePicker } from "../../api/usePicker";
 import { formatMoney, formatQty, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, fieldError } from "../../components/Form";
+import { ProductField, productIdOf } from "../../components/ProductField";
 import { Icon } from "../../components/Icon";
 import { ErrorState, ForbiddenState, LoadingState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
@@ -74,7 +75,7 @@ export function OrderFormPage() {
           window_start: dlv.start ? new Date(dlv.start).toISOString() : null, window_end: dlv.end ? new Date(dlv.end).toISOString() : null,
           agreed_payment: dlv.agreed || null,
         } : null,
-        items: items.map((x) => ({ product_id: x.product_id || null, unit: x.unit || null, quantity: toDecimal(x.quantity),
+        items: items.map((x) => ({ product_id: productIdOf(products, x.product_id) || null, unit: x.unit || null, quantity: toDecimal(x.quantity),
           requested_discount: toDecimal(x.discount) })),
       }, key);
       navigate(`/sales/orders/${data.id}`);
@@ -176,19 +177,15 @@ export function OrderFormPage() {
               Nenhum produto cadastrado ainda. <Link to="/operation/products">Cadastre o produto</Link> (com a medida e o preço) e volte para fazer o pedido.
             </p>
           ) : items.map((it, i) => {
-            const p = it.product_id ? products.byId(it.product_id) : undefined;
+            const pid = productIdOf(products, it.product_id);
+            const p = pid ? products.byId(pid) : undefined;
             const unit = it.unit || p?.base_unit;
             const price = p?.prices?.find((x) => x.unit === unit);
             const f = `items[${i}]`;
             return (
               <div className="line-grid" key={i} role="group" aria-label={`Item ${i + 1}`}>
-                <Field id={`np-p${i}`} label="Produto *" error={fieldError(error, f + ".product_id")}>
-                  <PickerSearch id={`np-p${i}-busca`} label="Buscar produto" picker={products} />
-                  <select id={`np-p${i}`} value={it.product_id} onChange={(e) => set(i, { product_id: e.target.value, unit: "" })}>
-                    <option value="">Selecione</option>
-                    {products.options(it.product_id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
-                </Field>
+                <ProductField id={`np-p${i}`} picker={products} value={it.product_id} error={fieldError(error, f + ".product_id")}
+                  onChange={(v) => set(i, { product_id: v, unit: "" })} />
                 <Field id={`np-u${i}`} label="Medida" error={fieldError(error, f + ".unit")}>
                   <select id={`np-u${i}`} value={it.unit} disabled={!p} onChange={(e) => set(i, { unit: e.target.value })}>
                     <option value="">{p ? unitLabel(p.base_unit) : "escolha o produto primeiro"}</option>

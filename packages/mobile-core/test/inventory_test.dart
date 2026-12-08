@@ -92,11 +92,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sítio Boa Colheita').last);
     await tester.pumpAndSettle();
+    // Um produto só (a cana, ADR-045): o campo Produto não aparece; a segunda lista já é a Medida.
+    expect(find.widgetWithText(DropdownButtonFormField<String>, 'Produto *'), findsNothing);
     await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cana caiana').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
     await tester.pumpAndSettle();
     await tester.tap(find.text('feixes (= 3 dúzias)').last);
     await tester.pumpAndSettle();

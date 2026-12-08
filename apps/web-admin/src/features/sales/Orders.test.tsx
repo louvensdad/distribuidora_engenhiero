@@ -118,3 +118,28 @@ describe("W04 pedido", () => {
     expect(JSON.parse(String(post.init.body))).toEqual({ approve: true, note: "Pode" });
   });
 });
+
+describe("ADR-045 pedido com um produto só (a cana)", () => {
+  it("não pede o produto: escolhe só a pilha e envia o único produto", async () => {
+    const cana = { id: "p9", sku: "CANA", name: "Cana-de-açúcar", base_unit: "DUZIA", base_unit_confirmed: true, unit_confirmed_at: null,
+      status: "ACTIVE", version: 2, created_at: "2026-12-08T12:00:00Z",
+      conversions: [{ unit: "CANA_DOIS", factor: "2", valid_from: "2026-12-08T12:00:00Z" }, { unit: "CANA_TRES", factor: "3", valid_from: "2026-12-08T12:00:00Z" }],
+      prices: [{ unit: "CANA_DOIS", price: "30.00", valid_from: "2026-12-08T12:00:00Z" }] };
+    const calls = mockFetch({
+      "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ capabilities: caps("orders.pickup.view", "orders.pickup.create", "customers.view", "catalog.view") }) },
+      "GET /api/v1/customers": { body: { items: [{ id: "c1", name: "Mercado", status: "ACTIVE", version: 1, masked_fields: [] }] } },
+      "GET /api/v1/products": { body: { items: [cana] } },
+      "POST /api/v1/orders": { status: 422, body: { status: 422, code: "VALIDATION_ERROR", detail: "Corrija os campos indicados.", errors: [] } },
+    });
+    renderAt("/sales/orders/new");
+    await userEvent.selectOptions(await screen.findByLabelText("Cliente *"), "c1");
+    expect(screen.queryByLabelText("Produto *")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Medida"), "CANA_DOIS");
+    expect(screen.getByText("R$ 30,00 / cana de 2")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Quantidade *"), "5");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar e reservar" }));
+    const post = calls.find((c) => c.url === "/api/v1/orders")!;
+    expect(JSON.parse(String(post.init.body)).items[0]).toMatchObject({ product_id: "p9", unit: "CANA_DOIS", quantity: "5" });
+  });
+});

@@ -14,6 +14,8 @@ export interface Picker<T extends { id: string }> {
   byId: (id: string) => T | undefined;
   /** Opções para o <select>: o resultado atual + o selecionado, se não estiver nele. */
   options: (selectedId: string) => T[];
+  /** O único cadastro, quando há um só (sem busca): o formulário já o escolhe e esconde o campo (a cana, ADR-045). */
+  only: T | undefined;
 }
 
 /**
@@ -54,6 +56,7 @@ export function usePicker<T extends { id: string }>(path: string, limit = 20): P
 
   return {
     status, error, reload: () => setTick((x) => x + 1), q, setQ, items,
+    only: status === "ready" && !q && items.length === 1 ? items[0] : undefined,
     byId: (id) => seen.current.get(id),
     options: (selectedId) => {
       const sel = selectedId ? seen.current.get(selectedId) : undefined;

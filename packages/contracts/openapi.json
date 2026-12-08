@@ -585,7 +585,10 @@
               "CAIXA",
               "SACO",
               "KG",
-              "TONELADA"
+              "TONELADA",
+              "CANA_DOIS",
+              "CANA_TRES",
+              "CANA_QUATRO"
             ]
           },
           "factor": {
@@ -620,7 +623,10 @@
               "CAIXA",
               "SACO",
               "KG",
-              "TONELADA"
+              "TONELADA",
+              "CANA_DOIS",
+              "CANA_TRES",
+              "CANA_QUATRO"
             ]
           },
           "factor": {
@@ -655,7 +661,10 @@
               "CAIXA",
               "SACO",
               "KG",
-              "TONELADA"
+              "TONELADA",
+              "CANA_DOIS",
+              "CANA_TRES",
+              "CANA_QUATRO"
             ]
           },
           "base_unit_confirmed": {
@@ -746,7 +755,10 @@
               "CAIXA",
               "SACO",
               "KG",
-              "TONELADA"
+              "TONELADA",
+              "CANA_DOIS",
+              "CANA_TRES",
+              "CANA_QUATRO"
             ]
           },
           "base_unit_confirmed": {

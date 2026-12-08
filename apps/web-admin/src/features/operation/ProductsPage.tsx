@@ -25,7 +25,7 @@ export function ProductsPage() {
         </div>
         {can("catalog.create") && !creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> Novo produto</button>}
       </header>
-      {creating && <CreateProduct onDone={(name) => { setCreating(false); if (name) { if (name === f.q) reload(); else setF({ q: name }); } }} />}
+      {creating && <CreateProduct first={!f.q && list.first.status === "ready" && list.items.length === 0} onDone={(name) => { setCreating(false); if (name) { if (name === f.q) reload(); else setF({ q: name }); } }} />}
       <FilterPanel id="filtros-products">
         <SearchBox id="busca-produtos" label="Buscar produto por nome ou código" value={f.q} onSearch={(q) => setF({ q })} />
       </FilterPanel>
@@ -123,9 +123,20 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
   );
 }
 
-function CreateProduct({ onDone }: { onDone: (createdName: string | false) => void }) {
-  const [form, setForm] = useState({ sku: "", name: "", base_unit: "DUZIA", base_unit_confirmed: false });
-  const [convs, setConvs] = useState<{ unit: string; factor: string }[]>([]);
+interface ConvForm { unit: string; factor: string; price: string }
+
+/**
+ * Primeiro cadastro já vem com a cana do cliente (ADR-045): estoque em dúzias e as pilhas "cana de 2/3/4" (2, 3 e
+ * 4 dúzias), cada uma com o seu preço. Tudo editável antes de salvar.
+ */
+const CANA = {
+  form: { sku: "CANA", name: "Cana-de-açúcar", base_unit: "DUZIA", base_unit_confirmed: true },
+  convs: [{ unit: "CANA_DOIS", factor: "2", price: "" }, { unit: "CANA_TRES", factor: "3", price: "" }, { unit: "CANA_QUATRO", factor: "4", price: "" }],
+};
+
+function CreateProduct({ onDone, first }: { onDone: (createdName: string | false) => void; first: boolean }) {
+  const [form, setForm] = useState(first ? CANA.form : { sku: "", name: "", base_unit: "DUZIA", base_unit_confirmed: false });
+  const [convs, setConvs] = useState<ConvForm[]>(first ? CANA.convs : []);
   const [price, setPrice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -140,7 +151,13 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
     try {
       const { data } = await api.post<Product>("/api/v1/products", { ...form, conversions: filled.map((c) => ({ unit: c.unit || null, factor: toDecimal(c.factor) })) });
       // Preço já no cadastro: sem ele o produto não entra em pedido. Falha aqui não desfaz o produto (dá para pôr depois).
-      if (price.trim()) await api.post<Product>(`/api/v1/products/${data.id}/prices`, { unit: null, price: toDecimal(price) }, `"${data.version}"`).catch(() => undefined);
+      // Cada preço muda a versão do produto: um depois do outro, com a versão devolvida pelo anterior.
+      let version = data.version;
+      for (const [unit, value] of [[null, price] as const, ...filled.map((c) => [c.unit, c.price] as const)]) {
+        if (!value.trim()) continue;
+        const r = await api.post<Product>(`/api/v1/products/${data.id}/prices`, { unit, price: toDecimal(value) }, `"${version}"`).catch(() => undefined);
+        if (r) version = r.data.version;
+      }
       onDone(form.name.trim());
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError({ status: 0, code: "UNKNOWN" }));
@@ -166,7 +183,7 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
           {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u, "1")}</option>)}
         </select>
       </Field>
-      <Field id="p-preco" label={`Preço de venda por ${unitLabel(form.base_unit, "1")}`} hint="Opcional agora; obrigatório para vender" error={fieldError(error, "price")}>
+      <Field id="p-preco" label={`Preço de venda por ${unitLabel(form.base_unit, "1")}`} hint={convs.length ? "Opcional: só se vender solto nesta medida" : "Opcional agora; obrigatório para vender"} error={fieldError(error, "price")}>
         <input id="p-preco" className="money" inputMode="decimal" placeholder="R$" value={price} onChange={(e) => setPrice(e.target.value)} />
       </Field>
       <div className="field">
@@ -177,7 +194,7 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
         </label>
       </div>
       <fieldset className="span-2 lines">
-        <legend>Conversões deste produto</legend>
+        <legend>Medidas de venda deste produto</legend>
         {convs.map((c, i) => (
           <div className="inline-form" key={i}>
             <span>1</span>
@@ -192,13 +209,15 @@ function CreateProduct({ onDone }: { onDone: (createdName: string | false) => vo
             <label className="visually-hidden" htmlFor={`pc-f-${i}`}>Fator</label>
             <input id={`pc-f-${i}`} inputMode="decimal" placeholder="fator" value={c.factor} onChange={(e) => setConvs(convs.map((x, j) => (j === i ? { ...x, factor: e.target.value } : x)))} />
             <span>{unitLabel(form.base_unit)}</span>
+            <label className="visually-hidden" htmlFor={`pc-p-${i}`}>Preço de venda por {c.unit ? unitLabel(c.unit, "1") : "esta medida"}</label>
+            <input id={`pc-p-${i}`} className="money" inputMode="decimal" placeholder="R$ preço" value={c.price} onChange={(e) => setConvs(convs.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
             <button type="button" className="btn btn-small btn-ghost" aria-label={`Remover conversão ${i + 1}`}
               onClick={() => { setConvs(convs.filter((_, j) => j !== i)); setError(null); }}><Icon name="close" size={14} /></button>
             {fieldError(error, `conversions[${i}].unit`) && <span className="field-error">{fieldError(error, `conversions[${i}].unit`)}</span>}
             {fieldError(error, `conversions[${i}].factor`) && <span className="field-error">{fieldError(error, `conversions[${i}].factor`)}</span>}
           </div>
         ))}
-        <button type="button" className="btn btn-small" onClick={() => setConvs([...convs, { unit: "", factor: "" }])}><Icon name="plus" size={14} /> Adicionar conversão</button>
+        <button type="button" className="btn btn-small" onClick={() => setConvs([...convs, { unit: "", factor: "", price: "" }])}><Icon name="plus" size={14} /> Adicionar conversão</button>
       </fieldset>
       <FormError error={error} />
       <div className="actions span-2">

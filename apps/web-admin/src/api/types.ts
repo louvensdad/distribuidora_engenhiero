@@ -157,7 +157,7 @@ export interface Problem {
 }
 
 // ---- F03: catálogo, fornecedores e estoque (decimais chegam como texto) ----
-export type Unit = "UNIDADE" | "DUZIA" | "FEIXE" | "MACO" | "CAIXA" | "SACO" | "KG" | "TONELADA";
+export type Unit = "UNIDADE" | "DUZIA" | "FEIXE" | "MACO" | "CAIXA" | "SACO" | "KG" | "TONELADA" | "CANA_DOIS" | "CANA_TRES" | "CANA_QUATRO";
 
 export interface Conversion { unit: Unit; factor: string; valid_from: string }
 

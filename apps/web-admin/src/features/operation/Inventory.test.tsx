@@ -107,7 +107,8 @@ describe("W06 recebimento", () => {
     });
     renderAt("/operation/receipts/new");
     await userEvent.selectOptions(await screen.findByLabelText("Fornecedor *"), "s1");
-    await userEvent.selectOptions(screen.getByLabelText("Produto *"), "p1");
+    // Um produto só cadastrado (a cana, ADR-045): o campo Produto não aparece e ele já vem escolhido.
+    expect(screen.queryByLabelText("Produto *")).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Medida"), "FEIXE");
     await userEvent.type(screen.getByLabelText("Prevista"), "10");
     await userEvent.click(screen.getByRole("button", { name: /salvar rascunho/i }));
@@ -161,7 +162,7 @@ describe("W06 novo produto: medida das conversões", () => {
   const routes = (post: { status?: number; body?: unknown }) => ({
     "GET /bff/session": session,
     "GET /api/v1/me/capabilities": { body: me({ capabilities: caps("catalog.view", "catalog.create", "catalog.edit_draft"), fields: {} }) },
-    "GET /api/v1/products": { body: { items: [], next_cursor: null } },
+    "GET /api/v1/products": { body: { items: [product], next_cursor: null } },
     "POST /api/v1/products": post,
   });
 
@@ -203,5 +204,33 @@ describe("W06 novo produto: medida das conversões", () => {
     await screen.findByRole("button", { name: /novo produto/i });
     const body = JSON.parse(String(calls.find((c) => c.url === "/api/v1/products" && c.init.method === "POST")!.init.body));
     expect(body).toMatchObject({ base_unit: "FEIXE", conversions: [{ unit: "UNIDADE", factor: "3" }] });
+  });
+});
+
+describe("ADR-045 primeiro produto: a cana com as pilhas", () => {
+  it("vem preenchido com dúzia e cana de 2/3/4 e grava o preço de cada pilha", async () => {
+    const created = { ...product, id: "p9", sku: "CANA", name: "Cana-de-açúcar", version: 1, conversions: [] };
+    const calls = mockFetch({
+      "GET /bff/session": session,
+      "GET /api/v1/me/capabilities": { body: me({ capabilities: caps("catalog.view", "catalog.create", "catalog.edit_draft"), fields: {} }) },
+      "GET /api/v1/products": { body: { items: [], next_cursor: null } },
+      "POST /api/v1/products": { status: 201, body: created },
+      "POST /api/v1/products/p9/prices": { status: 201, body: { ...created, version: 2 } },
+    });
+    renderAt("/operation/products");
+    await userEvent.click(await screen.findByRole("button", { name: /novo produto/i }));
+    expect(screen.getByLabelText("Nome *")).toHaveValue("Cana-de-açúcar");
+    expect(screen.getAllByLabelText("Medida").map((s) => (s as HTMLSelectElement).value)).toEqual(["CANA_DOIS", "CANA_TRES", "CANA_QUATRO"]);
+    await userEvent.type(screen.getByLabelText("Preço de venda por cana de 2"), "30");
+    await userEvent.type(screen.getByLabelText("Preço de venda por cana de 3"), "30");
+    await userEvent.click(screen.getByRole("button", { name: /cadastrar produto/i }));
+    await screen.findByRole("button", { name: /novo produto/i });
+    const body = JSON.parse(String(calls.find((c) => c.url === "/api/v1/products" && c.init.method === "POST")!.init.body));
+    expect(body).toMatchObject({ base_unit: "DUZIA", base_unit_confirmed: true,
+      conversions: [{ unit: "CANA_DOIS", factor: "2" }, { unit: "CANA_TRES", factor: "3" }, { unit: "CANA_QUATRO", factor: "4" }] });
+    const prices = calls.filter((c) => c.url === "/api/v1/products/p9/prices");
+    expect(prices.map((c) => JSON.parse(String(c.init.body)))).toEqual([{ unit: "CANA_DOIS", price: "30" }, { unit: "CANA_TRES", price: "30" }]);
+    // O segundo preço usa a versão devolvida pelo primeiro.
+    expect(prices.map((c) => (c.init.headers as Record<string, string>)["If-Match"])).toEqual(['"1"', '"2"']);
   });
 });

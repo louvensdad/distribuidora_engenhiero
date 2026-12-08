@@ -202,10 +202,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pix').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Produto *'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cana caiana').last);
-    await tester.pumpAndSettle();
+    // Um produto só (a cana, ADR-045): já vem escolhido, sem busca nem campo Produto.
+    expect(find.widgetWithText(DropdownButtonFormField<String>, 'Produto *'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Buscar produto'), findsNothing);
     await tester.enterText(find.widgetWithText(TextField, 'Quantidade *'), '10');
     await tester.dragUntilVisible(find.text('Revisar pedido'), find.byType(ListView).last, const Offset(0, -300));
     await tester.tap(find.text('Revisar pedido'));

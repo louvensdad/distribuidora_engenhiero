@@ -412,6 +412,7 @@ class NewReceiptScreen extends StatefulWidget {
 class _NewReceiptScreenState extends State<NewReceiptScreen> {
   List<Supplier>? _suppliers;
   List<Product>? _products;
+  String? _single;
   ApiException? _loadError;
   String? _supplierId;
   final _doc = TextEditingController();
@@ -437,6 +438,8 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
         setState(() {
           _suppliers = s.items;
           _products = p.items.where((x) => x.baseUnitConfirmed).toList();
+          // Um produto só (a cana, ADR-045): já vem escolhido e o campo Produto não aparece.
+          _single = p.items.length == 1 && _products!.length == 1 ? _products!.first.id : null;
         });
       }
     } on ApiException catch (e) {
@@ -462,7 +465,7 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
             lines: [
               for (final l in _lines)
                 ReceiptLineInput(
-                  productId: l.productId ?? '',
+                  productId: l.productId ?? _single ?? '',
                   unit: l.unit,
                   quantityExpected: l.expected.text,
                   quantityReceived: l.received.text,
@@ -515,7 +518,7 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
           _kv('Documento', Text(_doc.text.trim().isEmpty ? '—' : _doc.text.trim())),
           for (final l in _lines)
             Builder(builder: (_) {
-              final p = _products?.where((x) => x.id == l.productId).firstOrNull;
+              final p = _products?.where((x) => x.id == (l.productId ?? _single)).firstOrNull;
               final unit = l.unit.isEmpty ? p?.baseUnit : l.unit;
               final e = _milli(l.expected.text);
               final r = _milli(l.received.text);
@@ -598,7 +601,7 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
   Widget _lineCard(int i, bool seesCost) {
     final l = _lines[i];
     final f = 'lines[$i]';
-    final p = _products?.where((x) => x.id == l.productId).firstOrNull;
+    final p = _products?.where((x) => x.id == (l.productId ?? _single)).firstOrNull;
     final num = const TextInputType.numberWithOptions(decimal: true);
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -611,6 +614,9 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
               IconButton(tooltip: 'Remover produto ${i + 1}', onPressed: () => setState(() => _lines.removeAt(i)),
                   icon: const EngIcon('close', size: 18)),
           ]),
+          if (_single != null && _fe('$f.product_id') != null)
+            Text(_fe('$f.product_id')!, style: const TextStyle(color: EngColors.error)),
+          if (_single == null)
           DropdownButtonFormField<String>(
             initialValue: l.productId,
             isExpanded: true,

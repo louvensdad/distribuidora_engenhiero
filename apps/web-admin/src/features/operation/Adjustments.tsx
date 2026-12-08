@@ -2,9 +2,10 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
 import type { Adjustment, Page, Product } from "../../api/types";
 import { useResource } from "../../api/useResource";
-import { PickerSearch, usePicker } from "../../api/usePicker";
+import { usePicker } from "../../api/usePicker";
 import { formatDateTime, formatDecimal, formatMoney, formatQty, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, Hidden, fieldError } from "../../components/Form";
+import { ProductField, productIdOf } from "../../components/ProductField";
 import { ConflictState, EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
 
@@ -16,14 +17,15 @@ export function CountForm({ onDone }: { onDone: (ok: boolean) => void }) {
   const [key] = useState(newIdempotencyKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const product = form.product_id ? products.byId(form.product_id) : undefined;
+  const productId = productIdOf(products, form.product_id);
+  const product = productId ? products.byId(productId) : undefined;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       await api.command<Adjustment>("/api/v1/inventory/adjustments", {
-        product_id: form.product_id || null, unit: form.unit || null, counted_quantity: toDecimal(form.counted_quantity),
+        product_id: productId || null, unit: form.unit || null, counted_quantity: toDecimal(form.counted_quantity),
         unit_cost: toDecimal(form.unit_cost), notes: form.notes.trim(),
       }, key);
       onDone(true);
@@ -36,13 +38,9 @@ export function CountForm({ onDone }: { onDone: (ok: boolean) => void }) {
     <form className="card form-grid" onSubmit={submit} aria-labelledby="titulo-contagem" noValidate>
       <h2 id="titulo-contagem" className="h3 span-2">Registrar contagem</h2>
       <p className="muted span-2">Informe quanto foi contado. O sistema guarda o físico deste momento; ao aprovar, só a diferença é lançada.</p>
-      <Field id="ct-produto" label="Produto *" error={fieldError(error, "adjustment.product_id")}>
-        <PickerSearch id="ct-produto-busca" label="Buscar produto" picker={products} />
-        <select id="ct-produto" value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value, unit: "" })}>
-          <option value="">Selecione</option>
-          {products.options(form.product_id).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}
-        </select>
-      </Field>
+      <ProductField id="ct-produto" picker={products} value={form.product_id} error={fieldError(error, "adjustment.product_id")}
+        onChange={(v) => setForm({ ...form, product_id: v, unit: "" })}
+        option={(p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>} />
       <Field id="ct-medida" label="Medida" error={fieldError(error, "adjustment.unit")}>
         <select id="ct-medida" value={form.unit} disabled={!product} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
           {product && <option value="">{unitLabel(product.base_unit)} (base)</option>}

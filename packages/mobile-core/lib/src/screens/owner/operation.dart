@@ -10,7 +10,7 @@ import 'central.dart';
 import 'kit.dart';
 
 const unitNames = {'UNIDADE': 'Unidade', 'DUZIA': 'Dúzia', 'FEIXE': 'Feixe', 'MACO': 'Maço', 'CAIXA': 'Caixa', 'SACO': 'Saco', 'KG': 'Kg',
-  'TONELADA': 'Tonelada'};
+  'TONELADA': 'Tonelada', 'CANA_DOIS': 'Cana de 2', 'CANA_TRES': 'Cana de 3', 'CANA_QUATRO': 'Cana de 4'};
 /// Estados reais do pedido (contrato `OrderState`): os mesmos rótulos dos apps de setor.
 const ownerOrderStateLabels = orderStateLabels;
 const ownerTripStateLabels = {'DRAFT': 'Rascunho', 'ASSIGNED': 'Atribuída', 'DEPARTED': 'Em rota', 'RETURNED': 'Retornou',
@@ -433,11 +433,14 @@ Future<J?> _pickProductAndForm(BuildContext context, String title, List<FieldSpe
   final api = EngScope.of(context).api;
   final page = await api.products(limit: 100);
   if (!context.mounted) return null;
+  // Um produto só (a cana, ADR-045): o formulário não pergunta o produto.
+  final single = page.items.length == 1 ? page.items.first.id : null;
   return openForm(context, title: title, review: true, fields: [
-    FieldSpec('product_id', 'Produto', kind: FieldKind.select, required: true,
-        options: {for (final p in page.items) p.id: '${p.name} (${p.sku})'}),
+    if (single == null)
+      FieldSpec('product_id', 'Produto', kind: FieldKind.select, required: true,
+          options: {for (final p in page.items) p.id: '${p.name} (${p.sku})'}),
     ...extra,
-  ], submit: (a, v, k) => submit(a, v, k));
+  ], submit: (a, v, k) => submit(a, single == null ? v : {...v, 'product_id': single}, k));
 }
 
 class LossesScreen extends StatefulWidget {

@@ -3,9 +3,10 @@ import { Link } from "react-router";
 import { ApiError, api, newIdempotencyKey } from "../../api/http";
 import type { Balance, Loss, LossReason, Page, Product, StockMovement } from "../../api/types";
 import { useResource } from "../../api/useResource";
-import { PickerSearch, usePicker } from "../../api/usePicker";
+import { usePicker } from "../../api/usePicker";
 import { formatDateTime, formatDecimal, formatMoney, formatQty, unitLabel, toDecimal } from "../../app/format";
 import { Field, FormError, Hidden, fieldError } from "../../components/Form";
+import { ProductField, productIdOf } from "../../components/ProductField";
 import { Icon } from "../../components/Icon";
 import { ConflictState, EmptyState, ErrorState, ForbiddenState, LoadingState } from "../../components/States";
 import { useSession } from "../../session/SessionContext";
@@ -165,7 +166,8 @@ function LossForm({ onDone }: { onDone: (ok: boolean) => void }) {
   const [key] = useState(newIdempotencyKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const product = form.product_id ? products.byId(form.product_id) : undefined;
+  const productId = productIdOf(products, form.product_id);
+  const product = productId ? products.byId(productId) : undefined;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -173,7 +175,7 @@ function LossForm({ onDone }: { onDone: (ok: boolean) => void }) {
     setError(null);
     try {
       await api.command<Loss>("/api/v1/inventory/losses", {
-        product_id: form.product_id || null, unit: form.unit || null, quantity: toDecimal(form.quantity),
+        product_id: productId || null, unit: form.unit || null, quantity: toDecimal(form.quantity),
         reason: form.reason || null, notes: form.notes.trim() || null,
       }, key);
       onDone(true);
@@ -187,13 +189,9 @@ function LossForm({ onDone }: { onDone: (ok: boolean) => void }) {
     <form className="card form-grid" onSubmit={submit} aria-labelledby="titulo-perda" noValidate>
       <h2 id="titulo-perda" className="h3 span-2">Registrar perda</h2>
       <p className="muted span-2">O registro não baixa o estoque: a baixa acontece quando alguém com alçada aprova, pelo custo médio do momento.</p>
-      <Field id="perda-produto" label="Produto *" error={fieldError(error, "loss.product_id")}>
-        <PickerSearch id="perda-produto-busca" label="Buscar produto" picker={products} />
-        <select id="perda-produto" value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value, unit: "" })}>
-          <option value="">Selecione</option>
-          {products.options(form.product_id).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}
-        </select>
-      </Field>
+      <ProductField id="perda-produto" picker={products} value={form.product_id} error={fieldError(error, "loss.product_id")}
+        onChange={(v) => setForm({ ...form, product_id: v, unit: "" })}
+        option={(p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>} />
       <Field id="perda-medida" label="Medida" error={fieldError(error, "loss.unit")}>
         <select id="perda-medida" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} disabled={!product}>
           {product && <option value="">{unitLabel(product.base_unit)} (base)</option>}

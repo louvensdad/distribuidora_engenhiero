@@ -277,6 +277,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   ApiException? _loadError;
   String? _customer;
   String? _product;
+  bool _single = false; // um produto só (a cana, ADR-045): já escolhido, sem busca nem campo Produto
   String _unit = '';
   final _qty = TextEditingController();
   final _key = ApiClient.newIdempotencyKey();
@@ -346,6 +347,8 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
         setState(() {
           _customers = c.items;
           _products = p.items.where((x) => x.baseUnitConfirmed).toList();
+          _single = p.items.length == 1 && _products!.length == 1;
+          if (_single) _product = _products!.first.id;
         });
       }
     } on ApiException catch (e) {
@@ -472,6 +475,9 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           ),
         ],
         const SizedBox(height: 12),
+        if (_single && _fe('items[0].product_id') != null)
+          Text(_fe('items[0].product_id')!, style: const TextStyle(color: EngColors.error)),
+        if (!_single) ...[
         TextField(
           controller: _productSearch,
           textInputAction: TextInputAction.search,
@@ -489,6 +495,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
             _unit = '';
           }),
         ),
+        ],
         if (p != null)
           DropdownButtonFormField<String>(
             initialValue: _unit,

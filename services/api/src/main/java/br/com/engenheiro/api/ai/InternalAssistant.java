@@ -486,11 +486,14 @@ public class InternalAssistant {
         return b.scale() <= 0 ? b.toPlainString() : b.toPlainString().replace('.', ',');
     }
 
-    private static final Map<String, String[]> UNITS = Map.of("UNIDADE", new String[]{"unidade", "unidades"},
-            "DUZIA", new String[]{"dúzia", "dúzias"}, "FEIXE", new String[]{"feixe", "feixes"},
-            "MACO", new String[]{"maço", "maços"}, "CAIXA", new String[]{"caixa", "caixas"},
-            "SACO", new String[]{"saco", "sacos"}, "KG", new String[]{"kg", "kg"},
-            "TONELADA", new String[]{"tonelada", "toneladas"});
+    private static final Map<String, String[]> UNITS = Map.ofEntries(Map.entry("UNIDADE", new String[]{"unidade", "unidades"}),
+            Map.entry("DUZIA", new String[]{"dúzia", "dúzias"}), Map.entry("FEIXE", new String[]{"feixe", "feixes"}),
+            Map.entry("MACO", new String[]{"maço", "maços"}), Map.entry("CAIXA", new String[]{"caixa", "caixas"}),
+            Map.entry("SACO", new String[]{"saco", "sacos"}), Map.entry("KG", new String[]{"kg", "kg"}),
+            Map.entry("TONELADA", new String[]{"tonelada", "toneladas"}),
+            Map.entry("CANA_DOIS", new String[]{"cana de 2", "canas de 2"}),
+            Map.entry("CANA_TRES", new String[]{"cana de 3", "canas de 3"}),
+            Map.entry("CANA_QUATRO", new String[]{"cana de 4", "canas de 4"}));
 
     /** Mesmos rótulos das telas (singular só para exatamente 1). */
     static String unit(Object code, Object qty) {

@@ -4,14 +4,22 @@ import java.util.List;
 
 /** Medidas aceitas. Nenhuma equivalência universal: fator sempre por produto (cerebro/03, D01). */
 public final class Units {
+    /** CANA_DOIS/TRES/QUATRO: as pilhas que o cliente chama de "cana de 2/3/4" (2, 3 e 4 dúzias; ADR-045). */
     public static final List<String> ALL = List.of("UNIDADE", "DUZIA", "FEIXE", "MACO", "CAIXA", "SACO", "KG",
-            "TONELADA");
+            "TONELADA", "CANA_DOIS", "CANA_TRES", "CANA_QUATRO");
 
-    private static final java.util.Map<String, String[]> LABELS = java.util.Map.of(
-            "UNIDADE", new String[] {"unidade", "unidades"}, "DUZIA", new String[] {"dúzia", "dúzias"},
-            "FEIXE", new String[] {"feixe", "feixes"}, "MACO", new String[] {"maço", "maços"},
-            "CAIXA", new String[] {"caixa", "caixas"}, "SACO", new String[] {"saco", "sacos"},
-            "KG", new String[] {"kg", "kg"}, "TONELADA", new String[] {"tonelada", "toneladas"});
+    private static final java.util.Map<String, String[]> LABELS = java.util.Map.ofEntries(
+            java.util.Map.entry("UNIDADE", new String[] {"unidade", "unidades"}),
+            java.util.Map.entry("DUZIA", new String[] {"dúzia", "dúzias"}),
+            java.util.Map.entry("FEIXE", new String[] {"feixe", "feixes"}),
+            java.util.Map.entry("MACO", new String[] {"maço", "maços"}),
+            java.util.Map.entry("CAIXA", new String[] {"caixa", "caixas"}),
+            java.util.Map.entry("SACO", new String[] {"saco", "sacos"}),
+            java.util.Map.entry("KG", new String[] {"kg", "kg"}),
+            java.util.Map.entry("TONELADA", new String[] {"tonelada", "toneladas"}),
+            java.util.Map.entry("CANA_DOIS", new String[] {"cana de 2", "canas de 2"}),
+            java.util.Map.entry("CANA_TRES", new String[] {"cana de 3", "canas de 3"}),
+            java.util.Map.entry("CANA_QUATRO", new String[] {"cana de 4", "canas de 4"}));
 
     private Units() {
     }
