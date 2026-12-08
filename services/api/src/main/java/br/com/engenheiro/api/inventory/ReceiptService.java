@@ -137,7 +137,8 @@ public class ReceiptService {
         boolean seesCost = authz.canSeeField(actor, FieldClass.PURCHASE_COST);
         List<FieldError> errors = new ArrayList<>();
         if (!suppliers.existsActive(actor, cmd.supplier_id())) {
-            errors.add(new FieldError("supplier_id", "Fornecedor não encontrado"));
+            errors.add(new FieldError("supplier_id",
+                    cmd.supplier_id() == null ? "Escolha o fornecedor" : "Fornecedor não encontrado"));
         }
         String doc = Text.trim(cmd.document_number());
         if (doc != null && doc.length() > 60) {

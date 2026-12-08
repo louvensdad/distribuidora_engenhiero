@@ -437,6 +437,8 @@ class _NewReceiptScreenState extends State<NewReceiptScreen> {
       if (mounted) {
         setState(() {
           _suppliers = s.items;
+          // Um fornecedor só: já vem escolhido (a lista continua para trocar).
+          if (s.items.length == 1) _supplierId ??= s.items.first.id;
           _products = p.items.where((x) => x.baseUnitConfirmed).toList();
           // Um produto só (a cana, ADR-045): já vem escolhido e o campo Produto não aparece.
           _single = p.items.length == 1 && _products!.length == 1 ? _products!.first.id : null;

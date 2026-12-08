@@ -106,7 +106,8 @@ describe("W06 recebimento", () => {
         errors: [{ field: "lines[0].quantity_received", message: "Obrigatório" }] } },
     });
     renderAt("/operation/receipts/new");
-    await userEvent.selectOptions(await screen.findByLabelText("Fornecedor *"), "s1");
+    // Um fornecedor só cadastrado: já vem escolhido, sem precisar abrir a lista.
+    expect(await screen.findByLabelText("Fornecedor *")).toHaveValue("s1");
     // Um produto só cadastrado (a cana, ADR-045): o campo Produto não aparece e ele já vem escolhido.
     expect(screen.queryByLabelText("Produto *")).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Medida"), "FEIXE");
@@ -115,6 +116,7 @@ describe("W06 recebimento", () => {
     expect(await screen.findByText("Obrigatório")).toBeInTheDocument();
     const post = calls.find((c) => c.url === "/api/v1/inventory/receipts")!;
     const body = JSON.parse(String(post.init.body));
+    expect(body.supplier_id).toBe("s1");
     expect(body.lines[0]).toMatchObject({ product_id: "p1", unit: "FEIXE", quantity_expected: "10" });
     expect((post.init.headers as Record<string, string>)["Idempotency-Key"]).toMatch(/^web-/);
     // Dados digitados preservados após o erro.

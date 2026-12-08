@@ -33,6 +33,9 @@ export function ReceiptFormPage() {
   if (suppliers.status === "forbidden" || products.status === "forbidden") return <ForbiddenState />;
   if (suppliers.status === "error") return <ErrorState error={suppliers.error!} onRetry={suppliers.reload} />;
   if (products.status === "error") return <ErrorState error={products.error!} onRetry={products.reload} />;
+  // Um fornecedor só cadastrado: já vem escolhido (o campo continua para trocar quando houver outros).
+  const supplierId = head.supplier_id || suppliers.only?.id || "";
+  const noSuppliers = suppliers.status === "ready" && !suppliers.q && suppliers.items.length === 0;
   const setLine = (i: number, patch: Partial<LineForm>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   const submit = async (mode: "draft" | "confirm", e?: FormEvent) => {
@@ -43,7 +46,7 @@ export function ReceiptFormPage() {
       let receipt = created;
       if (!receipt) {
         const res = await api.command<Receipt>("/api/v1/inventory/receipts", {
-          supplier_id: head.supplier_id || null,
+          supplier_id: supplierId || null,
           document_number: head.document_number.trim() || null,
           notes: head.notes.trim() || null,
           freight_amount: seesCost ? dec(head.freight_amount) : null,
@@ -79,10 +82,11 @@ export function ReceiptFormPage() {
       <form className="card form-grid" onSubmit={(e) => void submit("draft", e)} noValidate aria-describedby="rec-ajuda">
         <Field id="rec-fornecedor" label="Fornecedor *" error={fieldError(error, "supplier_id")}>
           <PickerSearch id="rec-fornecedor-busca" label="Buscar fornecedor" picker={suppliers} disabled={!!created} />
-          <select id="rec-fornecedor" value={head.supplier_id} disabled={!!created} onChange={(e) => setHead({ ...head, supplier_id: e.target.value })}>
+          <select id="rec-fornecedor" value={supplierId} disabled={!!created} onChange={(e) => setHead({ ...head, supplier_id: e.target.value })}>
             <option value="">Selecione</option>
-            {suppliers.options(head.supplier_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {suppliers.options(supplierId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+          {noSuppliers && <span className="small">Nenhum fornecedor cadastrado. <Link to="/operation/suppliers">Cadastre o fornecedor</Link> antes.</span>}
         </Field>
         <Field id="rec-doc" label="Documento (nota ou romaneio)" error={fieldError(error, "document_number")}>
           <input id="rec-doc" maxLength={60} value={head.document_number} disabled={!!created} onChange={(e) => setHead({ ...head, document_number: e.target.value })} />
