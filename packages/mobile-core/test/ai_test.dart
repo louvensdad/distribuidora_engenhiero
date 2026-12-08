@@ -59,7 +59,9 @@ void main() {
     expect(body, {'question': 'O que está esperando aprovação?', 'from': body!['from'], 'to': body!['to'], 'mode': 'auto'});
     expect(find.text('Nada esperando a sua decisão agora.'), findsOneWidget);
     expect(find.text('Assistente interno · sem custo'), findsOneWidget);
-    expect(sent.every((r) => r.url.path.startsWith('/api/v1/ai/')), isTrue);
+    // A barra de cima (conversas, ADR-051) e a marca de mudanças não são da tela de IA.
+    expect(sent.where((r) => !r.url.path.startsWith('/api/v1/chat/') && r.url.path != '/api/v1/changes')
+        .every((r) => r.url.path.startsWith('/api/v1/ai/')), isTrue);
   });
 
   testWidgets('dono configura a IA no app: chave só no envio, volta mascarada', (tester) async {

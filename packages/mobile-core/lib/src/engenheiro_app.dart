@@ -7,6 +7,7 @@ import 'http_ambiente.dart';
 import 'labels.dart';
 import 'scope.dart';
 import 'session_controller.dart';
+import 'screens/chat_screens.dart' show ChatButton;
 
 /// App completo a partir da configuração. [session] pode ser injetada em testes.
 class EngenheiroApp extends StatefulWidget {
@@ -201,12 +202,16 @@ class _AppShellState extends State<AppShell> {
           child: const Center(child: EngIcon('leaf', size: 21, color: EngColors.onPrimary)),
         ),
         const SizedBox(width: 10),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(engBrandShortName, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
-          Text(s.me.branchName, style: const TextStyle(fontSize: 11, color: EngColors.muted)),
-        ]),
+        Flexible(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(engBrandShortName, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+            Text(s.me.branchName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: EngColors.muted)),
+          ]),
+        ),
       ]),
       actions: [
+        const ChatButton(), // ADR-051: chat interno patrão ↔ equipe, com não lidas
         IconButton(
           tooltip: 'Minha conta',
           icon: Container(

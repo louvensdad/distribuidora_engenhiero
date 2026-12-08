@@ -27,7 +27,7 @@ void main() {
   testWidgets('conferência do mês: totais, cada verificação e divergência visível', (tester) async {
     final calls = <Uri>[];
     await loginOwner(tester, (_) => const PilotReconciliationScreen(), ['reports.view'], (http.Request r) async {
-      calls.add(r.url);
+      if (!r.url.path.startsWith('/api/v1/chat/') && r.url.path != '/api/v1/changes') calls.add(r.url); // barra de cima (ADR-051)
       return r.url.path == '/api/v1/reports/reconciliation' ? j(200, pilot()) : j(404, {'status': 404});
     });
     expect(calls.single.queryParameters['period'], 'MONTH');

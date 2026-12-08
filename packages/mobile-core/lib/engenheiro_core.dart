@@ -9,6 +9,7 @@ export 'src/scope.dart';
 export 'src/labels.dart';
 export 'src/screens/customers_screen.dart';
 export 'src/screens/activity_screen.dart';
+export 'src/screens/chat_screens.dart' show ChatButton, ChatContactsScreen, ChatThreadScreen;
 export 'src/screens/people_screen.dart';
 export 'src/screens/home_summary_screen.dart';
 export 'src/screens/inventory_screens.dart';

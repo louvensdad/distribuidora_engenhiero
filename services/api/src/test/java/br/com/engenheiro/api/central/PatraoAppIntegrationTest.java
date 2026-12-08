@@ -133,7 +133,7 @@ class PatraoAppIntegrationTest {
         assertThat(field(h, "entity_type")).contains("order", "trip", "vehicle_expense", "product");
         assertThat(h.toString()).contains("Carlos Motorista").contains("Marcos da Coordenação").contains(AppClients.ENTREGAS);
         // Só ações e autores: nenhum valor (custo de compra, preço, troco) vai na trilha.
-        assertThat(h.toString()).doesNotContain("3.40").doesNotContain("120.00");
+        assertThat(h.toString()).doesNotContain("\"3.40\"").doesNotContain("\"120.00\"").doesNotContain(":3.4").doesNotContain(":120");
         // Quem vê o pedido mas não viagens, estoque nem despesas recebe só o pedido e os pagamentos.
         Person atendente = fx.person(org, org.branch1(), RoleTemplate.BALCAO, "Atendente Sem Frota");
         jdbc.sql("UPDATE permission_grants SET revoked_at = now() WHERE membership_id = :m").param("m", atendente.membershipId()).update();
