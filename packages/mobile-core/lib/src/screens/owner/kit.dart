@@ -635,3 +635,14 @@ Future<bool> reviewSheet(BuildContext context, {required String title, required 
       )),
     ) ==
     true;
+
+const _weekdays = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+
+/// Cabeçalho das telas iniciais dos apps de função (mesma linguagem do "Olá, patrão."): saudação pelo primeiro nome,
+/// dia da semana e o que a tela reúne.
+Widget greetingHeader(String displayName, String eyebrow, String subtitle, {DateTime? today}) {
+  final d = today ?? DateTime.now();
+  final first = displayName.trim().split(RegExp(r'\s+')).first;
+  final day = '${_weekdays[d.weekday - 1]}, ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+  return EngPageHeader(eyebrow: '$eyebrow · ${day.toUpperCase()}', title: first.isEmpty ? 'Olá.' : 'Olá, $first.', subtitle: subtitle);
+}
