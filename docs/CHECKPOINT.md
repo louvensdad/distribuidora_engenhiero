@@ -1,5 +1,13 @@
 # Checkpoint
 
+## Cana: um produto só e as pilhas cana de 2, 3 e 4 (08/12/2026, ADR-045)
+
+Medidas CANA_DOIS/TRES/QUATRO (2, 3 e 4 dúzias); campo Produto some com um produto só (site e apps); primeiro
+"Novo produto" já vem com a cana e preço por pilha. Antes, no mesmo dia: Novo produto mostra o erro da medida na linha
+(6165c3c) e Novo pedido sem produto diz o caminho (8392572). Testes: mvnw 247 OK; vitest 119 OK; mobile-core 101 OK.
+Commit b073643 em produção em 08/12 (conferência PASS); APKs build 109 publicados. Produção ainda sem produto
+cadastrado (o dono cadastra a cana pelo site).
+
 ## Login com várias funções (06/12/2026, ADR-044 item 6)
 
 "Criar login" aceita mais de uma função na mesma conta (ex.: Retirada + Fornecedor; Entregas + Motorista): soma das
