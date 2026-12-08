@@ -46,6 +46,12 @@ public enum RoleTemplate {
     MOTORISTA(Sector.ENTREGAS, false, Set.of(AppClients.ENTREGAS), List.of(
             g("trips", "view", Scope.ASSIGNED),
             g("trips", "confirm", Scope.ASSIGNED),
+            g("trips", "close", Scope.ASSIGNED),          // ADR-050: volta e presta contas
+            g("payments", "create", Scope.OWN),           // ADR-050: recebe na entrega (só pedidos que ele vê)
+            g("payments", "confirm", Scope.OWN),
+            g("own_cash", "view", Scope.OWN),
+            g("own_cash", "create", Scope.OWN),
+            g("own_cash", "close", Scope.OWN),
             g("vehicles", "view", Scope.ASSIGNED),
             g("fuel", "create", Scope.ASSIGNED),
             g("fuel", "view", Scope.OWN),

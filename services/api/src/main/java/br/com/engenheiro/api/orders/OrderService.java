@@ -304,6 +304,23 @@ public class OrderService {
             jdbc.sql("UPDATE order_lines SET reservation_id = :r WHERE id = :id").param("r", res)
                     .param("id", x.lineId()).update();
         }
+        // ADR-050: o motorista com carro liberado (viagem atribuída ou em rota) lança a entrega e ela já entra como
+        // próxima parada da viagem dele — entrega, recebe e dá baixa pelo fluxo da viagem; presta contas na volta.
+        if (type.equals("DELIVERY")) {
+            record OwnTrip(UUID id, long number) {
+            }
+            jdbc.sql("SELECT id, number FROM trips WHERE driver_id = :u AND branch_id = :b "
+                            + "AND state IN ('ASSIGNED', 'DEPARTED') FOR UPDATE")
+                    .param("u", actor.userId()).param("b", actor.branchId()).query(OwnTrip.class).optional()
+                    .ifPresent(t -> {
+                        int seq = jdbc.sql("SELECT coalesce(max(seq), 0) + 1 FROM trip_stops WHERE trip_id = :t")
+                                .param("t", t.id()).query(Integer.class).single();
+                        jdbc.sql("INSERT INTO trip_stops (id, trip_id, order_id, seq) VALUES (:id, :t, :o, :s)")
+                                .param("id", Ids.newId()).param("t", t.id()).param("o", id).param("s", seq).update();
+                        jdbc.sql("UPDATE trips SET version = version + 1 WHERE id = :t").param("t", t.id()).update();
+                        audit.record(entry(actor, "trips.order_assigned", id, Map.of("trip", t.number(), "by_driver", true)));
+                    });
+        }
         audit.record(entry(actor, "orders.create", id, Map.of("number", number, "type", type, "lines", parsed.size(),
                 "total", gross.subtract(discountTotal).toPlainString(), "discount", discountTotal.toPlainString())));
         return view(actor, find(id).orElseThrow());

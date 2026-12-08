@@ -154,4 +154,38 @@ class EntregasMotoristaIntegrationTest {
                 "agreed_payment", "CHEQUE", "items", List.of(Map.of("product_id", product, "quantity", "1"))), key());
         assertThat(ruim.status()).isEqualTo(422);
     }
+
+    @Test
+    void entregaLancadaEntraNaViagemEMotoristaRecebeEDaBaixa() {
+        // ADR-050: patrão libera o carro (viagem atribuída); o que o motorista lançar entra como parada da viagem.
+        String vehicle = api.postWith("/api/v1/vehicles", patrao.token(), Map.of("plate", "TST1A" + (10 + new java.util.Random()
+                .nextInt(89)), "model", "Fiorino", "capacity_quantity", "300", "capacity_unit", "DUZIA", "odometer_km", "1000"), key())
+                .json().path("id").asString();
+        String primeiro = delivery(motorista, "2").json().path("id").asString();
+        JsonNode t = api.postWith("/api/v1/trips", patrao.token(), Map.of(), key()).json();
+        String trip = t.path("id").asString();
+        Api.Res a = api.postWith("/api/v1/trips/" + trip + "/assignments", patrao.token(), Map.of("vehicle_id", vehicle,
+                "driver_id", motorista.userId().toString(), "order_ids", List.of(primeiro)),
+                Map.of("If-Match", "\"" + t.path("version").asLong() + "\""));
+        assertThat(a.status()).as(a.body()).isEqualTo(200);
+        String segundo = delivery(motorista, "1").json().path("id").asString();   // lançado com o carro já liberado
+        JsonNode viagem = api.get("/api/v1/trips/" + trip, motorista.token()).json();
+        List<String> paradas = new ArrayList<>();
+        viagem.path("stops").forEach(st -> paradas.add(st.path("order").path("id").asString()));
+        assertThat(paradas).containsExactly(primeiro, segundo);
+
+        // Sai, recebe em dinheiro no caixa dele e entrega a primeira; a segunda continua pendente.
+        assertThat(api.postWith("/api/v1/cash-sessions", motorista.token(), Map.of("opening_float", "0.00"), key()).status())
+                .isEqualTo(201);
+        Api.Res d = api.postWith("/api/v1/trips/" + trip + "/depart", motorista.token(), Map.of("odometer", "1010"),
+                Map.of("If-Match", "\"" + viagem.path("version").asLong() + "\""));
+        assertThat(d.status()).as(d.body()).isEqualTo(200);
+        String stop = d.json().path("stops").get(0).path("id").asString();
+        Api.Res ok = api.postWith("/api/v1/trips/" + trip + "/deliveries", motorista.token(), Map.of("stop_id", stop,
+                "recipient_name", "Pedro", "payment", Map.of("parts", List.of(Map.of("method", "CASH", "amount", "52.00",
+                        "presented_cash", "60.00")))), key());
+        assertThat(ok.status()).as(ok.body()).isEqualTo(200);
+        assertThat(api.get("/api/v1/orders/" + primeiro, motorista.token()).json().path("state").asString()).isEqualTo("FULFILLED");
+        assertThat(api.get("/api/v1/orders/" + segundo, motorista.token()).json().path("state").asString()).isEqualTo("CONFIRMED");
+    }
 }

@@ -86,7 +86,7 @@ class DeliveryShiftScreen extends StatelessWidget {
               }, icon: const Icon(Icons.add), label: const Text('Lançar entrega')),
               const SizedBox(height: 12),
             ],
-            if (d['mine'] != null) _myOrdersCard(context, items(d['mine'] as J)),
+            if (d['mine'] != null) ..._myOrdersCards(context, items(d['mine'] as J), hasTrip: t != null),
             if (t == null)
               const EngNoticeCard(title: 'Nenhuma viagem atribuída',
                   message: 'Quando a coordenação atribuir uma viagem a você, ela aparece aqui.')
@@ -189,11 +189,33 @@ List<Widget> _rodizioCards(J d, bool driver) {
   ];
 }
 
-/// Entregas que o motorista lançou (só as dele, filtradas pelo servidor), com cliente, quantidade e situação.
-Widget _myOrdersCard(BuildContext context, List<J> mine) => EngNavCard(
+/// Entregas que o motorista lançou (só as dele, filtradas pelo servidor). ADR-050: enquanto houver cliente sem
+/// entrega concluída, o lembrete fica no topo — "faltam 5 entregas" — até concluir tudo.
+List<Widget> _myOrdersCards(BuildContext context, List<J> mine, {required bool hasTrip}) {
+  const open = {'CONFIRMED', 'READY', 'PARTIALLY_FULFILLED'};
+  final pending = mine.where((o) => open.contains(o['state'])).toList();
+  final done = mine.where((o) => o['state'] == 'FULFILLED').length;
+  void openList() => _go(context, 'pedidos', 'Pedidos de entrega', const OrdersScreen(type: 'DELIVERY'));
+  return [
+    if (pending.isNotEmpty)
+      EngNoticeCard(
+        attention: true,
+        title: pending.length == 1 ? 'Falta 1 entrega' : 'Faltam ${pending.length} entregas',
+        count: pending.length,
+        message: [
+          for (final o in pending.take(6)) '• ${o['customer_name']} (#${o['number']})',
+          if (pending.length > 6) '… e mais ${pending.length - 6}',
+          if (!hasTrip) 'Sem carro liberado: peça ao patrão para liberar o carro (organizar a viagem).'
+          else 'Conclua cada uma em Entregas: receba e confirme a entrega.',
+        ].join('\n'),
+        onTap: hasTrip ? () => _go(context, 'entregas', 'Entregas', const DeliveriesScreen()) : openList,
+      )
+    else if (mine.isNotEmpty)
+      const EngNoticeCard(title: 'Todas as entregas concluídas', message: 'Nenhum cliente esperando. Bom trabalho!'),
+    EngNavCard(
       icon: 'order',
       title: 'Minhas entregas lançadas',
-      subtitle: mine.isEmpty ? 'Nenhuma ainda: toque em Lançar entrega' : '${mine.length} pedido(s)',
+      subtitle: mine.isEmpty ? 'Nenhuma ainda: toque em Lançar entrega' : '$done de ${mine.length} concluída(s)',
       detail: mine.isEmpty
           ? null
           : [
@@ -201,8 +223,10 @@ Widget _myOrdersCard(BuildContext context, List<J> mine) => EngNavCard(
                 '#${o['number']} ${o['customer_name']} · ${formatMoney(strOrNull(o['total']))} · '
                     '${labelOf(orderStateLabels, '${o['state']}')}'
             ].join('\n'),
-      onTap: () => _go(context, 'pedidos', 'Pedidos de entrega', const OrdersScreen(type: 'DELIVERY')),
-    );
+      onTap: openList,
+    ),
+  ];
+}
 
 /// "Minha viagem" (desenho entregas-viagem): a viagem em andamento do motorista, com as cinco etapas.
 class MyTripScreen extends StatefulWidget {
