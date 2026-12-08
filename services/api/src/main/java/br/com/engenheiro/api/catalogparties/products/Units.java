@@ -4,7 +4,10 @@ import java.util.List;
 
 /** Medidas aceitas. Nenhuma equivalência universal: fator sempre por produto (cerebro/03, D01). */
 public final class Units {
-    /** CANA_DOIS/TRES/QUATRO: as pilhas que o cliente chama de "cana de 2/3/4" (2, 3 e 4 dúzias; ADR-045). */
+    /**
+     * CANA_DOIS/TRES/QUATRO: as pilhas que o cliente chama de "cana de 2/3/4" (1 dúzia cortada em 2, 3 ou 4 pedaços;
+     * ADR-045).
+     */
     public static final List<String> ALL = List.of("UNIDADE", "DUZIA", "FEIXE", "MACO", "CAIXA", "SACO", "KG",
             "TONELADA", "CANA_DOIS", "CANA_TRES", "CANA_QUATRO");
 

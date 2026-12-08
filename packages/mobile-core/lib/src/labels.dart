@@ -174,7 +174,7 @@ const _unitNames = {
   'SACO': ('saco', 'sacos'),
   'KG': ('kg', 'kg'),
   'TONELADA': ('tonelada', 'toneladas'),
-  // As pilhas de cana do cliente (2, 3 e 4 dúzias; ADR-045).
+  // As pilhas de cana do cliente (1 dúzia cortada em 2, 3 ou 4 pedaços; ADR-045).
   'CANA_DOIS': ('cana de 2', 'canas de 2'),
   'CANA_TRES': ('cana de 3', 'canas de 3'),
   'CANA_QUATRO': ('cana de 4', 'canas de 4'),

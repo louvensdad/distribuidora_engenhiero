@@ -208,7 +208,7 @@ describe("W06 novo produto: medida das conversões", () => {
 });
 
 describe("ADR-045 primeiro produto: a cana com as pilhas", () => {
-  it("vem preenchido com dúzia e cana de 2/3/4 e grava o preço de cada pilha", async () => {
+  it("vem preenchido com dúzia e cana de 2/3/4 (1 dúzia cortada cada) e grava o preço de cada pilha", async () => {
     const created = { ...product, id: "p9", sku: "CANA", name: "Cana-de-açúcar", version: 1, conversions: [] };
     const calls = mockFetch({
       "GET /bff/session": session,
@@ -227,7 +227,7 @@ describe("ADR-045 primeiro produto: a cana com as pilhas", () => {
     await screen.findByRole("button", { name: /novo produto/i });
     const body = JSON.parse(String(calls.find((c) => c.url === "/api/v1/products" && c.init.method === "POST")!.init.body));
     expect(body).toMatchObject({ base_unit: "DUZIA", base_unit_confirmed: true,
-      conversions: [{ unit: "CANA_DOIS", factor: "2" }, { unit: "CANA_TRES", factor: "3" }, { unit: "CANA_QUATRO", factor: "4" }] });
+      conversions: [{ unit: "CANA_DOIS", factor: "1" }, { unit: "CANA_TRES", factor: "1" }, { unit: "CANA_QUATRO", factor: "1" }] });
     const prices = calls.filter((c) => c.url === "/api/v1/products/p9/prices");
     expect(prices.map((c) => JSON.parse(String(c.init.body)))).toEqual([{ unit: "CANA_DOIS", price: "30" }, { unit: "CANA_TRES", price: "30" }]);
     // O segundo preço usa a versão devolvida pelo primeiro.

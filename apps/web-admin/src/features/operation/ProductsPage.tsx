@@ -126,12 +126,12 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
 interface ConvForm { unit: string; factor: string; price: string }
 
 /**
- * Primeiro cadastro já vem com a cana do cliente (ADR-045): estoque em dúzias e as pilhas "cana de 2/3/4" (2, 3 e
- * 4 dúzias), cada uma com o seu preço. Tudo editável antes de salvar.
+ * Primeiro cadastro já vem com a cana do cliente (ADR-045): estoque em dúzias de cana bruta e as pilhas "cana de 2/3/4"
+ * — a dúzia limpa e cortada em 2, 3 ou 4 pedaços (24, 36, 48): cada pilha baixa 1 dúzia. Tudo editável antes de salvar.
  */
 const CANA = {
   form: { sku: "CANA", name: "Cana-de-açúcar", base_unit: "DUZIA", base_unit_confirmed: true },
-  convs: [{ unit: "CANA_DOIS", factor: "2", price: "" }, { unit: "CANA_TRES", factor: "3", price: "" }, { unit: "CANA_QUATRO", factor: "4", price: "" }],
+  convs: [{ unit: "CANA_DOIS", factor: "1", price: "" }, { unit: "CANA_TRES", factor: "1", price: "" }, { unit: "CANA_QUATRO", factor: "1", price: "" }],
 };
 
 function CreateProduct({ onDone, first }: { onDone: (createdName: string | false) => void; first: boolean }) {
